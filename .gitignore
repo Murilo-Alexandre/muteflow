@@ -1,0 +1,4 @@
+bin/
+dist/
+tests/out/
+*.tmp

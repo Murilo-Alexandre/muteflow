@@ -1,0 +1,20 @@
+MuteFlow 2.0.0
+==============
+
+Widgets flutuantes que PERMITEM / NÃO PERMITEM saídas de áudio do Windows
+(o mesmo que Configurações > Som > Permitir), em vez de apenas silenciar.
+
+Instalar (sem administrador):
+  1. Extraia o .zip numa pasta.
+  2. Clique com o botão direito em install.ps1 > "Executar com o PowerShell".
+     O app vai para %LOCALAPPDATA%\Programs\MuteFlow e inicia com o Windows.
+
+Desinstalar:
+  Configurações > Aplicativos > Aplicativos instalados > MuteFlow > Desinstalar.
+
+Smart App Control
+  Esta versão ainda não tem assinatura digital. Em PCs com o Smart App Control
+  ativo (modo "Ativado"), o Windows bloqueia o MuteFlow.exe. Não desative a
+  proteção por causa disso: aguarde uma versão assinada.
+
+Requisitos: Windows 10/11 x64 com .NET Framework 4.8 (já incluso no Windows 11).
