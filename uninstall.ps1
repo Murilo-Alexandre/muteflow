@@ -1,10 +1,12 @@
-# Remove o MuteFlow. Antes de sair, deixa os alto-falantes ativados para não "esquecê-los" desligados.
+﻿# Remove o MuteFlow. Antes de sair, deixa os alto-falantes ativados para não "esquecê-los" desligados.
 $ErrorActionPreference = 'SilentlyContinue'
 $dest = Join-Path $env:LOCALAPPDATA 'Programs\MuteFlow'
-$exe  = Join-Path $dest 'MuteFlow.exe'
-Get-Process MuteFlow | Stop-Process -Force
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
+    Where-Object { $_.CommandLine -like '*MuteFlow.ps1*' } |
+    ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 400
-if (Test-Path $exe) { Start-Process $exe -ArgumentList '--set', 'on' -Wait }
+$ps1 = Join-Path $dest 'MuteFlow.ps1'
+if (Test-Path $ps1) { & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $ps1 --set on }
 
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'MuteFlow'
 Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\MuteFlow' -Recurse -Force

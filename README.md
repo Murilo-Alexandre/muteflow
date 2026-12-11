@@ -1,4 +1,9 @@
-# MuteFlow
+# MuteFlow (branch `personal`)
+
+> Build de **uso local** para PCs com Smart App Control ativo e sem certificado de assinatura.
+> O código do app é o mesmo da `main`; muda só a hospedagem: `MuteFlow.dll` carregada pelo PowerShell
+> do Windows, iniciada sem janela por `wscript.exe MuteFlow.vbs`. Instale com `.\install.ps1`.
+> Detalhes, custos e limitações em [docs/PERSONAL.md](docs/PERSONAL.md). Não é distribuída nas Releases.
 
 Widgets flutuantes na área de trabalho do Windows que **permitem / não permitem** saídas de áudio.
 Fazem o mesmo que *Configurações › Som › Permitir*: o dispositivo é desativado de fato, não só silenciado.
