@@ -19,3 +19,6 @@ minimize.style=genie
 restore.style=same
 close.style=swell
 close.duration=220
+
+[Cursors]
+cursors.family=pebble

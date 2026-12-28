@@ -14,6 +14,7 @@ A set of independent parts for Windows 11: a glass dock, a small island at the t
 | **Vitra Island** | Clock, control center, brightness of each monitor, volume, mixer, media, notifications and tray icons. It shrinks to a thin line | Windhawk mod |
 | **Vitra Animations** | Opening, closing, minimizing, restoring, maximizing and switching windows, 14 styles | Windhawk mod |
 | **Vitra Glass** | Blur, acrylic, Mica or a solid tint, for all windows or for each app | Windhawk mod |
+| **Vitra Cursors** | 19 collections drawn for every state of Windows' cursors, with click reactions, effects and trails | App |
 | **MuteFlow** | A floating button that allows or blocks audio outputs, as in *Settings › Sound* | App |
 | **Brightness** | A floating control of each monitor's brightness | App |
 | **The center** | Every option, presets, profiles and Windows' own related settings, in English and Brazilian Portuguese | App |
@@ -34,7 +35,18 @@ The mods can be set in Windhawk or in the center. The center writes in `HKCU\Sof
 
 A profile (`.vitra`) is a text file with what differs from the defaults. It holds your rules and exceptions, but no devices, so look through it before sharing it.
 
+## Cursors
+![Some states of each collection](docs/cursors.png)
+
+Liquid glass, porcelain, chrome, gold, ice, neon, fire, ink, origami, pixels, a power gauntlet, a holographic scope, a rocket, a ghost, a cat, a robot, and one for high contrast. All of them are drawn by the app's own code, at each size and scale.
+
+- Choose a collection for everything, or one for each state, or keep Windows' own. Size, colors, animation, left and right click effects, trail and intensity are separate options.
+- They are installed as any Windows cursor scheme. What was there before is kept, and comes back when the part is turned off or the app is removed.
+- Effects are drawn in a window that takes no clicks or focus. The app only listens to the mouse, without a hook, and sleeps while nothing moves. They pause in full screen, and in the apps you list.
+- The cursors work without the app running; the effects need it.
+
 ## Compatibility
+- Turn off *Mouse Cursor Themes*, or any other mod that changes the cursors, while Vitra's are on.
 - Do not enable the original version of a part and Vitra's at once: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* or *Taskbar Dock Animation*.
 - Taskbar Styler themes work with the dock's background set to *Leave it to Windows or to a Taskbar Styler theme*.
 - File Explorer's inside belongs to *Windows 11 File Explorer Styler*. Vitra Glass leaves that window alone.

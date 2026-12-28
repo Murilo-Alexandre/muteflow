@@ -13,3 +13,6 @@ enabled=1
 [Glass]
 effect.type=blur
 effect.opacity=55
+
+[Cursors]
+cursors.family=frost

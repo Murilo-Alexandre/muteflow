@@ -65,7 +65,7 @@ namespace MuteFlow
                     {
                         host.Start();
                         if (central) host.ShowCentral();
-                        else if (!probe && !host.AudioOn && !host.BrightnessOn) { app.Shutdown(); return; }
+                        else if (!probe && !host.Needed) { app.Shutdown(); return; }
                         ThreadPool.RegisterWaitForSingleObject(show, (o, late) => app.Dispatcher.BeginInvoke(new Action(() => host.ShowCentral())), null, -1, false);
                     };
                     if (probe)
@@ -92,6 +92,19 @@ namespace MuteFlow
             {
                 case "--diag": return Diag(arg1);
                 case "--set": return Set(arg1, arg2);
+                case "--cursors-off": return Vitra.Pointers.Engine.Restore() ? 0 : 1;
+                case "--cursor-effects":
+                {
+                    var f = Vitra.Pointers.Collection.Find(arg2 ?? "gauntlet"); Func<System.Windows.Media.Color, System.Drawing.Color> c = x => System.Drawing.Color.FromArgb(x.R, x.G, x.B);
+                    Vitra.Pointers.Effects.Sheet(arg1, new Vitra.Pointers.EffectSettings { Main = c(f.Main), Second = c(f.Edge), Glow = c(f.Glow) }, Environment.GetCommandLineArgs().Contains("light"));
+                    return 0;
+                }
+                case "--cursors":
+                {
+                    var all = Vitra.Pointers.Collection.All; int per = 5;
+                    for (int i = 0; i * per < all.Count; i++) Vitra.Pointers.Files.Sheet(arg1 + i + ".png", all.Skip(i * per).Take(per).ToList(), int.Parse(arg2 ?? "96"), Environment.GetCommandLineArgs().Contains("light"));
+                    return 0;
+                }
                 case "--center": return Preview.Center(arg1, arg2);
                 case "--shots": return Preview.Shots(arg1);
                 case "--export-icon": return Preview.ExportIcon(arg1);
@@ -184,7 +197,7 @@ namespace MuteFlow
                 var w = new Vitra.CentralWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
                 w.Show();
                 Directory.CreateDirectory(dir);
-                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "widgets", "windows", "about" })
+                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "Cursors", "widgets", "windows", "about" })
                 {
                     w.Go(page);
                     var until = DateTime.Now.AddMilliseconds(420);

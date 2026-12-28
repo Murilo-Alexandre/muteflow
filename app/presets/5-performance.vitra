@@ -20,3 +20,10 @@ close.enabled=0
 switch.enabled=0
 [Glass]
 enabled=0
+
+[Cursors]
+cursors.family=beacon
+cursors.animated=0
+clicks.react=0
+clicks.left=none
+clicks.right=none

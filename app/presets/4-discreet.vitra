@@ -28,3 +28,8 @@ motion.intensity=70
 effect.type=mica
 [MuteFlow]
 Anim=sutil
+
+[Cursors]
+cursors.family=pebble
+clicks.left=none
+clicks.right=none

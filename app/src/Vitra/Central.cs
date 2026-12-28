@@ -136,6 +136,7 @@ namespace Vitra
             NavItem("Island", Store.Get("Island").Name.ToString(), "M4.5,3.5 L11.5,3.5 A2,2 0 0 1 11.5,7.5 L4.5,7.5 A2,2 0 0 1 4.5,3.5 Z M3,12.5 L13,12.5");
             NavItem("Animations", Store.Get("Animations").Name.ToString(), "M3,3 L10,3 L10,8 L3,8 Z M8,10.5 L13,10.5 M9.5,13 L13,13");
             NavItem("Glass", Store.Get("Glass").Name.ToString(), "M2.5,3.5 L10,3.5 L10,10 L2.5,10 Z M6,6.5 L13.5,6.5 L13.5,13 L6,13 Z");
+            NavItem("Cursors", Store.Get("Cursors").Name.ToString(), "M4,2.6 L12.6,7.4 L8.6,8.6 L6.6,12.6 Z");
             NavItem("widgets", "Widgets", "M2.2,6.1 L4.4,6.1 L8,3 L8,13 L4.4,9.9 L2.2,9.9 Z M10.6,5.6 A3.3,3.3 0 0 1 10.6,10.4");
             NavItem("windows", "Windows", "M3,3.6 L7.4,3 L7.4,7.6 L3,7.6 Z M8.6,2.9 L13.4,2.3 L13.4,7.6 L8.6,7.6 Z M3,8.8 L7.4,8.8 L7.4,13 L3,12.5 Z M8.6,8.8 L13.4,8.8 L13.4,13.8 L8.6,13.2 Z");
             NavItem("about", Lang.T("About", "Sobre"), "M8,2.5 A5.5,5.5 0 1 0 8.001,2.5 Z M8,7.2 L8,11 M8,5 L8,5.1");
@@ -363,6 +364,13 @@ namespace Vitra
                 foreach (Border c in chips.Children) MarkChip(c, c.Tag == part);
                 content.Children.Clear();
                 if (m.Id == "Dock") content.Children.Add(new DockPreview(m) { Margin = new Thickness(0, 0, 14, 10) });
+                if (m.Id == "Cursors")
+                {
+                    if (Pointers.Engine.Rival() != null) content.Children.Add(Card(Line(Lang.T("Another mod also changes the cursors", "Outro mod também troca os cursores"), Lang.T("“Mouse Cursor Themes” covers these. Turn it off in Windhawk to see the ones chosen here.", "O “Mouse Cursor Themes” cobre estes. Desligue-o no Windhawk para ver os escolhidos aqui."), new Border())));
+                    if (part.Key == "cursors") { content.Children.Add(Pointers.Page.Gallery(m, () => { Touched(); Show(sv.VerticalOffset); })); }
+                    content.Children.Add(Heading(Lang.T("Try them here", "Experimente aqui"), Lang.T("Move over each one, and click with both buttons.", "Passe por cima de cada um e clique com os dois botões.")));
+                    content.Children.Add(Pointers.Page.Try(m, part.Key == "roles"));
+                }
                 if (m.Id == "Animations" || m.Id == "Glass") content.Children.Add(TryBar());
                 foreach (var f in part.Children.Count > 0 && part.Kind != FieldKind.List ? part.Children : new List<Field> { part }) content.Children.Add(Row(m, f));
                 var one = Push(Lang.T("Reset this group", "Redefinir este grupo"), () => { foreach (var f in part.Children.Count > 0 && part.Kind != FieldKind.List ? part.Children : new List<Field> { part }) if (m.IsChanged(f.Key)) m.Reset(f.Key); Show(0); });
@@ -668,7 +676,7 @@ namespace Vitra
             if (BrightnessService.Blocked) sp.Children.Add(Card(Line(Lang.T("External monitors are paused", "Monitores externos em pausa"), Lang.T("Windows stopped during a brightness change. A monitor's driver may be the cause", "O Windows parou durante uma troca de brilho. O driver de um monitor pode ser a causa"), Push(Lang.T("Try again", "Tentar de novo"), () => { BrightnessService.Allow(); host.RestartBrightness(); Go("widgets"); }))));
             bool auto = false;
             try { auto = AutoStart.IsEnabled(); } catch (Exception ex) { Log.Error("AutoStart", ex); }
-            sp.Children.Add(Card(Line(Lang.T("Start with Windows", "Iniciar com o Windows"), Lang.T("Only for the widgets: the dock, the island and the windows' effects start with Windhawk", "Só para os widgets: a dock, a ilha e os efeitos das janelas iniciam com o Windhawk"), Switch(auto, v => { try { AutoStart.Set(v); } catch (Exception ex) { Log.Error("AutoStart", ex); } }))));
+            sp.Children.Add(Card(Line(Lang.T("Start with Windows", "Iniciar com o Windows"), Lang.T("For the widgets and the cursors' effects: the dock, the island and the windows' effects start with Windhawk", "Para os widgets e os efeitos dos cursores: a dock, a ilha e os efeitos das janelas iniciam com o Windhawk"), Switch(auto, v => { try { AutoStart.Set(v); } catch (Exception ex) { Log.Error("AutoStart", ex); } }))));
             return Scroll(sp);
         }
 

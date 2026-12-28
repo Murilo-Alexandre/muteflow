@@ -11,6 +11,8 @@ namespace Vitra
     public sealed class Module
     {
         public string Id, ModId;
+        public bool BuiltIn;            // done by the app itself, and off until it is chosen
+        public event Action Changed;
         public Words Name, Hint;
         public List<Field> Groups = new List<Field>();
         Dictionary<string, Field> byKey;
@@ -46,12 +48,13 @@ namespace Vitra
             return null;
         }
 
-        public bool IsInstalled { get { return Installed() != null; } }
+        public bool IsInstalled { get { return BuiltIn || Installed() != null; } }
 
         public bool IsOffInWindhawk
         {
             get
             {
+                if (BuiltIn) return false;
                 string id = Installed();
                 if (id == null) return true;
                 using (var k = Machine(@"SOFTWARE\Windhawk\Engine\Mods\" + id)) return Convert.ToInt32(k.GetValue("Disabled", 0)) != 0;
@@ -60,8 +63,8 @@ namespace Vitra
 
         public bool Enabled
         {
-            get { return User("enabled") != "0"; }
-            set { if (value) Delete("enabled"); else Write("enabled", "0"); }
+            get { return BuiltIn ? User("enabled") == "1" : User("enabled") != "0"; }
+            set { if (value == !BuiltIn) Delete("enabled"); else Write("enabled", value ? "1" : "0"); }
         }
 
         public string User(string key)
@@ -73,7 +76,7 @@ namespace Vitra
         {
             string v = User(key);
             if (v != null) return v;
-            string id = Installed();
+            string id = BuiltIn ? null : Installed();
             if (id != null)
             {
                 string path = Id == "Island" && !key.StartsWith("glass.")
@@ -96,8 +99,9 @@ namespace Vitra
             return f != null && Get(key) != f.Default;
         }
 
-        void Write(string key, string value) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.SetValue(key, value, RegistryValueKind.String); }
-        void Delete(string key) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.DeleteValue(key, false); }
+        void Write(string key, string value) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.SetValue(key, value, RegistryValueKind.String); Say(); }
+        void Delete(string key) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.DeleteValue(key, false); Say(); }
+        void Say() { var c = Changed; if (c != null) c(); }
 
         public void Set(string key, string value) { Write(key, value); }
 
@@ -112,7 +116,7 @@ namespace Vitra
         public void ResetAll()
         {
             foreach (var f in Fields) if (IsChanged(f.Key)) Reset(f.Key);
-            Enabled = true;
+            Enabled = !BuiltIn;
         }
 
         static string ItemKey(Field f, int i, Field part) { return f.Key + "[" + i + "]" + (part == null ? "" : "." + part.Key); }
@@ -214,8 +218,10 @@ namespace Vitra
                 Hint = new Words("Opening, closing, minimizing, restoring and maximizing", "Abrir, fechar, minimizar, restaurar e maximizar") });
             Modules.Add(new Module { Id = "Glass", ModId = "vitra-glass", Name = new Words("Window glass", "Vidro das janelas"),
                 Hint = new Words("Blur, acrylic, Mica and transparency for each app", "Desfoque, acrílico, Mica e transparência por aplicativo") });
+            Modules.Add(Pointers.Engine.Describe());
             foreach (var m in Modules)
             {
+                if (m.BuiltIn) continue;
                 string p = Path.Combine(Home, @"schema\" + m.Id + ".yml");
                 try { if (File.Exists(p)) m.Groups = SchemaReader.Read(p, m.Id); } catch (Exception ex) { MuteFlow.Log.Error("Schema " + m.Id, ex); }
             }
@@ -255,7 +261,7 @@ namespace Vitra
             foreach (var m in Modules)
             {
                 var v = p.Values[m.Id] = new Dictionary<string, string>();
-                if (!m.Enabled) v["enabled"] = "0";
+                if (m.Enabled == m.BuiltIn) v["enabled"] = m.Enabled ? "1" : "0";
                 foreach (var f in m.Fields)
                 {
                     if (!m.IsChanged(f.Key)) continue;
@@ -313,13 +319,13 @@ namespace Vitra
                     else if (m.IsChanged(f.Key) && !(p.Ready && (m.Id == "Island" || Personal(f.Key)))) m.Reset(f.Key);
                 }
                 string on;
-                if (v.TryGetValue("enabled", out on)) m.Enabled = on != "0"; else if (!p.Ready) m.Enabled = true;
+                if (v.TryGetValue("enabled", out on)) m.Enabled = on != "0"; else if (!p.Ready) m.Enabled = !m.BuiltIn;
             }
             Dictionary<string, string> look;
             if (host != null && p.Values.TryGetValue("MuteFlow", out look) && look.Count > 0) { host.Config.SetLook(look); host.ApplyLook(); }
         }
 
-        static bool Personal(string key) { return key.StartsWith("elements.") || key.StartsWith("behavior.") || key.StartsWith("monitors.") || key.StartsWith("advanced."); }
+        static bool Personal(string key) { return key.StartsWith("elements.") || key.StartsWith("behavior.") || key.StartsWith("monitors.") || key.StartsWith("advanced.") || key.StartsWith("roles.") || key.StartsWith("comfort.") || key == "cursors.size"; }
 
         public static void KeepForUndo() { Capture("undo").Write(UndoPath); }
         public static bool CanUndo { get { return File.Exists(UndoPath); } }

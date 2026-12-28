@@ -7,7 +7,12 @@ Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $_.CommandLine -like "*$dest\Vitra.ps1*" } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep -Milliseconds 400
 $ps1 = Join-Path $dest 'Vitra.ps1'
-if (Test-Path $ps1) { & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $ps1 --set on }
+if (Test-Path $ps1) {
+    & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $ps1 --set on
+    # The cursors that Windows had before.
+    & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File $ps1 --cursors-off
+    Remove-ItemProperty 'HKCU:\Software\Vitra\Cursors' -Name enabled
+}
 
 Remove-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name 'Vitra'
 Remove-Item 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\Vitra' -Recurse -Force

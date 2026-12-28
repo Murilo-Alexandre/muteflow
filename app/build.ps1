@@ -10,7 +10,7 @@ $icon = Join-Path $root 'assets\Vitra.ico'
 foreach ($d in $bin, "$bin\schema", "$bin\presets", "$root\assets") { New-Item -ItemType Directory -Force $d | Out-Null }
 
 $refs = @("$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll", "$wpf\WindowsBase.dll",
-    "$fx\System.Xaml.dll", "$fx\System.dll", "$fx\System.Core.dll", "$fx\System.Management.dll") | ForEach-Object { "/r:$_" }
+    "$fx\System.Xaml.dll", "$fx\System.dll", "$fx\System.Core.dll", "$fx\System.Management.dll", "$fx\System.Drawing.dll") | ForEach-Object { "/r:$_" }
 $sources = Get-ChildItem (Join-Path $root 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
 & (Join-Path $fx 'csc.exe') /nologo /target:library /platform:anycpu /optimize+ /codepage:65001 /warn:4 /nowarn:0108 "/out:$bin\Vitra.dll" @refs @sources
 if ($LASTEXITCODE -ne 0) { throw "csc: $LASTEXITCODE" }

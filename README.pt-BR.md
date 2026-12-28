@@ -14,6 +14,7 @@ Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no t
 | **Vitra Ilha** | Relógio, central de controle, brilho de cada monitor, volume, mixer, mídia, notificações e ícones da bandeja. Recolhe para uma linha fina | Mod do Windhawk |
 | **Vitra Animações** | Abrir, fechar, minimizar, restaurar, maximizar e alternar janelas, com 14 estilos | Mod do Windhawk |
 | **Vitra Vidro** | Desfoque, acrílico, Mica ou cor sólida, para todas as janelas ou por aplicativo | Mod do Windhawk |
+| **Cursores Vitra** | 19 coleções desenhadas para todos os estados do cursor do Windows, com reação ao clique, efeitos e rastros | Aplicativo |
 | **MuteFlow** | Botão flutuante que permite ou bloqueia saídas de áudio, como em *Configurações › Som* | Aplicativo |
 | **Brilho** | Controle flutuante do brilho de cada monitor | Aplicativo |
 | **A central** | Todas as opções, presets, perfis e as configurações do Windows relacionadas, em português e inglês | Aplicativo |
@@ -34,7 +35,18 @@ Os mods podem ser configurados no Windhawk ou na central. A central grava em `HK
 
 Um perfil (`.vitra`) é um arquivo de texto com o que difere do padrão. Ele guarda suas regras e exceções, mas nenhum dispositivo: dê uma olhada antes de compartilhar.
 
+## Cursores
+![Alguns estados de cada coleção](docs/cursors.png)
+
+Vidro líquido, porcelana, cromo, ouro, gelo, neon, fogo, tinta, origami, pixels, uma manopla de energia, uma mira holográfica, um foguete, um fantasma, um gato, um robô e uma de alto contraste. Todas são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala.
+
+- Escolha uma coleção para tudo, uma para cada estado, ou mantenha os cursores do Windows. Tamanho, cores, animação, efeitos do clique esquerdo e do direito, rastro e intensidade são opções separadas.
+- São instalados como qualquer esquema de cursores do Windows. O que havia antes fica guardado e volta quando você desliga a parte ou remove o aplicativo.
+- Os efeitos são desenhados em uma janela que não recebe cliques nem foco. O aplicativo só escuta o mouse, sem interceptá-lo, e dorme quando nada se move. Eles pausam em tela cheia e nos aplicativos que você listar.
+- Os cursores funcionam sem o aplicativo aberto; os efeitos precisam dele.
+
 ## Compatibilidade
+- Desligue o *Mouse Cursor Themes*, ou outro mod que troque os cursores, enquanto os do Vitra estiverem ligados.
 - Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* ou *Taskbar Dock Animation*.
 - Os temas do Taskbar Styler funcionam com o fundo da dock em *Deixar com o Windows ou com um tema do Taskbar Styler*.
 - O interior do Explorador de Arquivos fica com o *Windows 11 File Explorer Styler*. O Vitra Vidro não mexe nessa janela.

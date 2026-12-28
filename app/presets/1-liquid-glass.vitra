@@ -14,3 +14,6 @@ effect.type=blur
 effect.opacity=35
 [MuteFlow]
 Style=clean
+
+[Cursors]
+cursors.family=liquid

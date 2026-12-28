@@ -44,6 +44,7 @@ namespace MuteFlow
             }
             if (AudioOn) SetAudioWindows(true);
             if (BrightnessOn) OpenBrightness();
+            StartCursors();
 
             Audio.Updated += OnAudioUpdated;
             Audio.Failed += ids =>
@@ -66,6 +67,19 @@ namespace MuteFlow
 
         public bool AudioOn { get { return Vitra.Store.App("audio") != "0"; } }
         public bool BrightnessOn { get { return Vitra.Store.App("brightness") == "1"; } }
+
+        /// <summary>Something here still has work to do when the center closes.</summary>
+        public bool Needed { get { return AudioOn || BrightnessOn || Vitra.Store.Get("Cursors").Enabled; } }
+
+        public Vitra.Pointers.Engine Cursors;
+
+        void StartCursors()
+        {
+            Vitra.Store.Load();
+            var m = Vitra.Store.Get("Cursors");
+            Cursors = new Vitra.Pointers.Engine(m);
+            if (m.Enabled) Cursors.Apply();
+        }
 
         public void SetAudio(bool on) { Vitra.Store.SetApp("audio", on ? "1" : "0"); SetAudioWindows(on); }
 
@@ -112,7 +126,7 @@ namespace MuteFlow
             if (central == null)
             {
                 central = new Vitra.CentralWindow(this);
-                central.Closed += delegate { central = null; if (!AudioOn && !BrightnessOn) Quit(); };
+                central.Closed += delegate { central = null; if (!Needed) Quit(); };
                 central.Show();
             }
             if (page != null) central.Go(page);
@@ -197,6 +211,7 @@ namespace MuteFlow
         public void Quit()
         {
             reconcile.Stop();
+            if (Cursors != null) Cursors.Dispose();
             if (fgHook != IntPtr.Zero) Native.UnhookWinEvent(fgHook);
             app.Shutdown();
         }
