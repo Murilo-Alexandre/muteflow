@@ -233,6 +233,34 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     $name:pt-BR: Animar a entrada de aplicativos e o reposicionamento
   $name: Animations
   $name:pt-BR: Animações
+- liquid:
+  - enabled: true
+    $name: The glass follows the icons
+    $name:pt-BR: O vidro acompanha os ícones
+    $description: The background bulges like elastic glass around the magnified icons. Off, it keeps the traditional flat shape
+    $description:pt-BR: O fundo se deforma como vidro elástico em volta dos ícones ampliados. Desligado, mantém o formato tradicional
+  - intensity: 100
+    $name: Deformation intensity (%)
+    $name:pt-BR: Intensidade da deformação (%)
+    $description: "How much glass there is around the magnified icon, from 0 to 200. Icons never leave the glass"
+    $description:pt-BR: "Quanto vidro sobra em volta do ícone ampliado, de 0 a 200. Os ícones nunca saem do vidro"
+  - reach: 100
+    $name: Width of the wave
+    $name:pt-BR: Alcance horizontal da onda
+    $description: From 40 to 400
+    $description:pt-BR: De 40 a 400
+  - speed: 16
+    $name: Speed of the wave
+    $name:pt-BR: Velocidade da onda
+    $description: From 4 to 40
+    $description:pt-BR: De 4 a 40
+  - elasticity: 35
+    $name: Elasticity (%)
+    $name:pt-BR: Elasticidade (%)
+    $description: "0: no bounce. 100: very springy"
+    $description:pt-BR: "0: sem balanço. 100: bem elástico"
+  $name: Liquid glass wave
+  $name:pt-BR: Onda de vidro líquido
 - behavior:
   - hiding: windows
     $name: Hiding
@@ -375,7 +403,9 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
 
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Foundation.Numerics.h>
 #include <winrt/Windows.Graphics.Effects.h>
+#include <winrt/Windows.Graphics.h>
 #include <winrt/Windows.Storage.Streams.h>
 #include <winrt/Windows.System.h>
 #include <winrt/Windows.UI.Composition.h>
@@ -1168,6 +1198,8 @@ struct Settings {
     double ampliacao, raio, espalhar, velocidade;
     int curva;
     bool entradaSaida;
+    bool onda;
+    double ondaForca, ondaAlcance, ondaVelocidade, ondaElastica;
     bool permanente;
     int atrasoMostrar, atrasoOcultar, duracaoMostrar, duracaoOcultar;
     bool alinharFim;
@@ -1175,6 +1207,9 @@ struct Settings {
     std::vector<AppRule> regras;
 } g_s;
 
+#ifdef DEV_LOG
+POINT g_devMouse;  // simulated cursor, for tests: HKCU\\...\\Dock "dev.mouse" = "x,y"
+#endif
 std::atomic<bool> g_unloading;
 // Unloading, or turned off in the Vitra app.
 bool Off() { return g_unloading || !g_s.ligado; }
@@ -1204,6 +1239,11 @@ void LoadSettings() {
     s.fundo = StrSetting(L"appearance.background");
     s.cor = ParseColor(StrSetting(L"appearance.color"));
     s.corBorda = ParseColor(StrSetting(L"appearance.borderColor"));
+#ifdef DEV_LOG
+    std::wstring dev;
+    g_devMouse = {};
+    if (UserValue(L"dev.mouse", &dev)) swscanf_s(dev.c_str(), L"%ld,%ld", &g_devMouse.x, &g_devMouse.y);
+#endif
     s.ligado = true;
     std::wstring on;
     if (UserValue(L"enabled", &on)) s.ligado = on != L"0";
@@ -1234,6 +1274,11 @@ void LoadSettings() {
     s.espalhar = NumSetting(L"animation.spread", 0, 150) / 100;
     s.velocidade = NumSetting(L"animation.speed", 4, 40);
     s.entradaSaida = CfgInt(L"animation.reflow");
+    s.onda = CfgInt(L"liquid.enabled") && s.ampliar && s.ampliacao > 1.01 && s.fundo != L"native";
+    s.ondaForca = NumSetting(L"liquid.intensity", 0, 200) / 100;
+    s.ondaAlcance = NumSetting(L"liquid.reach", 40, 400);
+    s.ondaVelocidade = NumSetting(L"liquid.speed", 4, 40);
+    s.ondaElastica = NumSetting(L"liquid.elasticity", 0, 100) / 100;
     s.permanente = StrSetting(L"behavior.hiding") == L"permanent";
     s.atrasoMostrar = (int)NumSetting(L"behavior.showDelay", 10, 5000);
     s.atrasoOcultar = (int)NumSetting(L"behavior.hideDelay", 10, 10000);
@@ -1404,48 +1449,133 @@ XamlRoot GetBarXamlRoot(HWND wnd, bool primary) {
 ////////////////////////////////////////////////////////////////////////////////
 // Pincel de vidro.
 
-class GlassBrush : public Media::XamlCompositionBrushBaseT<GlassBrush> {
-   public:
-    GlassBrush(wuc::Compositor c, float blur, float sat, Color tint)
-        : m_c(c), m_blur(blur), m_sat(sat), m_tint(tint) {}
-    void OnConnected() {
-        if (CompositionBrush()) return;
-        auto blur = winrt::make_self<GaussianBlurEffect>();
-        blur->Source = wuc::CompositionEffectSourceParameter(L"backdrop");
-        blur->BlurAmount = m_blur;
-        wge::IGraphicsEffectSource top = *blur;
-        if (m_sat != 1) {
-            const float s = m_sat, i = 1 - s, r = .2126f, g = .7152f, b = .0722f;
-            auto sat = winrt::make_self<ColorMatrixEffect>();
-            sat->Source = top;
-            auto& m = sat->Matrix;
-            m[0] = i * r + s; m[1] = i * r; m[2] = i * r; m[3] = 0;
-            m[4] = i * g; m[5] = i * g + s; m[6] = i * g; m[7] = 0;
-            m[8] = i * b; m[9] = i * b; m[10] = i * b + s; m[11] = 0;
-            m[12] = m[13] = m[14] = 0; m[15] = 1;
-            top = *sat;
-        }
-        auto flood = winrt::make_self<FloodEffect>();
-        flood->Color = m_tint;
-        auto comp = winrt::make_self<CompositeEffect>();
-        comp->Sources.push_back(top);
-        comp->Sources.push_back(*flood);
-        auto brush = m_c.CreateEffectFactory(*comp).CreateBrush();
-        brush.SetSourceParameter(L"backdrop", m_c.CreateBackdropBrush());
-        CompositionBrush(brush);
-    }
-    void OnDisconnected() {
-        if (auto b = CompositionBrush()) {
-            b.Close();
-            CompositionBrush(nullptr);
-        }
-    }
+// The glass is one shape made of composition visuals: what is behind it, blurred
+// and tinted, clipped by a path; and strokes along that same path. The path is
+// rebuilt while the wave moves, so blur, outline and light always follow it.
 
-   private:
-    wuc::Compositor m_c;
-    float m_blur, m_sat;
-    Color m_tint;
+struct __declspec(uuid("0657AF73-53FD-47CF-84FF-C8492D2A80A3")) IGeometrySource2DInterop_ : ::IUnknown {
+    virtual HRESULT STDMETHODCALLTYPE GetGeometry(ID2D1Geometry** value) = 0;
+    virtual HRESULT STDMETHODCALLTYPE TryGetGeometryUsingFactory(ID2D1Factory* factory, ID2D1Geometry** value) = 0;
 };
+template <> inline constexpr winrt::guid winrt::impl::guid_v<IGeometrySource2DInterop_>{
+    0x0657AF73, 0x53FD, 0x47CF, {0x84, 0xFF, 0xC8, 0x49, 0x2D, 0x2A, 0x80, 0xA3}};
+
+struct GeometrySource : winrt::implements<GeometrySource, winrt::Windows::Graphics::IGeometrySource2D, IGeometrySource2DInterop_> {
+    winrt::com_ptr<ID2D1Geometry> g;
+    GeometrySource(winrt::com_ptr<ID2D1Geometry> x) : g(std::move(x)) {}
+    HRESULT STDMETHODCALLTYPE GetGeometry(ID2D1Geometry** v) override { g.copy_to(v); return S_OK; }
+    HRESULT STDMETHODCALLTYPE TryGetGeometryUsingFactory(ID2D1Factory*, ID2D1Geometry** v) override { *v = nullptr; return S_OK; }
+};
+
+using CreateD2D_t = HRESULT(WINAPI*)(D2D1_FACTORY_TYPE, REFIID, const D2D1_FACTORY_OPTIONS*, void**);
+[[clang::no_destroy]] winrt::com_ptr<ID2D1Factory> g_d2d;
+
+ID2D1Factory* D2D() {
+    if (!g_d2d) {
+        HMODULE m = LoadLibraryEx(L"d2d1.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+        auto create = m ? (CreateD2D_t)GetProcAddress(m, "D2D1CreateFactory") : nullptr;
+        if (create) create(D2D1_FACTORY_TYPE_SINGLE_THREADED, __uuidof(ID2D1Factory), nullptr, g_d2d.put_void());
+    }
+    return g_d2d.get();
+}
+
+// The outline, in DIPs along the taskbar (m) and away from the screen edge (c).
+struct Shape {
+    double start = 0, end = 0, nearC = 0, farC = 0, radius = 0;
+    double pos = 0, amp = 0, sigma = 1;
+    bool operator==(const Shape& o) const {
+        auto same = [](double a, double b) { return std::abs(a - b) < 0.04; };
+        return same(start, o.start) && same(end, o.end) && same(nearC, o.nearC) && same(farC, o.farC) &&
+               same(radius, o.radius) && same(amp, o.amp) && same(sigma, o.sigma) &&
+               (std::abs(amp) < 0.05 || same(pos, o.pos));
+    }
+    double Lift(double m) const { const double u = (m - pos) / sigma; return amp * std::exp(-u * u / 2); }
+    double Slope(double m) const { return -(m - pos) / (sigma * sigma) * Lift(m); }
+};
+
+struct Glass {
+    wuc::Compositor c{nullptr};
+    wuc::ContainerVisual box{nullptr};
+    wuc::SpriteVisual back{nullptr}, light{nullptr};
+    wuc::ShapeVisual lines{nullptr};
+    wuc::CompositionPathGeometry path{nullptr};
+    std::vector<wuc::CompositionLinearGradientBrush> gradients;
+    Shape now;
+    bool drawn = false;
+};
+
+wuc::CompositionBrush BackBrush(wuc::Compositor const& c, float blurAmount, float s, Color tint) {
+    auto blur = winrt::make_self<GaussianBlurEffect>();
+    blur->Source = wuc::CompositionEffectSourceParameter(L"backdrop");
+    blur->BlurAmount = blurAmount;
+    wge::IGraphicsEffectSource top = *blur;
+    if (s != 1) {
+        const float i = 1 - s, r = .2126f, g = .7152f, b = .0722f;
+        auto sat = winrt::make_self<ColorMatrixEffect>();
+        sat->Source = top;
+        auto& m = sat->Matrix;
+        m[0] = i * r + s; m[1] = i * r; m[2] = i * r; m[3] = 0;
+        m[4] = i * g; m[5] = i * g + s; m[6] = i * g; m[7] = 0;
+        m[8] = i * b; m[9] = i * b; m[10] = i * b + s; m[11] = 0;
+        m[12] = m[13] = m[14] = 0; m[15] = 1;
+        m[16] = m[17] = m[18] = m[19] = 0;
+        top = *sat;
+    }
+    auto flood = winrt::make_self<FloodEffect>();
+    flood->Color = tint;
+    auto comp = winrt::make_self<CompositeEffect>();
+    comp->Sources.push_back(top);
+    comp->Sources.push_back(*flood);
+    auto brush = c.CreateEffectFactory(*comp).CreateBrush();
+    brush.SetSourceParameter(L"backdrop", c.CreateBackdropBrush());
+    return brush;
+}
+
+winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
+    auto* d2d = D2D();
+    winrt::com_ptr<ID2D1PathGeometry> g;
+    winrt::com_ptr<ID2D1GeometrySink> k;
+    if (!d2d || FAILED(d2d->CreatePathGeometry(g.put())) || FAILED(g->Open(k.put()))) return nullptr;
+    // Local coordinates: origin at the start of the glass and at its far limit
+    // (or at the screen edge, for bars at the top or on the left).
+    auto pt = [&](double m, double c) {
+        const float a = (float)(m - s.start), far_ = (float)c;
+        switch (edge) {
+            case ABE_BOTTOM: return D2D1::Point2F(a, -far_);
+            case ABE_TOP: return D2D1::Point2F(a, far_);
+            case ABE_LEFT: return D2D1::Point2F(far_, a);
+            default: return D2D1::Point2F(-far_, a);
+        }
+    };
+    const double h = s.farC - s.nearC, w = s.end - s.start;
+    const double r = std::max(0.0, std::min({s.radius, h / 2, w / 2}));
+    const double q = r * 0.5523;
+    auto top = [&](double m) { return s.farC + s.Lift(m); };
+    auto curve = [&](D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_POINT_2F c) { k->AddBezier({a, b, c}); };
+    k->BeginFigure(pt(s.start + r, s.nearC), D2D1_FIGURE_BEGIN_FILLED);
+    curve(pt(s.start + r - q, s.nearC), pt(s.start, s.nearC + r - q), pt(s.start, s.nearC + r));
+    // End caps lean on the wave when it reaches them.
+    double m = s.start + r;
+    k->AddLine(pt(s.start, top(m) - r));
+    curve(pt(s.start, top(m) - r + q), pt(m - q, top(m) - q * s.Slope(m)), pt(m, top(m)));
+    const double last = s.end - r, from = std::clamp(s.pos - 3.6 * s.sigma, m, last), to = std::clamp(s.pos + 3.6 * s.sigma, m, last);
+    if (std::abs(s.amp) > 0.05 && to > from) {
+        if (from > m) k->AddLine(pt(from, top(from)));
+        const int n = std::max(4, (int)std::ceil((to - from) / std::max(4.0, s.sigma / 4)));
+        const double d = (to - from) / n;
+        for (int i = 0; i < n; i++) {
+            const double a = from + d * i, b = a + d;
+            curve(pt(a + d / 3, top(a) + s.Slope(a) * d / 3), pt(b - d / 3, top(b) - s.Slope(b) * d / 3), pt(b, top(b)));
+        }
+    }
+    k->AddLine(pt(last, top(last)));
+    curve(pt(last + q, top(last) + q * s.Slope(last)), pt(s.end, top(last) - r + q), pt(s.end, top(last) - r));
+    k->AddLine(pt(s.end, s.nearC + r));
+    curve(pt(s.end, s.nearC + r - q), pt(s.end - r + q, s.nearC), pt(s.end - r, s.nearC));
+    k->EndFigure(D2D1_FIGURE_END_CLOSED);
+    if (FAILED(k->Close())) return nullptr;
+    return g;
+}
 
 ////////////////////////////////////////////////////////////////////////////////
 // Estado de cada barra (tudo na thread da barra de tarefas).
@@ -1476,7 +1606,9 @@ struct Bar {
     winrt::weak_ref<FrameworkElement> frame, repeater, root;
     winrt::weak_ref<FrameworkElement> tray, trayItem;
     Controls::Canvas host{nullptr};
-    Controls::Border glass{nullptr}, shine{nullptr};
+    Glass glass;
+    // Spring of the wave: centre and strength.
+    double wavePos = 0, waveV = 0, waveA = 0, waveAV = 0, anchor = 0;
     std::vector<Item> items;
     FrameworkElement::LayoutUpdated_revoker layout;
     FrameworkElement::ActualThemeChanged_revoker theme;
@@ -1500,7 +1632,7 @@ struct Bar {
 LARGE_INTEGER g_lastTick;
 bool g_ownMove, g_regrow;
 constexpr WCHAR kHostName[] = L"VitraDockBackground";
-constexpr UINT_PTR kTimer = 0x4C44;
+constexpr UINT_PTR kTimer = 0x4C44, kHoverTimer = 0x4C45;
 const UINT g_msgApply = RegisterWindowMessage(L"VitraDock_Apply");
 const UINT g_msgLoad = RegisterWindowMessage(L"VitraDock_Load");
 const UINT g_msgRemove = RegisterWindowMessage(L"VitraDock_Remove");
@@ -1548,6 +1680,9 @@ struct Metrics {
     double iconNear;           // base do ícone
     double top;                // o ponto mais alto desenhado
 };
+// Glass above the magnified icon.
+double CrestMargin() { return 3 + 6 * g_s.ondaForca; }
+
 Metrics GetMetrics() {
     Metrics m;
     m.pillNear = g_s.distanciaBorda;
@@ -1555,6 +1690,8 @@ Metrics GetMetrics() {
     m.iconNear = m.pillNear + (g_s.altura - g_s.tamanho) / 2;
     const double max = g_s.ampliar ? g_s.ampliacao : 1;
     m.top = std::max(m.pillFar, m.iconNear + g_s.tamanho * max + 6 * max);
+    if (g_s.onda)  // room for the crest and for the bounce
+        m.top = std::max(m.top, m.iconNear + g_s.tamanho * (1 + (max - 1) * (1 + 0.35 * g_s.ondaElastica)) + CrestMargin() + 1);
     return m;
 }
 
@@ -1579,6 +1716,35 @@ std::atomic<int> g_iconThreads;
 int g_iconPixels = 0;
 void StartRendering();
 
+// Premultiplied pixels; returns the share of the picture that is opaque.
+double LoadPixels(IShellItemImageFactory* factory, int size, std::vector<BYTE>& p, int& w, int& h) {
+    HBITMAP bmp = nullptr;
+    if (FAILED(factory->GetImage({size, size}, SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &bmp))) return 0;
+    BITMAP bm{};
+    GetObject(bmp, sizeof(bm), &bm);
+    w = bm.bmWidth;
+    h = std::abs(bm.bmHeight);
+    BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
+    p.resize((size_t)w * h * 4);
+    HDC dc = GetDC(nullptr);
+    if (!GetDIBits(dc, bmp, 0, h, p.data(), &bi, DIB_RGB_COLORS)) p.clear();
+    ReleaseDC(nullptr, dc);
+    DeleteObject(bmp);
+    bool alpha = false, straight = false;
+    for (size_t i = 0; i < p.size(); i += 4) {
+        alpha |= p[i + 3] != 0;
+        straight |= std::max({p[i], p[i + 1], p[i + 2]}) > p[i + 3];
+    }
+    size_t opaque = 0;
+    for (size_t i = 0; i < p.size(); i += 4) {
+        if (!alpha) p[i + 3] = 255;
+        else if (straight)
+            for (int c = 0; c < 3; c++) p[i + c] = (BYTE)(p[i + c] * p[i + 3] / 255);
+        opaque += p[i + 3] > 128;
+    }
+    return p.empty() ? 0 : opaque * 4.0 / p.size();
+}
+
 void CALLBACK LoadIconProc(PTP_CALLBACK_INSTANCE inst, void* param) {
     std::unique_ptr<IconJob> job((IconJob*)param);
     HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
@@ -1590,29 +1756,17 @@ void CALLBACK LoadIconProc(PTP_CALLBACK_INSTANCE inst, void* param) {
                                   IID_PPV_ARGS(factory.put()));
         if (!factory && job->id.size() > 3 && job->id[1] == L':')
             SHCreateItemFromParsingName(job->id.c_str(), nullptr, IID_PPV_ARGS(factory.put()));
-        HBITMAP bmp = nullptr;
-        if (factory && SUCCEEDED(factory->GetImage({job->size, job->size},
-                                                   SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &bmp))) {
-            BITMAP bm{};
-            GetObject(bmp, sizeof(bm), &bm);
-            w = bm.bmWidth;
-            h = std::abs(bm.bmHeight);
-            BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
-            pixels->resize((size_t)w * h * 4);
-            HDC dc = GetDC(nullptr);
-            if (!GetDIBits(dc, bmp, 0, h, pixels->data(), &bi, DIB_RGB_COLORS)) pixels->clear();
-            ReleaseDC(nullptr, dc);
-            DeleteObject(bmp);
-            auto& p = *pixels;
-            bool alpha = false, straight = false;
-            for (size_t i = 0; i < p.size(); i += 4) {
-                alpha |= p[i + 3] != 0;
-                straight |= std::max({p[i], p[i + 1], p[i + 2]}) > p[i + 3];
-            }
-            for (size_t i = 0; i < p.size(); i += 4) {
-                if (!alpha) p[i + 3] = 255;
-                else if (straight)
-                    for (int c = 0; c < 3; c++) p[i + c] = (BYTE)(p[i + c] * p[i + 3] / 255);
+        if (factory) {
+            double full = LoadPixels(factory.get(), job->size, *pixels, w, h);
+            // Without a large icon, Windows puts the small one in a frame.
+            if (job->size > 48) {
+                std::vector<BYTE> small_;
+                int sw = 0, sh = 0;
+                if (LoadPixels(factory.get(), 48, small_, sw, sh) > full * 1.6) {
+                    pixels->swap(small_);
+                    w = sw;
+                    h = sh;
+                }
             }
         }
     }
@@ -1872,22 +2026,6 @@ bool LightTheme() {
                      L"SystemUsesLightTheme", 0) != 0;
 }
 
-Media::Brush BorderGradient(BYTE a, BYTE b2, BYTE c) {
-    Media::LinearGradientBrush g;
-    g.StartPoint({0, 0});
-    g.EndPoint({0, 1});
-    auto stop = [&](Color col, double at) {
-        Media::GradientStop s;
-        s.Color(col);
-        s.Offset(at);
-        g.GradientStops().Append(s);
-    };
-    stop({a, 0x80, 0x80, 0x80}, 0);
-    stop({b2, 0x40, 0x40, 0x40}, 0.25);
-    stop({c, 0x80, 0x80, 0x80}, 1);
-    return g;
-}
-
 bool NativeBackground() { return g_s.fundo == L"native"; }
 
 // The background made by Windows, or by a Taskbar Styler theme.
@@ -1903,58 +2041,111 @@ void ShowNative(Bar& b) {
     bg.ClearValue(UIElement::OpacityProperty());
 }
 
+wuc::CompositionLinearGradientBrush Gradient(Bar& b, std::initializer_list<std::pair<double, Color>> stops) {
+    auto g = b.glass.c.CreateLinearGradientBrush();
+    g.MappingMode(wuc::CompositionMappingMode::Absolute);
+    for (auto& [at, col] : stops) g.ColorStops().Append(b.glass.c.CreateColorGradientStop((float)at, col));
+    b.glass.gradients.push_back(g);
+    return g;
+}
+
 void StyleGlass(Bar& b) {
-    if (!b.glass) return;
+    if (!b.host) return;
     ShowNative(b);
     b.host.Visibility(NativeBackground() ? Visibility::Collapsed : Visibility::Visible);
-    const bool light = LightTheme();
-    Color tint = g_s.cor.value_or(light ? Color{255, 0xE6, 0xE6, 0xE6}
-                                        : Color{255, 0x1F, 0x1F, 0x1F});
+    Glass& g = b.glass;
+    g = {};
+    g.c = Hosting::ElementCompositionPreview::GetElementVisual(b.host).Compositor();
+    g.box = g.c.CreateContainerVisual();
+    g.path = g.c.CreatePathGeometry();
+    g.box.Clip(g.c.CreateGeometricClip(g.path));
+
+    Color tint = g_s.cor.value_or(LightTheme() ? Color{255, 0xE6, 0xE6, 0xE6} : Color{255, 0x1F, 0x1F, 0x1F});
     double op = g_s.opacidade, blur = g_s.desfoque, sat = g_s.saturacao;
-    if (g_s.fundo == L"liquid") {
+    const bool liquid = g_s.fundo == L"liquid", clear = g_s.fundo == L"transparent";
+    if (liquid) {
         op *= 0.5;
         blur = std::max(blur * 2.4, 8.0);
         sat = std::max(sat, 1.5);
     }
     tint.A = (BYTE)std::lround(255 * op);
-    if (g_s.fundo == L"transparent") {
-        b.glass.Background(nullptr);
-    } else if (g_s.fundo == L"solid") {
-        b.glass.Background(Media::SolidColorBrush(tint));
-    } else {
-        auto comp = Hosting::ElementCompositionPreview::GetElementVisual(b.glass).Compositor();
-        b.glass.Background(winrt::make<GlassBrush>(comp, (float)blur, (float)sat, tint));
+    if (!clear) {
+        g.back = g.c.CreateSpriteVisual();
+        g.back.RelativeSizeAdjustment({1, 1});
+        g.back.Brush(g_s.fundo == L"solid" ? g.c.CreateColorBrush(tint).as<wuc::CompositionBrush>()
+                                           : BackBrush(g.c, (float)blur, (float)sat, tint));
+        g.box.Children().InsertAtTop(g.back);
     }
-    const bool line = g_s.borda && g_s.fundo != L"transparent";
-    b.glass.BorderThickness(line ? ThicknessHelper::FromLengths(0.5, 1, 0.5, 1) : Thickness{});
-    b.glass.BorderBrush(!line ? nullptr : g_s.corBorda ? Media::SolidColorBrush(*g_s.corBorda).as<Media::Brush>() : BorderGradient(0x50, 0x30, 0x40));
-    const double r = std::min(g_s.cantos, g_s.altura / 2);
-    b.glass.CornerRadius(CornerRadiusHelper::FromUniformRadius(r));
-    const bool shine = (g_s.brilho || g_s.fundo == L"liquid") && g_s.fundo != L"transparent";
-    b.shine.Visibility(shine ? Visibility::Visible : Visibility::Collapsed);
+    const Color white0{0, 255, 255, 255};
+    auto white = [](int a) { return Color{(BYTE)a, 255, 255, 255}; };
+    const bool shine = (g_s.brilho || liquid) && !clear;
     if (shine) {
-        Media::LinearGradientBrush g;
-        g.StartPoint({0, 0});
-        g.EndPoint({0, 1});
-        for (auto [a, at] : {std::pair<int, double>{0x38, 0}, {0x10, .35}, {0, .5}, {0, .85}, {0x14, 1}}) {
-            Media::GradientStop s;
-            s.Color({(BYTE)a, 255, 255, 255});
-            s.Offset(at);
-            g.GradientStops().Append(s);
-        }
-        b.shine.Background(g);
-        b.shine.BorderThickness(ThicknessHelper::FromUniformLength(1));
-        Media::LinearGradientBrush e;
-        e.StartPoint({0, 0});
-        e.EndPoint({0, 1});
-        for (auto [a, at] : {std::pair<int, double>{0x70, 0}, {0x18, .5}, {0x38, 1}}) {
-            Media::GradientStop s;
-            s.Color({(BYTE)a, 255, 255, 255});
-            s.Offset(at);
-            e.GradientStops().Append(s);
-        }
-        b.shine.BorderBrush(e);
-        b.shine.CornerRadius(CornerRadiusHelper::FromUniformRadius(r));
+        g.light = g.c.CreateSpriteVisual();
+        g.light.RelativeSizeAdjustment({1, 1});
+        g.light.Brush(Gradient(b, {{0, white(0x34)}, {.4, white(0x0C)}, {.6, white0}, {.85, white0}, {1, white(0x12)}}));
+        g.box.Children().InsertAtTop(g.light);
+    }
+    g.lines = g.c.CreateShapeVisual();
+    g.lines.RelativeSizeAdjustment({1, 1});
+    // Half of each stroke falls outside and is clipped away.
+    auto line = [&](double width, wuc::CompositionBrush brush) {
+        auto shape = g.c.CreateSpriteShape(g.path);
+        shape.StrokeBrush(brush);
+        shape.StrokeThickness((float)(width * 2));
+        g.lines.Shapes().Append(shape);
+    };
+    if (shine) {  // the thickness of the glass
+        line(7, Gradient(b, {{0, white(0x0E)}, {.5, white(0x05)}, {1, white(0x0A)}}));
+        line(3, Gradient(b, {{0, white(0x1C)}, {.5, white(0x08)}, {1, white(0x12)}}));
+    }
+    if (g_s.borda && !clear) {
+        if (g_s.corBorda) line(1, g.c.CreateColorBrush(*g_s.corBorda));
+        else if (shine) line(1, Gradient(b, {{0, white(0x90)}, {.45, white(0x2C)}, {1, white(0x50)}}));
+        else line(1, Gradient(b, {{0, {0x50, 0x80, 0x80, 0x80}}, {.25, {0x30, 0x40, 0x40, 0x40}}, {1, {0x40, 0x80, 0x80, 0x80}}}));
+    }
+    g.box.Children().InsertAtTop(g.lines);
+    Hosting::ElementCompositionPreview::SetElementChildVisual(b.host, g.box);
+    b.dirty = true;
+}
+
+// `thick`: height of the taskbar element, in DIPs.
+void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
+    Glass& g = b.glass;
+    if (!g.box || (g.drawn && s == g.now)) return;
+    auto geo = Outline(s, b.edge);
+    if (!geo) return;
+    g.path.Path(wuc::CompositionPath(winrt::make<GeometrySource>(geo)));
+    g.now = s;
+    g.drawn = true;
+    const double tall = s.farC + std::max(0.0, s.amp) + 2, w = s.end - s.start;
+    const bool vert = Vertical(b), farSide = b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT;
+    // The path is measured from the screen edge: that is the origin of the box.
+    wf::Numerics::float3 at{(float)s.start, (float)(farSide ? thick : 0), 0};
+    if (vert) std::swap(at.x, at.y);
+    at.x -= hostAt.X;
+    at.y -= hostAt.Y;
+    g.box.Offset(at);
+    g.box.Size(vert ? wf::Numerics::float2{(float)tall, (float)w} : wf::Numerics::float2{(float)w, (float)tall});
+    // Bars at the bottom or on the right grow towards negative coordinates.
+    wf::Numerics::float3 back{};
+    if (farSide) (vert ? back.x : back.y) = -(float)tall;
+    for (auto v : {g.back.try_as<wuc::Visual>(), g.light.try_as<wuc::Visual>()}) if (v) v.Offset(back);
+    g.lines.Offset(back);
+    g.lines.ViewBox(g.lines.ViewBox() ? g.lines.ViewBox() : g.c.CreateViewBox());
+    g.lines.ViewBox().Offset({back.x, back.y});
+    g.lines.ViewBox().Size(g.box.Size());
+    g.lines.ViewBox().Stretch(wuc::CompositionStretch::None);
+    g.lines.ViewBox().HorizontalAlignmentRatio(0);
+    g.lines.ViewBox().VerticalAlignmentRatio(0);
+    const float f = (float)(s.farC + std::max(0.0, s.amp)), n = (float)s.nearC;
+    for (size_t i = 0; i < g.gradients.size(); i++) {
+        auto& gr = g.gradients[i];
+        // Light comes from above. The sheen has its own origin.
+        float y0 = b.edge == ABE_BOTTOM ? -f : b.edge == ABE_TOP ? n : 0;
+        float y1 = b.edge == ABE_BOTTOM ? -n : b.edge == ABE_TOP ? f : (float)w;
+        if (g.light && i == 0 && b.edge == ABE_BOTTOM) y0 += (float)tall, y1 += (float)tall;
+        gr.StartPoint({0, y0});
+        gr.EndPoint({0, y1});
     }
 }
 
@@ -1967,6 +2158,7 @@ void RemoveHosts(Controls::Panel const& panel) {
 ////////////////////////////////////////////////////////////////////////////////
 // Janela: espaço extra e recorte.
 
+bool NativeBackground();
 void SetRegion(Bar& b, RECT r) {
     if (b.regionSet && EqualRect(&b.region, &r)) return;
     b.region = r;
@@ -1999,7 +2191,7 @@ void ClipBar(Bar& b) {
     const int cx = w.right - w.left, cy = w.bottom - w.top;
     RECT r{0, 0, cx, cy};
     const bool hidden = WindowHidden(b, w);
-    if (hidden || IsRectEmpty(&b.pill) || !g_s.cliqueVazio) {
+    if (hidden || IsRectEmpty(&b.pill) || !g_s.cliqueVazio || NativeBackground()) {
         if (hidden || !b.hovering) {
             const int cut = hidden ? b.hiddenPx : b.extra;
             if (b.edge == ABE_BOTTOM) r.top = std::min((int)cut, std::max(0, (int)b.pill.top));
@@ -2220,6 +2412,9 @@ bool Tick(Bar& b, double dt) {
     // Mouse.
     POINT pt{};
     GetCursorPos(&pt);
+#ifdef DEV_LOG
+    if (g_devMouse.y) pt = g_devMouse;
+#endif
     POINT cl = pt;
     ScreenToClient(b.wnd, &cl);
     RECT hot = b.pill;
@@ -2240,37 +2435,63 @@ bool Tick(Bar& b, double dt) {
     if (hover) {
         HWND under = GetAncestor(WindowFromPoint(pt), GA_ROOT);
         hover = under == b.wnd;
+#ifdef DEV_LOG
+        if (g_devMouse.y) hover = true;
+#endif
     }
     // Arrastando um botão, a fila fica parada.
     const bool dragging = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) && hover;
     if (hover != b.hovering) {
         b.hovering = hover;
+        if (hover) SetTimer(b.wnd, kHoverTimer, 50, nullptr); else KillTimer(b.wnd, kHoverTimer);
         ClipBar(b);
     }
     auto origin = frame.TransformToVisual(nullptr).TransformPoint({0, 0});
     const double mouse = vert ? cl.y / scale - origin.Y : cl.x / scale - origin.X;
     const bool wave = hover && g_s.ampliar && !dragging;
-    double before = 0, extraSum = 0;
-    double mm = std::clamp(mouse, start, start + total * fit);
+    if (g_s.onda) {
+        // Two springs. A new hover starts where the mouse is.
+        if (wave && std::abs(b.waveA) < 0.02) b.wavePos = mouse, b.waveV = 0;
+        const double w0 = g_s.ondaVelocidade * 1.15, zeta = 1 - 0.62 * g_s.ondaElastica;
+        const double goal = wave ? mouse : b.wavePos;
+        const int steps = (int)std::ceil(dt / 0.004);
+        for (int i = 0; i < steps; i++) {
+            const double h = dt / steps;
+            b.waveV += (w0 * w0 * 1.6 * (goal - b.wavePos) - 2 * zeta * w0 * 1.265 * b.waveV) * h;
+            b.wavePos += b.waveV * h;
+            b.waveAV += (w0 * w0 * ((wave ? 1 : 0) - b.waveA) - 2 * zeta * w0 * b.waveAV) * h;
+            b.waveA += b.waveAV * h;
+        }
+        if (std::abs(b.waveA - (wave ? 1 : 0)) < 0.002 && std::abs(b.waveAV) < 0.02) b.waveA = wave ? 1 : 0, b.waveAV = 0; else busy = true;
+        if (std::abs(goal - b.wavePos) < 0.05 && std::abs(b.waveV) < 0.5) b.wavePos = goal, b.waveV = 0; else busy = true;
+    }
+    double before = 0;
+    // Leaving, the icons shrink around the point where the mouse was.
+    if (wave) b.anchor = mouse;
+    double mm = std::clamp(g_s.onda ? b.wavePos : b.anchor, start, start + total * fit);
     std::vector<double> grow(row.size());
     for (size_t i = 0; i < row.size(); i++) {
         auto& s = row[i];
         double want = 1;
         if (wave && s.it->kind != Kind::Tray) want = 1 + (g_s.ampliacao - 1) * Wave(mouse - s.rest);
         double& mag = s.it->mag;
-        mag += (want - mag) * k;
-        if (std::abs(want - mag) < 0.002) mag = want; else busy = true;
+        if (g_s.onda) {
+            mag = s.it->kind == Kind::Tray ? 1 : std::max(0.85, 1 + (g_s.ampliacao - 1) * b.waveA * Wave(b.wavePos - s.rest));
+        } else {
+            mag += (want - mag) * k;
+            if (std::abs(want - mag) < 0.002) mag = want; else busy = true;
+        }
         s.mag = mag;
         const double slot = (s.size + g_s.espaco) * fit;
         grow[i] = (mag - 1) * s.size * fit * g_s.espalhar;
         const double l = s.rest - slot / 2;
         before += grow[i] * std::clamp((mm - l) / slot, 0.0, 1.0);
-        extraSum += grow[i];
     }
-    if (hover) busy = true;
     // O que está sob o mouse não sai do lugar.
     double shift = -before;
-    if (!hover) shift = -extraSum / 2;
+    Shape shape;
+    shape.sigma = g_s.ondaAlcance * 0.42;
+    shape.pos = b.wavePos;
     double gs = 1e9, ge = -1e9;
     for (size_t i = 0; i < row.size(); i++) {
         auto& s = row[i];
@@ -2327,6 +2548,13 @@ bool Tick(Bar& b, double dt) {
             if (auto e = it.indicator.get()) e.Opacity(g_s.indicadores ? 1 : 0);
         }
         UpdateIcon(it, scale);
+        if (g_s.onda && b.waveA > 0 && it.kind != Kind::Tray) {
+            // As much crest as this icon needs to stay inside the glass.
+            const double tall = mt.iconNear + g_s.tamanho * fit * s.mag + CrestMargin() * std::min(1.0, b.waveA) - mt.pillFar;
+            const double side = std::max(0.0, std::abs(center - b.wavePos) - s.size * fit * s.mag * 0.1);
+            const double u = side / shape.sigma;
+            if (tall > 0 && u < 2.2) shape.amp = std::max(shape.amp, tall / std::exp(-u * u / 2));
+        }
         const double half = ((s.size * s.mag + g_s.espaco) * fit) / 2;
         gs = std::min(gs, center - half);
         ge = std::max(ge, center + half);
@@ -2346,15 +2574,17 @@ bool Tick(Bar& b, double dt) {
     b.ge = ge;
     b.glassInit = true;
     auto hostAt = b.host.TransformToVisual(frame).TransformPoint({0, 0});
+    shape.amp = std::min(shape.amp, mt.top - mt.pillFar);
+    if (g_s.onda && b.waveA < 0) shape.amp = std::max(-3.0, b.waveA * 12);  // a slight dip on the way back
+    shape.start = gs;
+    shape.end = ge;
+    shape.nearC = mt.pillNear;
+    shape.farC = mt.pillFar;
+    shape.radius = g_s.cantos;
+    DrawGlass(b, shape, hostAt, thick);
     const double c1 = std::min(cross(mt.pillNear), cross(mt.pillFar));
     const double L = vert ? c1 : gs, T = vert ? gs : c1;
     const double W = vert ? g_s.altura : ge - gs, H = vert ? ge - gs : g_s.altura;
-    for (auto& e : {b.glass, b.shine}) {
-        if (std::abs(Controls::Canvas::GetLeft(e) - (L - hostAt.X)) > 0.05) Controls::Canvas::SetLeft(e, L - hostAt.X);
-        if (std::abs(Controls::Canvas::GetTop(e) - (T - hostAt.Y)) > 0.05) Controls::Canvas::SetTop(e, T - hostAt.Y);
-        if (!(std::abs(e.Width() - W) <= 0.05)) e.Width(W);
-        if (!(std::abs(e.Height() - H) <= 0.05)) e.Height(H);
-    }
     RECT pill{(LONG)std::floor((L + origin.X) * scale), (LONG)std::floor((T + origin.Y) * scale),
               (LONG)std::ceil((L + origin.X + W) * scale), (LONG)std::ceil((T + origin.Y + H) * scale)};
     if (!EqualRect(&pill, &b.pill)) {
@@ -2404,7 +2634,7 @@ void Detach(Bar& b) {
     });
     b.moved = nullptr;
     b.host = nullptr;
-    b.glass = b.shine = nullptr;
+    b.glass = {};
 }
 
 void AlignFrame(Bar& b, FrameworkElement const& frame) {
@@ -2442,10 +2672,6 @@ bool Attach(Bar& b) {
     host.VerticalAlignment(VerticalAlignment::Top);
     Controls::Grid::SetRowSpan(host, 20);
     Controls::Grid::SetColumnSpan(host, 20);
-    b.glass = Controls::Border();
-    b.shine = Controls::Border();
-    host.Children().Append(b.glass);
-    host.Children().Append(b.shine);
     panel.Children().InsertAt(0, host);
     b.host = host;
     b.glassInit = false;
@@ -2548,6 +2774,10 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
     Bar* b = Off() ? nullptr : FindBar(wnd);
     switch (msg) {
         case WM_TIMER:
+            if (wp == kHoverTimer) {
+                if (b) StartRendering(); else KillTimer(wnd, wp);
+                return 0;
+            }
             if (wp == kTimer) {
                 if (!Off()) Safely(L"Conferir", [&] {
                     Sync();
