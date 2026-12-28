@@ -253,11 +253,11 @@ português.
     $description: "Many apps keep running and only hide their window when you close it"
     $description:pt-BR: "Muitos aplicativos continuam rodando e só escondem a janela ao fechar"
     $options:
-    - browsers: "Animate browsers and Electron apps"
+    - browsers: "Animate browsers, Electron apps, File Explorer and Paint"
     - all: "Animate every app, also those that go to the tray"
     - none: "Do not animate"
     $options:pt-BR:
-    - browsers: "Animar navegadores e aplicativos Electron"
+    - browsers: "Animar navegadores, aplicativos Electron, Explorador e Paint"
     - all: "Animar todos, inclusive os que vão para a bandeja"
     - none: "Não animar"
   $name: "Close"
@@ -3610,9 +3610,15 @@ static bool ShouldTreatHideAsClose(HWND hWnd) {
         !IsAppMainWindow(hWnd) || CanAnimateCloseMessage(hWnd)) {
         return false;
     }
-    if (g_hiddenMode.load(std::memory_order_relaxed) == 1 &&
-        !GetClassNameStr(hWnd).starts_with(L"Chrome_WidgetWin_")) {
-        return false;
+    if (g_hiddenMode.load(std::memory_order_relaxed) == 1) {
+        // File Explorer and Paint also hide their window right before
+        // destroying it, and never keep it in the tray.
+        const auto cls = GetClassNameStr(hWnd);
+        if (!cls.starts_with(L"Chrome_WidgetWin_") &&
+            _wcsicmp(cls.c_str(), L"CabinetWClass") != 0 &&
+            _wcsicmp(cls.c_str(), L"MSPaintApp") != 0) {
+            return false;
+        }
     }
     // Hidden right after appearing: a splash screen or a profile picker.
     const DWORD shown = static_cast<DWORD>(reinterpret_cast<ULONG_PTR>(GetPropW(hWnd, L"vitra-animations.ShownTick")));
@@ -9258,7 +9264,10 @@ public:
     void ShowGhostNoActivate() {
         if (keepGhostBelowTaskbar) {
             HWND hTray = FindTaskbarForMonitor(data->hMon);
-            if (hTray && IsWindow(hTray) &&
+            // Behind a full-screen window the taskbar isn't topmost, and a
+            // ghost placed below it would be hidden along with it.
+            if (hTray && IsWindow(hTray) && IsWindowVisible(hTray) &&
+                (GetWindowLongPtrW(hTray, GWL_EXSTYLE) & WS_EX_TOPMOST) &&
                 SetWindowPos_Original(
                     hGhost, hTray, 0, 0, 0, 0,
                     SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER |

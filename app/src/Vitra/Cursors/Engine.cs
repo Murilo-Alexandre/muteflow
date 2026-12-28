@@ -26,7 +26,6 @@ namespace Vitra.Pointers
         readonly DispatcherTimer later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
         readonly object gate = new object();
         Effects effects;
-        Reaction reaction;
         int turn;
         public event Action Applied;
         public string Problem;
@@ -50,7 +49,6 @@ namespace Vitra.Pointers
             module.Changed -= Changed; SystemEvents.DisplaySettingsChanged -= Screens; later.Stop();
             Interlocked.Increment(ref turn);
             if (effects != null) effects.Dispose(); effects = null;
-            if (reaction != null) reaction.Dispose(); reaction = null;
         }
 
         // ------------------------------------------------------------------ what was chosen
@@ -92,7 +90,6 @@ namespace Vitra.Pointers
             if (!module.Enabled)
             {
                 if (effects != null) { effects.Dispose(); effects = null; }
-                if (reaction != null) { reaction.Dispose(); reaction = null; }
                 lock (gate) Restore();
                 if (Applied != null) Applied();
                 return;
@@ -106,7 +103,7 @@ namespace Vitra.Pointers
             {
                 try
                 {
-                    Reaction re = null; string bad = null;
+                    Reaction re = null;
                     lock (gate)
                     {
                         if (mine != turn) return;
@@ -120,13 +117,10 @@ namespace Vitra.Pointers
                     }
                     ui.BeginInvoke(new Action(() =>
                     {
-                        if (mine != turn) { if (re != null) re.Dispose(); return; }
-                        Problem = bad; fx.Reaction = re;
+                        if (mine != turn) return;
+                        Problem = null; fx.Reaction = re;
                         if (fx.Any && effects == null) effects = new Effects();
                         if (effects != null) { if (fx.Any) effects.Use(fx); else { effects.Dispose(); effects = null; } }
-                        // The old pictures may still be in use for a moment.
-                        var old = reaction; reaction = re;
-                        if (old != null) { var w = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; w.Tick += delegate { w.Stop(); old.Dispose(); }; w.Start(); }
                         if (Applied != null) Applied();
                     }));
                 }
@@ -178,27 +172,24 @@ namespace Vitra.Pointers
             return files;
         }
 
+        const int Steps = 12;
+
         static Reaction Pictures(Dictionary<Role, Look> from, Dictionary<Role, string> files, int size, List<double> scales)
         {
-            var re = new Reaction { OneScale = scales.Count == 1 };
-            foreach (var r in Reacting)
+            var re = new Reaction(); var sizes = scales.Select(s => Math.Min(256, (int)Math.Round(size * s))).Distinct().OrderBy(s => s).ToList();
+            foreach (var role in Reacting)
             {
-                if (!files.ContainsKey(r)) continue;
-                foreach (double s in scales)
+                var r = role; if (!files.ContainsKey(r)) continue;
+                var rest = sizes.ToDictionary(s => s, s => { var p = Files.Draw(from[r], r, s, 0); Files.Aim(from[r], r, p); return p; });
+                Func<bool, string[]> set = right => Enumerable.Range(0, Steps).Select(i =>
                 {
-                    int px = Math.Min(256, (int)Math.Round(size * s)); var rest = Files.Draw(from[r], r, px, 0); Files.Aim(from[r], r, rest);
-                    Func<bool, IntPtr[]> set = right => Enumerable.Range(0, 12).Select(i => { var p = Files.Draw(from[r], r, px, 0, (i + 0.5) / 12, right); p.HotX = rest.HotX; p.HotY = rest.HotY; return Handle(p); }).ToArray();
-                    re.Sets.Add(new Reaction.Set { Role = r, Pixels = px, File = files[r], Left = set(false), Right = set(true) });
-                }
+                    string path = Path.Combine(Path.GetDirectoryName(files[r]), r + (right ? "-right-" : "-left-") + string.Join("-", sizes) + "-" + i + ".cur");
+                    if (!File.Exists(path)) File.WriteAllBytes(path, Files.Cur(sizes.Select(s => { var p = Files.Draw(from[r], r, s, 0, (i + 0.5) / Steps, right); p.HotX = rest[s].HotX; p.HotY = rest[s].HotY; return p; }).ToList()));
+                    return path;
+                }).ToArray();
+                re.Sets.Add(new Reaction.Set { Role = r, Left = set(false), Right = set(true) });
             }
             return re;
-        }
-
-        static IntPtr Handle(Picture p)
-        {
-            IntPtr color = W.CreateBitmap(p.Size, p.Size, 1, 32, p.Bgra), mask = W.CreateBitmap(p.Size, p.Size, 1, 1, new byte[(p.Size + 15) / 16 * 2 * p.Size]);
-            var i = new W.IconInfo { Icon = false, X = p.HotX, Y = p.HotY, Mask = mask, Color = color };
-            IntPtr h = W.CreateIconIndirect(ref i); W.DeleteObject(color); W.DeleteObject(mask); return h;
         }
 
         static void Clean(Dictionary<Role, string> files)

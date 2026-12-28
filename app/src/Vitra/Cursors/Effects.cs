@@ -23,13 +23,14 @@ namespace Vitra.Pointers
         public bool Any { get { return Left != "none" || Right != "none" || Trail != "none" || Reaction != null; } }
     }
 
-    /// <summary>The pictures of the pointer taking a click, made beforehand for each scale in use.</summary>
-    public sealed class Reaction : IDisposable
+    /// <summary>
+    /// The pictures of the pointer taking a click. They are files, as only a cursor that comes from
+    /// one gets its right size from Windows; one made in memory would be enlarged again.
+    /// </summary>
+    public sealed class Reaction
     {
-        public sealed class Set { public Role Role; public int Pixels; public string File; public IntPtr[] Left, Right; }
+        public sealed class Set { public Role Role; public string[] Left, Right; }
         public readonly List<Set> Sets = new List<Set>();
-        public bool OneScale = true;
-        public void Dispose() { foreach (var s in Sets) foreach (var h in s.Left.Concat(s.Right)) W.DestroyIcon(h); Sets.Clear(); }
     }
 
     internal static class W
@@ -46,7 +47,6 @@ namespace Vitra.Pointers
         [StructLayout(LayoutKind.Sequential)] public struct Power { public byte Line, Flag, Percent, Saver; public int Life, Full; }
         [StructLayout(LayoutKind.Sequential, Pack = 1)] public struct Blend { public byte Op, Flags, Alpha, Format; }
         [StructLayout(LayoutKind.Sequential)] public struct Header { public int Size, Width, Height; public short Planes, Bits; public int Compression, Image, X, Y, Used, Important; }
-        [StructLayout(LayoutKind.Sequential)] public struct IconInfo { public bool Icon; public int X, Y; public IntPtr Mask, Color; }
 
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern ushort RegisterClassEx(ref Class c);
         [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr CreateWindowEx(int ex, string c, string n, uint s, int x, int y, int w, int h, IntPtr p, IntPtr m, IntPtr i, IntPtr l);
@@ -61,12 +61,8 @@ namespace Vitra.Pointers
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out Pt p);
         [DllImport("user32.dll")] public static extern bool GetCursorInfo(ref CursorInfo c);
         [DllImport("user32.dll")] public static extern IntPtr LoadCursor(IntPtr i, IntPtr n);
-        [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] public static extern IntPtr LoadImage(IntPtr i, string n, uint t, int x, int y, uint f);
-        [DllImport("user32.dll")] public static extern IntPtr CopyIcon(IntPtr h);
-        [DllImport("user32.dll")] public static extern bool DestroyIcon(IntPtr h);
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr LoadCursorFromFile(string n);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool SetSystemCursor(IntPtr h, uint id);
-        [DllImport("user32.dll", SetLastError = true)] public static extern IntPtr CreateIconIndirect(ref IconInfo i);
-        [DllImport("user32.dll")] public static extern bool GetIconInfo(IntPtr h, out IconInfo i);
         [DllImport("user32.dll", SetLastError = true)] public static extern bool SystemParametersInfo(uint a, uint b, IntPtr c, uint d);
         [DllImport("user32.dll")] public static extern int GetSystemMetrics(int i);
         [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
@@ -89,7 +85,6 @@ namespace Vitra.Pointers
         [DllImport("gdi32.dll")] public static extern IntPtr SelectObject(IntPtr h, IntPtr o);
         [DllImport("gdi32.dll")] public static extern bool DeleteObject(IntPtr o);
         [DllImport("gdi32.dll")] public static extern IntPtr CreateDIBSection(IntPtr dc, ref Header h, uint u, out IntPtr bits, IntPtr s, uint o);
-        [DllImport("gdi32.dll")] public static extern IntPtr CreateBitmap(int w, int h, uint p, uint b, byte[] d);
         [DllImport("dwmapi.dll")] public static extern int DwmFlush();
         [DllImport("shell32.dll")] public static extern int SHQueryUserNotificationState(out int s);
         [DllImport("kernel32.dll")] public static extern bool GetSystemPowerStatus(out Power p);
@@ -256,9 +251,7 @@ namespace Vitra.Pointers
             var r = set.Reaction; if (r == null) return;
             var i = new W.CursorInfo { Size = Marshal.SizeOf(typeof(W.CursorInfo)) };
             if (!W.GetCursorInfo(ref i) || (i.Flags & 1) == 0) return;
-            int px = (int)Math.Round(set.Size * scale);
-            Reaction.Set best = null;
-            foreach (var s in r.Sets) if (i.Cursor == W.LoadCursor(IntPtr.Zero, (IntPtr)(int)Ids.Of(s.Role)) && (best == null || Math.Abs(s.Pixels - px) < Math.Abs(best.Pixels - px))) best = s;
+            Reaction.Set best = r.Sets.FirstOrDefault(s => i.Cursor == W.LoadCursor(IntPtr.Zero, (IntPtr)(int)Ids.Of(s.Role)));
             if (acting != null && best != acting) { Rest(); acting = null; }
             if (best == null) return;
             acting = best; actRight = right; actFrom = clock.Elapsed.TotalSeconds; actFrame = -1;
@@ -270,15 +263,13 @@ namespace Vitra.Pointers
             var f = actRight ? acting.Right : acting.Left; int n = (int)((now - actFrom) / (0.34 * set.Duration) * f.Length);
             if (n >= f.Length) { Rest(); acting = null; return; }
             if (n == actFrame) return;
-            actFrame = n; W.SetSystemCursor(W.CopyIcon(f[n]), Ids.Of(acting.Role));
+            actFrame = n; IntPtr h = W.LoadCursorFromFile(f[n]); if (h != IntPtr.Zero) W.SetSystemCursor(h, Ids.Of(acting.Role));
         }
 
         void Rest()
         {
-            // With monitors of different scales, only Windows can keep a picture for each.
-            if (set.Reaction != null && !set.Reaction.OneScale) { W.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0); return; }
-            IntPtr h = W.LoadImage(IntPtr.Zero, acting.File, 2, acting.Pixels, acting.Pixels, 0x10);
-            if (h != IntPtr.Zero) W.SetSystemCursor(h, Ids.Of(acting.Role)); else W.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0);
+            // The scheme again: the right picture for each monitor, and the animated ones moving.
+            W.SystemParametersInfo(0x57, 0, IntPtr.Zero, 0);
         }
 
         // ------------------------------------------------------------------ what appears
@@ -488,32 +479,36 @@ namespace Vitra.Pointers
 
         // ------------------------------------------------------------------ drawing
 
-        readonly Dictionary<int, Bitmap> glows = new Dictionary<int, Bitmap>();
-        readonly ImageAttributes fade = new ImageAttributes();
-        readonly ColorMatrix matrix = new ColorMatrix();
+        readonly Dictionary<long, Bitmap> glows = new Dictionary<long, Bitmap>();
 
+        /// <summary>
+        /// A soft light. Each one is made once for its color, size and strength, in steps too small
+        /// to be seen, and then only copied: scaling and fading one for each particle costs far more.
+        /// </summary>
         void Glow(double x, double y, double r, Color c, double al, bool soft = false)
         {
-            if (r < 0.5 || al <= 0.01) return;
-            Bitmap b; int key = c.ToArgb() ^ (soft ? 0x40000000 : 0);
+            if (r < 0.5 || al <= 0.02) return;
+            int size = Math.Max(2, r < 24 ? (int)Math.Round(r) * 2 : (int)Math.Round(r / 4) * 8), level = Math.Max(1, (int)Math.Round(Math.Min(1, al) * 16));
+            long key = ((long)(c.ToArgb() & 0xFFFFFF) << 32) | (long)size << 8 | (long)level << 1 | (soft ? 1L : 0);
+            Bitmap b;
             if (!glows.TryGetValue(key, out b))
             {
-                if (glows.Count > 40) { foreach (var o in glows.Values) o.Dispose(); glows.Clear(); }
-                b = new Bitmap(48, 48, PixelFormat.Format32bppPArgb);
+                if (glows.Count > 600) { foreach (var o in glows.Values) o.Dispose(); glows.Clear(); }
+                b = new Bitmap(size, size, PixelFormat.Format32bppPArgb);
+                double f = level / 16.0; Color heart = soft ? c : Mix(c, Color.White, 0.55);
                 using (var gg = Graphics.FromImage(b))
                 using (var pa = new GraphicsPath())
                 {
-                    pa.AddEllipse(0, 0, 48, 48);
+                    pa.AddEllipse(0, 0, size, size);
                     using (var br = new PathGradientBrush(pa))
                     {
-                        br.InterpolationColors = new ColorBlend { Positions = new[] { 0f, 0.35f, 0.7f, 1f }, Colors = new[] { Color.FromArgb(0, c), Color.FromArgb(60, c), Color.FromArgb(190, c), soft ? Color.FromArgb(225, c) : Color.FromArgb(255, Mix(c, Color.White, 0.55)) } };
+                        br.InterpolationColors = new ColorBlend { Positions = new[] { 0f, 0.35f, 0.7f, 1f }, Colors = new[] { Color.FromArgb(0, c), Color.FromArgb((int)(60 * f), c), Color.FromArgb((int)(190 * f), c), Color.FromArgb((int)((soft ? 225 : 255) * f), heart) } };
                         gg.FillPath(br, pa);
                     }
                 }
                 glows[key] = b;
             }
-            matrix.Matrix33 = (float)Math.Min(1, al); fade.SetColorMatrix(matrix);
-            g.DrawImage(b, new[] { new PointF((float)(x - r), (float)(y - r)), new PointF((float)(x + r), (float)(y - r)), new PointF((float)(x - r), (float)(y + r)) }, new RectangleF(0, 0, 48, 48), GraphicsUnit.Pixel, fade);
+            g.DrawImageUnscaled(b, (int)Math.Round(x - size / 2.0), (int)Math.Round(y - size / 2.0));
         }
 
         void Ribbon(double keep)
