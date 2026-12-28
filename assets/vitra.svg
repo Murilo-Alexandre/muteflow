@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" role="img" aria-label="Vitra">
+  <defs>
+    <linearGradient id="a" gradientUnits="userSpaceOnUse" x1="66" y1="62" x2="128" y2="194"><stop stop-color="#2BD6FF"/><stop offset="1" stop-color="#3B6BFF"/></linearGradient>
+    <linearGradient id="b" gradientUnits="userSpaceOnUse" x1="190" y1="62" x2="128" y2="194"><stop stop-color="#B98CFF" stop-opacity=".9"/><stop offset="1" stop-color="#5B5CFF" stop-opacity=".8"/></linearGradient>
+    <linearGradient id="c" gradientUnits="userSpaceOnUse" x1="48" y1="52" x2="92" y2="150"><stop stop-color="#fff" stop-opacity=".9"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+    <linearGradient id="d" gradientUnits="userSpaceOnUse" x1="172" y1="46" x2="140" y2="130"><stop stop-color="#fff" stop-opacity=".95"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  </defs>
+  <g fill="none" stroke-linecap="round">
+    <path d="M66 62 128 194" stroke="url(#a)" stroke-width="64"/>
+    <path d="M190 62 128 194" stroke="url(#b)" stroke-width="64"/>
+    <path d="M45 71 84 154" stroke="url(#c)" stroke-width="5"/>
+    <path d="M168 52 131 131" stroke="url(#d)" stroke-width="5"/>
+  </g>
+</svg>

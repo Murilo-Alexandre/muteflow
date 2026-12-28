@@ -1,0 +1,30 @@
+name=Discreet
+name:pt-BR=Discreto
+description=Small icons, almost no background and quick, quiet animations
+description:pt-BR=Ícones menores, quase sem fundo e animações rápidas e silenciosas
+[Dock]
+enabled=1
+appearance.background=glass
+appearance.opacity=35
+appearance.border=0
+appearance.height=38
+icons.size=20
+icons.spacing=16
+animation.scale=125
+liquid.enabled=0
+[Island]
+islandLiquidGlass=0
+islandFrosted=1
+[Animations]
+enabled=1
+minimize.style=windows10
+minimize.duration=220
+restore.duration=220
+open.duration=180
+close.style=swell
+close.duration=180
+motion.intensity=70
+[Glass]
+effect.type=mica
+[MuteFlow]
+Anim=sutil

@@ -1,0 +1,15 @@
+name=WindowGlass
+name:pt-BR=WindowGlass
+description=The frosted glass of the Taskbar Styler theme, calm and readable
+description:pt-BR=O vidro fosco do tema do Taskbar Styler, calmo e legível
+[Dock]
+enabled=1
+appearance.background=glass
+[Island]
+islandLiquidGlass=0
+islandFrosted=1
+[Animations]
+enabled=1
+[Glass]
+effect.type=blur
+effect.opacity=55

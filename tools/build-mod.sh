@@ -1,6 +1,6 @@
 #!/bin/bash
 # Compiles a module with the compiler that comes with Windhawk.
-#   tools/build-mod.sh <name> [64|both]      ->  build/<name>.64.dll [.32.dll]
+#   tools/build-mod.sh <name> [64|32|both]   ->  build/<name>.64.dll [.32.dll]
 # DEVFLAGS=-DDEV_LOG writes a log to build/<name>.log
 R="$(cd "$(dirname "$0")/.." && pwd)"; S="$R/mods/$1.wh.cpp"; mkdir -p "$R/build"
 W="${WINDHAWK:-$(cygpath "$PROGRAMFILES")/Windhawk}"
@@ -14,4 +14,4 @@ one() {
     -target $3 -Wl,--export-all-symbols -o "$R/build/$1.$2.dll" $opts $DEVFLAGS
 }
 if [ "$2" = both ]; then one "$1" 32 i686-w64-mingw32 & p=$!; one "$1" 64 x86_64-w64-mingw32; r=$?; wait $p || r=1; exit $r; fi
-one "$1" 64 x86_64-w64-mingw32
+if [ "$2" = 32 ]; then one "$1" 32 i686-w64-mingw32; else one "$1" 64 x86_64-w64-mingw32; fi

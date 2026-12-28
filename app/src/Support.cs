@@ -90,6 +90,19 @@ namespace MuteFlow
 
         public AnimKind AnimKind { get { return AnimInfo.Get(Anim).Kind; } }
 
+        /// <summary>The look alone, for a profile: no devices, names or places.</summary>
+        public Dictionary<string, string> Look()
+        {
+            var ci = CultureInfo.InvariantCulture;
+            return new Dictionary<string, string>
+            {
+                { "Style", Style }, { "Anim", Anim }, { "Size", Size.ToString("0.###", ci) }, { "Glow", Glow.ToString("0.###", ci) }, { "Speed", Speed.ToString("0.###", ci) },
+                { "SpeakerColor", SpeakerColor ?? "" }, { "ActiveColor", ActiveColor ?? "" }, { "MixedColor", MixedColor ?? "" }, { "MutedColor", MutedColor ?? "" },
+            };
+        }
+
+        public void SetLook(Dictionary<string, string> look) { foreach (var v in look) if (v.Key != "Hidden") ReadGlobal(v.Key, v.Value); }
+
         public static Config Load()
         {
             var cfg = new Config();
@@ -224,19 +237,19 @@ namespace MuteFlow
     public static class AutoStart
     {
         const string RunKey = @"Software\Microsoft\Windows\CurrentVersion\Run";
-        const string ValueName = "MuteFlow";
+        const string ValueName = "Vitra";
 
         /// <summary>
-        /// What Windows runs at sign-in: the app's own .exe, or, for the local build that MuteFlow.ps1
-        /// hosts (it sets MUTEFLOW_HOME), the silent launcher wscript.exe "...\MuteFlow.vbs".
+        /// What Windows runs at sign-in: the app's own .exe, or, for the local build that Vitra.ps1
+        /// hosts (it sets VITRA_HOME), the silent launcher wscript.exe "...\Vitra.vbs".
         /// </summary>
         public static string Command
         {
             get
             {
-                string home = Environment.GetEnvironmentVariable("MUTEFLOW_HOME");
+                string home = Environment.GetEnvironmentVariable("VITRA_HOME");
                 if (!string.IsNullOrEmpty(home))
-                    return "wscript.exe \"" + Path.Combine(home, "MuteFlow.vbs") + "\"";
+                    return "wscript.exe \"" + Path.Combine(home, "Vitra.vbs") + "\" --startup";
                 var entry = System.Reflection.Assembly.GetEntryAssembly();
                 return "\"" + (entry != null ? entry.Location : System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName) + "\"";
             }

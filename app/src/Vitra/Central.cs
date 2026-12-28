@@ -1,0 +1,754 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shell;
+using System.Windows.Threading;
+using MuteFlow;
+
+namespace Vitra
+{
+    /// <summary>The place where everything is set. What it changes applies at once; what changes elsewhere shows here.</summary>
+    public sealed class CentralWindow : Window
+    {
+        const string Ink = "#F4F7FD", Soft = "#A3ACC2", Faint = "#7D869C";
+        readonly AppHost host;
+        readonly StackPanel nav = new StackPanel();
+        readonly Grid page = new Grid();
+        readonly DispatcherTimer watch = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.2) };
+        readonly List<Action> live = new List<Action>();
+        readonly Dictionary<string, string> group = new Dictionary<string, string>();
+        string current = "home", seen = "";
+        DemoWindow demo;
+
+        public CentralWindow(AppHost host)
+        {
+            this.host = host;
+            Title = "Vitra";
+            Width = 1120; Height = 760; MinWidth = 820; MinHeight = 520;
+            WindowStartupLocation = WindowStartupLocation.CenterScreen;
+            WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResize;
+            Background = Brushes.Transparent; FontFamily = Theme.Font; UseLayoutRounding = true;
+            TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
+            WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
+            Icon = LogoImage(64);
+            SourceInitialized += delegate { Backdrop(); };
+            StateChanged += delegate { ((FrameworkElement)Content).Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0); };
+            KeyDown += (s, e) => { if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && Store.Modules.Any(m => m.Id == current)) { e.Handled = true; if (search != null) search.Focus(); } };
+            watch.Tick += delegate { CheckOutside(); };
+            Loaded += delegate { watch.Start(); };
+            Closed += delegate { watch.Stop(); if (demo != null) demo.Close(); };
+            Build();
+        }
+
+        // ------------------------------------------------------------------ window
+
+        [DllImport("dwmapi.dll")] static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int n);
+
+        void Backdrop()
+        {
+            var src = HwndSource.FromHwnd(new WindowInteropHelper(this).Handle);
+            src.CompositionTarget.BackgroundColor = Colors.Transparent;
+            int dark = 1, round = 2, acrylic = 3;
+            DwmSetWindowAttribute(src.Handle, 20, ref dark, 4);
+            DwmSetWindowAttribute(src.Handle, 33, ref round, 4);
+            // Without this (before Windows 11 22H2), a solid background.
+            backed = DwmSetWindowAttribute(src.Handle, 38, ref acrylic, 4) == 0;
+            Tint();
+        }
+
+        bool backed;
+        Border tint;
+        void Tint()
+        {
+            bool see = backed && WindowsSetting.All[0].Get();
+            var g = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(0.6, 1) };
+            byte a = see ? (byte)0xB4 : (byte)0xFF;
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(a, 0x17, 0x1C, 0x30), 0));
+            g.GradientStops.Add(new GradientStop(Color.FromArgb(a, 0x11, 0x13, 0x21), 1));
+            tint.Background = g;
+        }
+
+        public static BitmapSource LogoImage(int size)
+        {
+            var v = new DrawingVisual();
+            using (var dc = v.RenderOpen()) Logo.Draw(dc, size);
+            var b = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
+            b.Render(v); b.Freeze();
+            return b;
+        }
+
+        void Build()
+        {
+            Store.Load();
+            var root = new Grid();
+            tint = new Border();
+            root.Children.Add(tint);
+            var cols = new Grid();
+            cols.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(228) });
+            cols.ColumnDefinitions.Add(new ColumnDefinition());
+            var side = new Border { Background = Theme.Brush("#14000000"), BorderBrush = Theme.Brush("#12FFFFFF"), BorderThickness = new Thickness(0, 0, 1, 0), Padding = new Thickness(12, 18, 12, 14) };
+            var sideGrid = new DockPanel();
+            var brand = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 0, 0, 20) };
+            brand.Children.Add(new Logo { Width = 34, Height = 34 });
+            var words = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            var name = Ui.Text("Vitra", 18, Ink, FontWeights.SemiBold); name.FontFamily = Theme.DisplayFont;
+            words.Children.Add(name); words.Children.Add(Ui.Text("Windows, reimagined.", 11, Soft, FontWeights.Normal));
+            brand.Children.Add(words);
+            DockPanel.SetDock(brand, Dock.Top);
+            nav.Children.Clear();
+            sideGrid.Children.Add(brand);
+            var foot = LanguageButton(); DockPanel.SetDock(foot, Dock.Bottom);
+            sideGrid.Children.Add(foot); sideGrid.Children.Add(nav);
+            side.Child = sideGrid;
+            var drag = new Border { Height = 40, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
+            foreach (var d in new UIElement[] { drag, brand }) d.MouseLeftButtonDown += (s, e) =>
+            {
+                if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
+                else try { DragMove(); } catch (InvalidOperationException) { }
+            };
+            if (page.Parent != null) ((Grid)page.Parent).Children.Remove(page);
+            Grid.SetColumn(page, 1); Grid.SetColumn(drag, 1);
+            page.Margin = new Thickness(30, 22, 14, 0);
+            cols.Children.Add(side); cols.Children.Add(page); cols.Children.Add(drag);
+            var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
+            buttons.Children.Add(Caption("M3.5,8 L12.5,8", () => WindowState = WindowState.Minimized, Lang.T("Minimize", "Minimizar")));
+            buttons.Children.Add(Caption("M4,4 L12,4 L12,12 L4,12 Z", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, Lang.T("Maximize", "Maximizar")));
+            buttons.Children.Add(Caption("M4,4 L12,12 M12,4 L4,12", Close, Lang.T("Close", "Fechar")));
+            Grid.SetColumn(buttons, 1);
+            cols.Children.Add(buttons);
+            root.Children.Add(cols);
+            Content = root;
+            Tint();
+
+            NavItem("home", Lang.T("Start", "Início"), "M2.5,7.5 L8,2.8 L13.5,7.5 M4,6.6 L4,13 L12,13 L12,6.6");
+            NavItem("profiles", Lang.T("Presets and profiles", "Presets e perfis"), "M3,3 L7,3 L7,7 L3,7 Z M9,3 L13,3 L13,7 L9,7 Z M3,9 L7,9 L7,13 L3,13 Z M9,9 L13,9 L13,13 L9,13 Z");
+            NavItem("Dock", Store.Get("Dock").Name.ToString(), "M2,9 L14,9 L14,13 L2,13 Z M4.5,11 L5.5,11 M7.5,11 L8.5,11 M10.5,11 L11.5,11");
+            NavItem("Island", Store.Get("Island").Name.ToString(), "M4.5,3.5 L11.5,3.5 A2,2 0 0 1 11.5,7.5 L4.5,7.5 A2,2 0 0 1 4.5,3.5 Z M3,12.5 L13,12.5");
+            NavItem("Animations", Store.Get("Animations").Name.ToString(), "M3,3 L10,3 L10,8 L3,8 Z M8,10.5 L13,10.5 M9.5,13 L13,13");
+            NavItem("Glass", Store.Get("Glass").Name.ToString(), "M2.5,3.5 L10,3.5 L10,10 L2.5,10 Z M6,6.5 L13.5,6.5 L13.5,13 L6,13 Z");
+            NavItem("widgets", "Widgets", "M2.2,6.1 L4.4,6.1 L8,3 L8,13 L4.4,9.9 L2.2,9.9 Z M10.6,5.6 A3.3,3.3 0 0 1 10.6,10.4");
+            NavItem("windows", "Windows", "M3,3.6 L7.4,3 L7.4,7.6 L3,7.6 Z M8.6,2.9 L13.4,2.3 L13.4,7.6 L8.6,7.6 Z M3,8.8 L7.4,8.8 L7.4,13 L3,12.5 Z M8.6,8.8 L13.4,8.8 L13.4,13.8 L8.6,13.2 Z");
+            NavItem("about", Lang.T("About", "Sobre"), "M8,2.5 A5.5,5.5 0 1 0 8.001,2.5 Z M8,7.2 L8,11 M8,5 L8,5.1");
+            Go(current);
+        }
+
+        static Border Caption(string path, Action click, string tip)
+        {
+            var i = Icons.Make(Geometry.Parse(path), Theme.Brush("#D5DBE8"), 16, 1.2);
+            i.HorizontalAlignment = HorizontalAlignment.Center; i.VerticalAlignment = VerticalAlignment.Center;
+            var b = Ui.Button(i, Brushes.Transparent, Brushes.Transparent, click, new CornerRadius(8));
+            b.Width = 40; b.Height = 32; b.Margin = new Thickness(0, 6, 6, 0); b.ToolTip = tip;
+            return b;
+        }
+
+        UIElement LanguageButton()
+        {
+            var t = Ui.Text(Lang.English ? "Português (Brasil)" : "English", 12, Soft, FontWeights.Normal);
+            t.HorizontalAlignment = HorizontalAlignment.Center;
+            var b = Ui.Button(t, Brushes.Transparent, Theme.Brush("#18FFFFFF"), () => { Store.SetApp("language", Lang.English ? "pt-BR" : "en"); Lang.English = Lang.Resolve(); Build(); }, new CornerRadius(10));
+            b.Padding = new Thickness(0, 7, 0, 7);
+            return b;
+        }
+
+        void NavItem(string id, string label, string path)
+        {
+            var row = new StackPanel { Orientation = Orientation.Horizontal };
+            row.Children.Add(Icons.Make(Geometry.Parse(path), Theme.Brush("#C9D3EA"), 16, 1.3));
+            var t = Ui.Text(label, 13, Ink, FontWeights.Normal); t.Margin = new Thickness(11, 0, 0, 1); t.VerticalAlignment = VerticalAlignment.Center;
+            row.Children.Add(t);
+            var b = Ui.Button(row, new SolidColorBrush(Colors.Transparent), new SolidColorBrush(Colors.Transparent), () => Go(id), new CornerRadius(10));
+            b.Padding = new Thickness(10, 9, 10, 9); b.Margin = new Thickness(0, 0, 0, 3); b.Tag = id;
+            nav.Children.Add(b);
+        }
+
+        public void Go(string id)
+        {
+            current = id;
+            foreach (Border b in nav.Children)
+            {
+                bool on = (string)b.Tag == id;
+                ((SolidColorBrush)b.Background).Color = on ? Color.FromArgb(0x38, 0x4D, 0x8D, 0xFF) : Colors.Transparent;
+                ((SolidColorBrush)b.BorderBrush).Color = on ? Color.FromArgb(0x50, 0x7F, 0xB2, 0xFF) : Colors.Transparent;
+            }
+            Show(0);
+        }
+
+        void Show(double offset)
+        {
+            live.Clear(); page.Children.Clear(); search = null;
+            UIElement body;
+            var m = Store.Modules.FirstOrDefault(x => x.Id == current);
+            if (m != null) body = ModulePage(m);
+            else body = current == "profiles" ? ProfilesPage() : current == "widgets" ? WidgetsPage() : current == "windows" ? WindowsPage() : current == "about" ? AboutPage() : HomePage();
+            page.Children.Add(body);
+            var sv = Scroller(body);
+            if (sv != null && offset > 0) { sv.UpdateLayout(); sv.ScrollToVerticalOffset(offset); }
+            else Ui.Animate(page, OpacityProperty, 0.2, 1, 180, Ui.CubicOut, 0);
+            seen = State();
+        }
+
+        static ScrollViewer Scroller(UIElement e)
+        {
+            var g = e as Panel;
+            return e as ScrollViewer ?? (g == null ? null : g.Children.OfType<ScrollViewer>().FirstOrDefault());
+        }
+
+        string State()
+        {
+            var m = Store.Modules.FirstOrDefault(x => x.Id == current);
+            if (m != null) return m.Snapshot();
+            if (current == "home") return string.Join("|", Store.Modules.Select(x => x.Enabled + "" + x.IsInstalled + x.IsOffInWindhawk));
+            return current == "windows" ? string.Join("|", WindowsSetting.All.Select(w => w.Get())) : "";
+        }
+
+        /// <summary>Something changed in the island, in Windhawk or in Windows: shown here too.</summary>
+        void CheckOutside()
+        {
+            if (WindowState == WindowState.Minimized || Mouse.LeftButton == MouseButtonState.Pressed || Keyboard.FocusedElement is TextBox) return;
+            string now = State();
+            if (now == seen) return;
+            seen = now;
+            Tint();
+            var sv = page.Children.Count > 0 ? Scroller(page.Children[0]) : null;
+            Show(sv == null ? 0 : sv.VerticalOffset);
+        }
+
+        void Touched() { seen = State(); foreach (var f in live.ToList()) f(); }
+
+        // ------------------------------------------------------------------ pieces
+
+        static StackPanel Head(string title, string sub)
+        {
+            var sp = new StackPanel { Margin = new Thickness(0, 0, 150, 18) };
+            var t = Ui.Text(title, 25, Ink, FontWeights.SemiBold); t.FontFamily = Theme.DisplayFont;
+            sp.Children.Add(t);
+            var s = Ui.Text(sub, 13, Soft, FontWeights.Normal); s.TextWrapping = TextWrapping.Wrap; s.Margin = new Thickness(0, 3, 0, 0);
+            sp.Children.Add(s);
+            return sp;
+        }
+
+        static UIElement Heading(string text, string sub = null)
+        {
+            var sp = new StackPanel { Margin = new Thickness(2, 20, 0, 9) };
+            sp.Children.Add(Ui.Text(text, 15, Ink, FontWeights.SemiBold));
+            if (sub != null) { var s = Ui.Text(sub, 12, Soft, FontWeights.Normal); s.TextWrapping = TextWrapping.Wrap; sp.Children.Add(s); }
+            return sp;
+        }
+
+        static Border Card(UIElement child)
+        {
+            return new Border { Child = child, CornerRadius = new CornerRadius(13), Background = Theme.Brush("#10FFFFFF"), BorderBrush = Theme.Brush("#16FFFFFF"), BorderThickness = new Thickness(1), Padding = new Thickness(16, 11, 14, 11), Margin = new Thickness(0, 0, 14, 7) };
+        }
+
+        static Border Push(string label, Action click, bool strong = false)
+        {
+            var t = Ui.Text(label, 12.5, strong ? "#FFFFFF" : "#DDE4F2", FontWeights.SemiBold);
+            t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
+            var b = Ui.Button(t, Theme.Brush(strong ? "#CC2F6BFF" : "#14FFFFFF"), Theme.Brush(strong ? "#55A8CCFF" : "#22FFFFFF"), click, new CornerRadius(10));
+            b.Padding = new Thickness(14, 8, 14, 8); b.Margin = new Thickness(0, 0, 8, 0);
+            return b;
+        }
+
+        static Grid Line(string label, string hint, UIElement control)
+        {
+            var g = new Grid();
+            g.ColumnDefinitions.Add(new ColumnDefinition());
+            g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+            var sp = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 18, 0) };
+            var l = Ui.Text(label, 13, Ink, FontWeights.Normal); l.TextWrapping = TextWrapping.Wrap;
+            sp.Children.Add(l);
+            if (!string.IsNullOrEmpty(hint)) { var h = Ui.Text(hint, 11.5, Soft, FontWeights.Normal); h.TextWrapping = TextWrapping.Wrap; h.Margin = new Thickness(0, 2, 0, 0); sp.Children.Add(h); }
+            g.Children.Add(sp);
+            Grid.SetColumn(control, 1);
+            g.Children.Add(control);
+            return g;
+        }
+
+        static Toggle Switch(bool on, Action<bool> set)
+        {
+            var t = new Toggle { VerticalAlignment = VerticalAlignment.Center };
+            t.SetOn(on, false);
+            t.Toggled += set;
+            return t;
+        }
+
+        static ScrollViewer Scroll(UIElement content)
+        {
+            return new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = content, Padding = new Thickness(0, 0, 4, 20), Focusable = false };
+        }
+
+        static Border Drop(IEnumerable<Choice> choices, string value, Action<string> pick)
+        {
+            var list = choices.ToList();
+            var text = Ui.Text("", 12.5, Ink, FontWeights.Normal);
+            text.TextTrimming = TextTrimming.CharacterEllipsis; text.MaxWidth = 260;
+            var now = list.FirstOrDefault(c => c.Value == value);
+            text.Text = now == null ? value : now.Name.ToString();
+            var sp = new StackPanel { Orientation = Orientation.Horizontal };
+            sp.Children.Add(text);
+            var arrow = Icons.Make(Geometry.Parse("M4.5,6.5 L8,10 L11.5,6.5"), Theme.Brush("#AEB8CE"), 16, 1.4); arrow.Margin = new Thickness(8, 0, 0, 0);
+            sp.Children.Add(arrow);
+            Border b = null;
+            b = Ui.Button(sp, Theme.Brush("#16FFFFFF"), Theme.Brush("#22FFFFFF"), () =>
+            {
+                var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom, MaxHeight = 460 };
+                foreach (var c in list)
+                {
+                    var one = c;
+                    var i = new MenuItem { Header = new TextBlock { Text = c.Name.ToString() }, IsChecked = c.Value == value };
+                    i.Click += delegate { value = one.Value; text.Text = one.Name.ToString(); pick(one.Value); };
+                    menu.Items.Add(i);
+                }
+                menu.IsOpen = true;
+            }, new CornerRadius(9));
+            b.Padding = new Thickness(12, 7, 9, 7); b.VerticalAlignment = VerticalAlignment.Center;
+            return b;
+        }
+
+        // ------------------------------------------------------------------ a module's options
+
+        TextBox search;
+
+        UIElement ModulePage(Module m)
+        {
+            var g = new Grid();
+            for (int i = 0; i < 4; i++) g.RowDefinitions.Add(new RowDefinition { Height = i == 3 ? new GridLength(1, GridUnitType.Star) : GridLength.Auto });
+            g.Children.Add(Head(m.Name.ToString(), m.Hint.ToString()));
+
+            var bar = new DockPanel { Margin = new Thickness(0, 0, 14, 12), LastChildFill = true };
+            var on = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 18, 0) };
+            on.Children.Add(Switch(m.Enabled && !m.IsOffInWindhawk, v =>
+            {
+                m.Enabled = v;
+                if (v && m.IsOffInWindhawk) Tell(Lang.T("It is turned off in Windhawk: turn it on there.", "O módulo está desligado no Windhawk: ligue-o por lá."));
+                Touched();
+            }));
+            var state = Ui.Text("", 12.5, Soft, FontWeights.Normal); state.Margin = new Thickness(10, 0, 0, 0); state.VerticalAlignment = VerticalAlignment.Center;
+            Action say = () => state.Text = StateOf(m);
+            say(); live.Add(say);
+            on.Children.Add(state);
+            DockPanel.SetDock(on, Dock.Left); bar.Children.Add(on);
+            var reset = Push(Lang.T("Reset all", "Redefinir tudo"), () =>
+            {
+                if (!Ask(string.Format(Lang.T("Put every option of “{0}” back to its default? The current one is kept in “Undo”, in Presets and profiles.", "Voltar todas as opções de “{0}” ao padrão? O estado atual fica em “Desfazer”, em Presets e perfis."), m.Name))) return;
+                Store.KeepForUndo(); m.ResetAll(); Show(0);
+            });
+            DockPanel.SetDock(reset, Dock.Right); bar.Children.Add(reset);
+            search = new TextBox { Height = 34, MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Right, Width = 260, Margin = new Thickness(0, 0, 10, 0), ToolTip = "Ctrl+F" };
+            var hint = Ui.Text(Lang.T("Search the options", "Procurar nas opções"), 12.5, Faint, FontWeights.Normal);
+            hint.IsHitTestVisible = false; hint.HorizontalAlignment = HorizontalAlignment.Right; hint.Width = 250; hint.VerticalAlignment = VerticalAlignment.Center;
+            var box = new Grid(); box.Children.Add(search); box.Children.Add(hint);
+            bar.Children.Add(box);
+            Grid.SetRow(bar, 1); g.Children.Add(bar);
+
+            var chips = new WrapPanel { Margin = new Thickness(0, 0, 14, 10) };
+            Grid.SetRow(chips, 2); g.Children.Add(chips);
+            var content = new StackPanel();
+            var sv = Scroll(content); Grid.SetRow(sv, 3); g.Children.Add(sv);
+
+            Action<Field> fill = null;
+            fill = part =>
+            {
+                group[m.Id] = part.Key;
+                foreach (Border c in chips.Children) MarkChip(c, c.Tag == part);
+                content.Children.Clear();
+                if (m.Id == "Dock") content.Children.Add(new DockPreview(m) { Margin = new Thickness(0, 0, 14, 10) });
+                if (m.Id == "Animations" || m.Id == "Glass") content.Children.Add(TryBar());
+                foreach (var f in part.Children.Count > 0 && part.Kind != FieldKind.List ? part.Children : new List<Field> { part }) content.Children.Add(Row(m, f));
+                var one = Push(Lang.T("Reset this group", "Redefinir este grupo"), () => { foreach (var f in part.Children.Count > 0 && part.Kind != FieldKind.List ? part.Children : new List<Field> { part }) if (m.IsChanged(f.Key)) m.Reset(f.Key); Show(0); });
+                one.HorizontalAlignment = HorizontalAlignment.Left; one.Margin = new Thickness(0, 6, 0, 0);
+                content.Children.Add(one);
+                sv.ScrollToTop();
+            };
+            foreach (var part in m.Groups)
+            {
+                var p = part;
+                var t = Ui.Text(p.Name.ToString(), 12.5, Ink, FontWeights.Normal);
+                var c = Ui.Button(t, new SolidColorBrush(), new SolidColorBrush(), () => { search.Text = ""; fill(p); }, new CornerRadius(14));
+                c.Padding = new Thickness(12, 5, 12, 6); c.Margin = new Thickness(0, 0, 6, 6); c.Tag = p;
+                chips.Children.Add(c);
+            }
+            if (m.Groups.Count == 0) { content.Children.Add(Ui.Text(Lang.T("The options' file is missing: install the app again.", "O arquivo de opções não foi encontrado: instale o aplicativo de novo."), 13, Soft, FontWeights.Normal)); return g; }
+            string last;
+            var first = group.TryGetValue(m.Id, out last) ? m.Groups.FirstOrDefault(x => x.Key == last) : null;
+            fill(first ?? m.Groups[0]);
+
+            search.TextChanged += delegate
+            {
+                string q = search.Text.Trim();
+                hint.Visibility = search.Text.Length > 0 ? Visibility.Collapsed : Visibility.Visible;
+                if (q.Length < 2) { if (q.Length == 0) fill(m.Groups.FirstOrDefault(x => x.Key == group[m.Id]) ?? m.Groups[0]); return; }
+                foreach (Border c in chips.Children) MarkChip(c, false);
+                content.Children.Clear();
+                var hits = m.Fields.Where(f => f.Name.Has(q) || f.Hint.Has(q) || f.Choices.Any(c => c.Name.Has(q))).Take(60).ToList();
+                foreach (var f in hits) content.Children.Add(Row(m, f));
+                if (hits.Count == 0) content.Children.Add(Ui.Text(Lang.T("Nothing found.", "Nada encontrado."), 13, Soft, FontWeights.Normal));
+            };
+            return g;
+        }
+
+        static void MarkChip(Border c, bool on)
+        {
+            ((SolidColorBrush)c.Background).Color = on ? Color.FromArgb(0x50, 0x4D, 0x8D, 0xFF) : Color.FromArgb(0x10, 255, 255, 255);
+            ((SolidColorBrush)c.BorderBrush).Color = on ? Color.FromArgb(0x80, 0x8F, 0xBC, 0xFF) : Color.FromArgb(0x18, 255, 255, 255);
+        }
+
+        static string StateOf(Module m)
+        {
+            return !m.IsInstalled ? Lang.T("Not installed in Windhawk", "Não instalado no Windhawk")
+                : m.IsOffInWindhawk ? Lang.T("Turned off in Windhawk", "Desligado no Windhawk") : m.Enabled ? Lang.T("On", "Ligado") : Lang.T("Off", "Desligado");
+        }
+
+        UIElement TryBar()
+        {
+            var sp = new WrapPanel();
+            Action<string, Action<DemoWindow>> add = (label, act) => { var b = Push(label, () => { if (demo == null) { demo = new DemoWindow(); demo.Closed += delegate { demo = null; }; demo.Show(); if (act == null) return; } if (act != null) act(demo); else demo.Activate(); }); b.Margin = new Thickness(0, 2, 8, 2); sp.Children.Add(b); };
+            add(Lang.T("Open a test window", "Abrir janela de teste"), null);
+            add(Lang.T("Minimize", "Minimizar"), d => d.Command(0xF020));
+            add(Lang.T("Restore", "Restaurar"), d => d.Command(0xF120));
+            add(Lang.T("Maximize", "Maximizar"), d => d.Command(0xF030));
+            add(Lang.T("Close", "Fechar"), d => d.Command(0xF060));
+            return Card(sp);
+        }
+
+        UIElement Row(Module m, Field f)
+        {
+            if (f.Kind == FieldKind.List) return ListRow(m, f);
+            var control = Control(f, () => m.Get(f.Key), v => { m.Set(f.Key, v); Touched(); });
+            var back = Icons.Make(Geometry.Parse("M4,5.2 A5,5 0 1 1 3.2,9.4 M4,2.4 L4,5.4 L7,5.4"), Theme.Brush("#8FA0C4"), 16, 1.3);
+            var undo = Ui.Button(back, Brushes.Transparent, Brushes.Transparent, () => { m.Reset(f.Key); Redraw(); }, new CornerRadius(8));
+            undo.Padding = new Thickness(5); undo.Margin = new Thickness(0, 0, 8, 0); undo.VerticalAlignment = VerticalAlignment.Center;
+            undo.ToolTip = Lang.T("Back to the default", "Voltar ao padrão");
+            Action show = () => undo.Visibility = m.IsChanged(f.Key) ? Visibility.Visible : Visibility.Hidden;
+            show(); live.Add(show);
+            var right = new StackPanel { Orientation = Orientation.Horizontal };
+            right.Children.Add(undo); right.Children.Add(control);
+            return Card(Line(f.Name.ToString(), f.Hint.ToString(), right));
+        }
+
+        void Redraw()
+        {
+            var sv = page.Children.Count > 0 ? Scroller(page.Children[0]) : null;
+            Show(sv == null ? 0 : sv.VerticalOffset);
+        }
+
+        static UIElement Control(Field f, Func<string> get, Action<string> set)
+        {
+            var ci = CultureInfo.InvariantCulture;
+            string v = get();
+            if (f.Kind == FieldKind.Toggle) return Switch(v == "1" || v == "true" || v == "-1", on => set(on ? "1" : "0"));
+            if (f.Kind == FieldKind.Choice) return Drop(f.Choices, v, set);
+            if (f.Kind == FieldKind.Number)
+            {
+                double n;
+                if (!double.TryParse(v, NumberStyles.Float, ci, out n)) n = 0;
+                var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var s = new Slider { Minimum = Math.Min(f.Min, n), Maximum = Math.Max(f.Max, n), Width = 190, SmallChange = f.Step, LargeChange = f.Step * 5, TickFrequency = f.Step, IsSnapToTickEnabled = true, Value = n };
+                var box = new TextBox { Text = v, Width = 62, Height = 32, Margin = new Thickness(12, 0, 0, 0), TextAlignment = TextAlignment.Right };
+                bool busy = false;
+                // While it is dragged, not more often than the parts can follow.
+                var later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(60) };
+                later.Tick += delegate { later.Stop(); set(Math.Round(s.Value).ToString(ci)); };
+                s.ValueChanged += delegate { if (busy) return; box.Text = Math.Round(s.Value).ToString(ci); if (!later.IsEnabled) later.Start(); };
+                Action typed = () =>
+                {
+                    double x;
+                    if (!double.TryParse(box.Text.Trim(), NumberStyles.Float, ci, out x)) { box.Text = Math.Round(s.Value).ToString(ci); return; }
+                    x = Math.Round(Math.Max(s.Minimum, Math.Min(s.Maximum, x)));
+                    busy = true; s.Value = x; busy = false; box.Text = x.ToString(ci); if (get() != box.Text) set(box.Text);
+                };
+                box.LostKeyboardFocus += delegate { typed(); };
+                box.KeyDown += (o, e) => { if (e.Key == Key.Enter) typed(); };
+                sp.Children.Add(s); sp.Children.Add(box);
+                return sp;
+            }
+            if (f.Kind == FieldKind.Color)
+            {
+                var sp = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center };
+                var sample = new Border { Width = 32, Height = 32, CornerRadius = new CornerRadius(9), BorderBrush = Theme.Brush("#40FFFFFF"), BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
+                var box = new TextBox { Text = v, Width = 104, Height = 32, Margin = new Thickness(8, 0, 0, 0) };
+                Action paint = () => { Color c; bool ok = StylePreset.TryHex(Hex(box.Text), out c); sample.Background = ok ? new SolidColorBrush(c) : (Brush)Brushes.Transparent; };
+                Action done = () => { Color c; string t = box.Text.Trim(); if (t.Length > 0 && !StylePreset.TryHex(Hex(t), out c)) { box.Text = get(); } else if (get() != t) set(t); paint(); };
+                paint();
+                box.LostKeyboardFocus += delegate { done(); };
+                box.KeyDown += (o, e) => { if (e.Key == Key.Enter) done(); };
+                sample.MouseLeftButtonUp += delegate
+                {
+                    var menu = new ContextMenu { PlacementTarget = sample, Placement = System.Windows.Controls.Primitives.PlacementMode.Bottom };
+                    var wrap = new WrapPanel { Width = 190 };
+                    foreach (var h in new[] { "#101218", "#1F1F1F", "#2B2F3A", "#4A5168", "#8A93A8", "#F3F3F3", "#FFFFFF", "#0F1C3F", "#17408B", "#2F6BFF", "#2BD6FF", "#12B5A5", "#47E3A0", "#A4D65E", "#FFD166", "#FF9548", "#FF5C6C", "#FF4F86", "#B45CFF", "#5B3FA8", "#3B1D4A" })
+                    {
+                        string hex = h;
+                        var one = new Border { Width = 22, Height = 22, Margin = new Thickness(2.5), CornerRadius = new CornerRadius(7), Background = Theme.Brush(h), BorderBrush = Theme.Brush("#33FFFFFF"), BorderThickness = new Thickness(1), Cursor = Cursors.Hand };
+                        one.MouseLeftButtonUp += delegate { box.Text = hex; menu.IsOpen = false; done(); };
+                        wrap.Children.Add(one);
+                    }
+                    menu.Items.Add(new MenuItem { Header = wrap });
+                    menu.IsOpen = true;
+                };
+                sp.Children.Add(sample); sp.Children.Add(box);
+                return sp;
+            }
+            var text = new TextBox { Text = v, Width = 220, Height = 32, VerticalAlignment = VerticalAlignment.Center };
+            text.LostKeyboardFocus += delegate { if (get() != text.Text) set(text.Text.Trim()); };
+            text.KeyDown += (o, e) => { if (e.Key == Key.Enter && get() != text.Text) set(text.Text.Trim()); };
+            return text;
+        }
+
+        static string Hex(string s) { s = (s ?? "").Trim(); return s.Length > 0 && s[0] != '#' ? "#" + s : s; }
+
+        UIElement ListRow(Module m, Field f)
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Ui.Text(f.Name.ToString(), 13, Ink, FontWeights.SemiBold));
+            string h = f.Hint.ToString();
+            if (h.Length > 0) { var t = Ui.Text(h, 11.5, Soft, FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; sp.Children.Add(t); }
+            var items = m.List(f);
+            var rows = new StackPanel { Margin = new Thickness(0, 6, 0, 0) };
+            sp.Children.Add(rows);
+            Action save = () => { m.SetList(f, items.Where(i => !string.IsNullOrWhiteSpace(i.First().Value)).ToList()); Touched(); };
+            Action draw = null;
+            draw = () =>
+            {
+                rows.Children.Clear();
+                foreach (var one in items)
+                {
+                    var item = one;
+                    var box = new StackPanel();
+                    foreach (var c in f.Children.Count == 0 ? new List<Field> { new Field { Key = "", Name = new Words("App", "Aplicativo") } } : f.Children)
+                    {
+                        var part = c;
+                        if (!item.ContainsKey(part.Key) || item[part.Key] == "" && part.Kind != FieldKind.Color) { if (part != f.Children.FirstOrDefault()) item[part.Key] = part.Default; }
+                        var line = Line(part.Name.ToString(), part.Hint.ToString(), Control(part, () => { string x; return item.TryGetValue(part.Key, out x) ? x : ""; }, v => { item[part.Key] = v; save(); }));
+                        line.Margin = new Thickness(0, 4, 0, 4);
+                        box.Children.Add(line);
+                    }
+                    var remove = Push(Lang.T("Remove", "Remover"), () => { items.Remove(item); save(); draw(); });
+                    remove.HorizontalAlignment = HorizontalAlignment.Right; remove.Margin = new Thickness(0, 4, 0, 0);
+                    box.Children.Add(remove);
+                    var card = Card(box); card.Margin = new Thickness(0, 0, 0, 7);
+                    rows.Children.Add(card);
+                }
+                var add = Push(Lang.T("Add", "Adicionar"), () =>
+                {
+                    var n = new Dictionary<string, string>();
+                    if (f.Children.Count == 0) n[""] = ""; else foreach (var c in f.Children) n[c.Key] = c.Default;
+                    items.Add(n); draw();
+                });
+                add.HorizontalAlignment = HorizontalAlignment.Left;
+                rows.Children.Add(add);
+            };
+            draw();
+            return Card(sp);
+        }
+
+        // ------------------------------------------------------------------ other pages
+
+        UIElement HomePage()
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Head(Lang.T("Your Windows, as you like it", "Seu Windows, do seu jeito"), Lang.T("Each part works by itself. Turn on only what you want; everything applies at once.", "Cada parte funciona sozinha. Ligue só o que quiser; tudo vale na hora.")));
+            foreach (var one in Store.Modules)
+            {
+                var m = one;
+                var right = new StackPanel { Orientation = Orientation.Horizontal };
+                var state = Ui.Text(StateOf(m), 12, Soft, FontWeights.Normal); state.VerticalAlignment = VerticalAlignment.Center; state.Margin = new Thickness(0, 0, 12, 0);
+                right.Children.Add(state);
+                if (m.IsInstalled && !m.IsOffInWindhawk) right.Children.Add(Switch(m.Enabled, v => { m.Enabled = v; state.Text = StateOf(m); seen = State(); }));
+                var open = Push(Lang.T("Customize", "Personalizar"), () => Go(m.Id)); open.Margin = new Thickness(12, 0, 0, 0);
+                right.Children.Add(open);
+                sp.Children.Add(Card(Line(m.Name.ToString(), m.Hint.ToString(), right)));
+            }
+            sp.Children.Add(Heading(Lang.T("Ready looks", "Visuais prontos"), Lang.T("A starting point: change anything afterwards.", "Um ponto de partida: mude o que quiser depois.")));
+            sp.Children.Add(PresetCards());
+            return Scroll(sp);
+        }
+
+        UIElement PresetCards()
+        {
+            var wrap = new WrapPanel();
+            foreach (var one in Store.Profiles(true))
+            {
+                var p = one;
+                var box = new StackPanel { Width = 226 };
+                box.Children.Add(new PresetPicture(p) { Height = 92, Margin = new Thickness(0, 0, 0, 9) });
+                box.Children.Add(Ui.Text(p.Name.ToString(), 13.5, Ink, FontWeights.SemiBold));
+                var h = Ui.Text(p.Hint.ToString(), 11.5, Soft, FontWeights.Normal); h.TextWrapping = TextWrapping.Wrap; h.Height = 46; h.Margin = new Thickness(0, 2, 0, 0);
+                box.Children.Add(h);
+                var b = Ui.Button(box, Theme.Brush("#10FFFFFF"), Theme.Brush("#1CFFFFFF"), () => { Store.Apply(p, host); Tell(string.Format(Lang.T("“{0}” applied. To go back: Presets and profiles, Undo.", "“{0}” aplicado. Para voltar: Presets e perfis, Desfazer."), p.Name)); Go(current); }, new CornerRadius(14));
+                b.Padding = new Thickness(11); b.Margin = new Thickness(0, 0, 10, 10);
+                wrap.Children.Add(b);
+            }
+            return wrap;
+        }
+
+        UIElement ProfilesPage()
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Head(Lang.T("Presets and profiles", "Presets e perfis"), Lang.T("Presets change the look and leave your rules alone. Profiles keep everything you chose.", "Os presets mudam o visual e preservam suas regras. Os perfis guardam tudo o que você escolheu.")));
+            var bar = new WrapPanel { Margin = new Thickness(0, 0, 0, 6) };
+            var name = new TextBox { Width = 210, Height = 34, Margin = new Thickness(0, 0, 8, 0), Text = Lang.T("My look", "Meu visual") };
+            bar.Children.Add(name);
+            bar.Children.Add(Push(Lang.T("Save what is on now", "Salvar o que está em uso"), () =>
+            {
+                string file = string.Concat(name.Text.Split(Path.GetInvalidFileNameChars())).Trim();
+                if (file.Length == 0) return;
+                if (File.Exists(Path.Combine(Store.Folder, file + ".vitra")) && !Ask(string.Format(Lang.T("Replace the profile “{0}”?", "Substituir o perfil “{0}”?"), file))) return;
+                Store.Save(name.Text); Go("profiles");
+            }, true));
+            bar.Children.Add(Push(Lang.T("Import…", "Importar…"), Import));
+            if (Store.CanUndo) bar.Children.Add(Push(Lang.T("Undo the last change of look", "Desfazer a última troca de visual"), () => { Store.Undo(host); Go("profiles"); }));
+            sp.Children.Add(bar);
+            foreach (var one in Store.Profiles(false))
+            {
+                var p = one;
+                var right = new StackPanel { Orientation = Orientation.Horizontal };
+                right.Children.Add(Push(Lang.T("Use", "Usar"), () => { Store.Apply(p, host); Go("profiles"); }, true));
+                right.Children.Add(Push(Lang.T("Export…", "Exportar…"), () => Export(p)));
+                right.Children.Add(Push(Lang.T("Delete", "Excluir"), () => { if (Ask(string.Format(Lang.T("Delete the profile “{0}”?", "Excluir o perfil “{0}”?"), p.Name))) { File.Delete(p.Path); Go("profiles"); } }));
+                sp.Children.Add(Card(Line(p.Name.ToString(), File.GetLastWriteTime(p.Path).ToString("g"), right)));
+            }
+            sp.Children.Add(Heading("Presets"));
+            sp.Children.Add(PresetCards());
+            sp.Children.Add(Heading(Lang.T("Start over", "Recomeçar")));
+            var all = Push(Lang.T("Reset everything", "Redefinir tudo"), () =>
+            {
+                if (!Ask(Lang.T("Put every option of every module back to its default? You can undo it here.", "Voltar todas as opções de todos os módulos ao padrão? Dá para desfazer aqui."))) return;
+                Store.KeepForUndo(); foreach (var m in Store.Modules) m.ResetAll(); Go("profiles");
+            });
+            all.HorizontalAlignment = HorizontalAlignment.Left;
+            sp.Children.Add(all);
+            return Scroll(sp);
+        }
+
+        void Import()
+        {
+            var d = new Microsoft.Win32.OpenFileDialog { Filter = "Vitra (*.vitra)|*.vitra" };
+            if (d.ShowDialog(this) != true) return;
+            try
+            {
+                if (new FileInfo(d.FileName).Length > 1 << 20) throw new InvalidDataException();
+                var p = Profile.Read(d.FileName);
+                if (p.Values.Count == 0) throw new InvalidDataException();
+                string to = Path.Combine(Store.Folder, Path.GetFileNameWithoutExtension(d.FileName) + ".vitra");
+                if (File.Exists(to) && !Ask(string.Format(Lang.T("Replace the profile “{0}”?", "Substituir o perfil “{0}”?"), p.Name))) return;
+                p.Write(to);
+                Go("profiles");
+            }
+            catch (Exception ex) { Log.Error("Import", ex); Tell(Lang.T("This file isn't a Vitra profile.", "Este arquivo não é um perfil do Vitra.")); }
+        }
+
+        void Export(Profile p)
+        {
+            var d = new Microsoft.Win32.SaveFileDialog { Filter = "Vitra (*.vitra)|*.vitra", FileName = Path.GetFileName(p.Path) };
+            if (d.ShowDialog(this) != true) return;
+            try { File.Copy(p.Path, d.FileName, true); } catch (Exception ex) { Log.Error("Export", ex); Tell(ex.Message); }
+        }
+
+        UIElement WidgetsPage()
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Head("Widgets", Lang.T("Small floating controls that work with or without the rest.", "Pequenos controles flutuantes, que funcionam com ou sem o resto.")));
+            var audio = new StackPanel { Orientation = Orientation.Horizontal };
+            audio.Children.Add(Push(Lang.T("Customize", "Personalizar"), host.ShowSettings));
+            audio.Children.Add(Switch(host.AudioOn, host.SetAudio));
+            sp.Children.Add(Card(Line("MuteFlow", Lang.T("Turns audio outputs on and off, for one device or a group", "Liga e desliga saídas de áudio, de um dispositivo ou de um grupo"), audio)));
+            sp.Children.Add(Card(Line(Lang.T("Brightness", "Brilho"), Lang.T("The brightness of each monitor. Click to open the sliders, use the wheel to change them all", "O brilho de cada monitor. Clique para abrir os controles, use a roda do mouse para mudar todos"), Switch(host.BrightnessOn, host.SetBrightness))));
+            sp.Children.Add(Card(Line(Lang.T("Brightness above other windows", "Brilho acima das outras janelas"), null, Switch(Store.App("brightness.top") == "1", v => { Store.SetApp("brightness.top", v ? "1" : "0"); host.RestartBrightness(); }))));
+            if (BrightnessService.Blocked) sp.Children.Add(Card(Line(Lang.T("External monitors are paused", "Monitores externos em pausa"), Lang.T("Windows stopped during a brightness change. A monitor's driver may be the cause", "O Windows parou durante uma troca de brilho. O driver de um monitor pode ser a causa"), Push(Lang.T("Try again", "Tentar de novo"), () => { BrightnessService.Allow(); host.RestartBrightness(); Go("widgets"); }))));
+            bool auto = false;
+            try { auto = AutoStart.IsEnabled(); } catch (Exception ex) { Log.Error("AutoStart", ex); }
+            sp.Children.Add(Card(Line(Lang.T("Start with Windows", "Iniciar com o Windows"), Lang.T("Only for the widgets: the dock, the island and the windows' effects start with Windhawk", "Só para os widgets: a dock, a ilha e os efeitos das janelas iniciam com o Windhawk"), Switch(auto, v => { try { AutoStart.Set(v); } catch (Exception ex) { Log.Error("AutoStart", ex); } }))));
+            return Scroll(sp);
+        }
+
+        UIElement WindowsPage()
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(Head("Windows", Lang.T("Windows' own settings that these parts depend on. Changed here or there, both show it.", "Configurações do próprio Windows das quais essas partes dependem. Mudou aqui ou lá, os dois mostram.")));
+            foreach (var one in WindowsSetting.All)
+            {
+                var w = one;
+                sp.Children.Add(Card(Line(w.Name.ToString(), w.Hint.ToString(), Switch(w.Get(), v => { w.Set(v); seen = State(); Tint(); }))));
+            }
+            var b = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 8, 0, 0) };
+            b.Children.Add(Push(Lang.T("Taskbar settings", "Configurações da barra de tarefas"), () => Open("ms-settings:taskbar")));
+            b.Children.Add(Push(Lang.T("Colors", "Cores"), () => Open("ms-settings:colors")));
+            sp.Children.Add(b);
+            return Scroll(sp);
+        }
+
+        UIElement AboutPage()
+        {
+            var sp = new StackPanel();
+            sp.Children.Add(new Logo { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 10) });
+            sp.Children.Add(Head("Vitra", "Windows, reimagined."));
+            Action<string, string, string> credit = (what, who, link) =>
+            {
+                var c = Card(Line(what, who, Push(Lang.T("Open", "Abrir"), () => Open(link))));
+                sp.Children.Add(c);
+            };
+            sp.Children.Add(Heading(Lang.T("Built upon the work of", "Construído sobre o trabalho de")));
+            credit("Mac Island & Dock", "caliberda · GPL-3.0 · " + Lang.T("the island", "a ilha"), "https://windhawk.net/mods/mac-island-dock");
+            credit("Windows Animations", "ReDrag · MIT · " + Lang.T("the windows' animations", "as animações de janelas"), "https://windhawk.net/mods/windows-animations");
+            credit("MacOS Minimize Animation", "Abdullah Masood · MIT · " + Lang.T("ideas for the animations", "ideias para as animações"), "https://windhawk.net/mods/macos-minimize-animation");
+            credit("Translucent Windows", "Undisputed00x · MIT · " + Lang.T("the windows' glass", "o vidro das janelas"), "https://windhawk.net/mods/translucent-windows");
+            credit("Windows 11 Taskbar Styler", "m417z · GPL-3.0 · " + Lang.T("the dock's blur and taskbar code", "o desfoque e o acesso à barra na dock"), "https://windhawk.net/mods/windows-11-taskbar-styler");
+            credit("TranslucentTB", "TranslucentTB · GPL-3.0 · " + Lang.T("the blur brush", "o pincel de desfoque"), "https://github.com/TranslucentTB/TranslucentTB");
+            credit("Taskbar Dock Animation", "Ph0en1x-dev, incconutwo · " + Lang.T("inspiration for the magnification", "inspiração para a ampliação"), "https://windhawk.net/mods/taskbar-dock-animation");
+            credit("Windhawk", "Ramen Software", "https://windhawk.net");
+            return Scroll(sp);
+        }
+
+        static void Open(string link) { try { Process.Start(new ProcessStartInfo(link) { UseShellExecute = true }); } catch (Exception ex) { Log.Error("Open", ex); } }
+
+        // ------------------------------------------------------------------ messages
+
+        bool Ask(string text) { return Message(text, true); }
+        void Tell(string text) { Message(text, false); }
+
+        bool Message(string text, bool question)
+        {
+            var w = new Window { Owner = this, WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, FontFamily = Theme.Font, Title = "Vitra" };
+            var sp = new StackPanel { Width = 360 };
+            var t = Ui.Text(text, 13.5, Ink, FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; t.LineHeight = 20;
+            sp.Children.Add(t);
+            var b = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 18, -8, 0) };
+            bool yes = false;
+            if (question) b.Children.Add(Push(Lang.T("Cancel", "Cancelar"), w.Close));
+            b.Children.Add(Push(question ? Lang.T("Continue", "Continuar") : "OK", () => { yes = true; w.Close(); }, true));
+            sp.Children.Add(b);
+            w.Content = Ui.Glass(sp, 20, new Thickness(24, 22, 24, 18));
+            w.KeyDown += (s, e) => { if (e.Key == Key.Escape) w.Close(); if (e.Key == Key.Enter) { yes = true; w.Close(); } };
+            w.ShowDialog();
+            return yes;
+        }
+    }
+
+    /// <summary>A normal window to see the animations and the glass on.</summary>
+    public sealed class DemoWindow : Window
+    {
+        [DllImport("user32.dll")] static extern bool PostMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+
+        public DemoWindow()
+        {
+            Title = Lang.T("Vitra — test window", "Vitra — janela de teste");
+            Width = 640; Height = 400; WindowStartupLocation = WindowStartupLocation.CenterScreen; Icon = CentralWindow.LogoImage(64);
+            var g = new LinearGradientBrush(StylePreset.Hex("#1D2B63"), StylePreset.Hex("#6A2E8F"), 45);
+            var logo = new Logo { Width = 120, Height = 120 };
+            Content = new Border { Background = g, Child = logo };
+        }
+
+        public void Command(int c) { PostMessage(new WindowInteropHelper(this).Handle, 0x112, (IntPtr)c, IntPtr.Zero); }
+    }
+}

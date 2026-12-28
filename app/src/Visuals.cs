@@ -366,9 +366,18 @@ namespace MuteFlow
 
         public static TextBlock Text(string s, double size, string color, FontWeight weight)
         {
-            var t = new TextBlock { Text = s, FontSize = size, Foreground = Theme.Brush(color), FontWeight = weight, FontFamily = Theme.Font };
+            var t = new TextBlock { Text = Vitra.Lang.Tr(s), FontSize = size, Foreground = Theme.Brush(color), FontWeight = weight, FontFamily = Theme.Font };
             TextOptions.SetTextFormattingMode(t, TextFormattingMode.Ideal);
             return t;
+        }
+
+        /// <summary>A small floating glass surface, with room around it for its shadow.</summary>
+        public static UIElement Glass(UIElement content, double radius, Thickness padding)
+        {
+            Border body;
+            var g = GlassSurface(content, radius, padding, out body);
+            g.Margin = new Thickness(26);
+            return g;
         }
 
         /// <summary>Glass surface with the blue-to-violet edge light of the reference panel.</summary>

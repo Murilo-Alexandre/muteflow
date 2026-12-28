@@ -361,6 +361,7 @@ português.
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <propsys.h>
 #include <tlhelp32.h>
 #include <d3d11.h>
 #include <d3dcompiler.h>
@@ -4627,9 +4628,91 @@ DWORD WINAPI UiaWorkerThread(LPVOID lpParam) {
     }
     return 0;
 }
+// Where each app's icon is, told by Vitra Dock when it's running: the taskbar
+// says nothing about its buttons while it is hidden. In screen pixels, with
+// the dock on the screen. An entry without text: the dock itself.
+struct SharedIcon {
+    DWORD monitor;
+    LONG x, y;
+    WCHAR appId[160], name[120];
+};
+struct SharedIcons {
+    DWORD magic;
+    volatile LONG version;  // odd while it is being written
+    LONG count;
+    SharedIcon icons[160];
+};
+constexpr DWORD kSharedIconsMagic = 0x31494456;
+constexpr WCHAR kSharedIconsName[] = L"Local\\Vitra.Dock.Icons";
+
+static bool FindDockIcon(HWND wnd, const WCHAR* title, HMONITOR monitor, POINT* at) {
+    const HANDLE map = OpenFileMappingW(FILE_MAP_READ, FALSE, kSharedIconsName);
+    if (!map) return false;
+    std::vector<SharedIcon> icons;
+    if (auto* shared = (const SharedIcons*)MapViewOfFile(map, FILE_MAP_READ, 0, 0, sizeof(SharedIcons))) {
+        for (int i = 0; i < 20; i++) {
+            const LONG version = shared->version;
+            const LONG count = shared->count;
+            if (!(version & 1) && shared->magic == kSharedIconsMagic && count >= 0 && count <= (LONG)ARRAYSIZE(shared->icons)) {
+                icons.assign(shared->icons, shared->icons + count);
+                MemoryBarrier();
+                if (shared->version == version) break;
+                icons.clear();
+            }
+            YieldProcessor();
+        }
+        UnmapViewOfFile(shared);
+    }
+    CloseHandle(map);
+    auto lower = [](std::wstring s) {
+        std::transform(s.begin(), s.end(), s.begin(), ::towlower);
+        return s;
+    };
+    const std::wstring text = lower(title ? title : L""), process = lower(GetProcessNameCached(wnd)), hint = ProcHintForUia(process);
+    std::wstring appId;
+    IPropertyStore* store = nullptr;
+    if (SUCCEEDED(SHGetPropertyStoreForWindow(wnd, __uuidof(IPropertyStore), (void**)&store)) && store) {
+        static constexpr PROPERTYKEY kAppId = {{0x9F4C2855, 0x9F79, 0x4B39, {0xA8, 0xD0, 0xE1, 0xD4, 0x2D, 0xE1, 0xD5, 0xF3}}, 5};
+        PROPVARIANT value;
+        PropVariantInit(&value);
+        if (SUCCEEDED(store->GetValue(kAppId, &value)) && value.vt == VT_LPWSTR && value.pwszVal) appId = lower(value.pwszVal);
+        PropVariantClear(&value);
+        store->Release();
+    }
+    int best = 0;
+    for (auto& icon : icons) {
+        icon.appId[ARRAYSIZE(icon.appId) - 1] = icon.name[ARRAYSIZE(icon.name) - 1] = 0;
+        const std::wstring id = lower(icon.appId), name = lower(icon.name);
+        int score = 1;  // the dock itself, or an app that isn't this one
+        if (!id.empty() || !name.empty()) {
+            score = 0;
+            if (!appId.empty() && id == appId) score += 5000;
+            if (!process.empty() && (id.find(process) != std::wstring::npos || name.find(process) != std::wstring::npos)) score += 600;
+            if (!hint.empty() && name.find(hint) != std::wstring::npos) score += 900;
+            if (text.size() >= 3 && name.starts_with(text)) score += 700;
+            if (score && score < AnimConstants::UiaMinAcceptScore) score = 0;
+        }
+        // The same app is on the dock of each monitor.
+        if (score && icon.monitor == (DWORD)(UINT_PTR)monitor) score += score > 1 ? 50 : 1;
+        else if (score == 1) score = 0;
+        if (score > best) {
+            best = score;
+            *at = {icon.x, icon.y};
+        }
+    }
+    if (!best) return false;
+    if (HWND tray = FindTaskbarForMonitor(monitor)) {
+        RECT rect{at->x, at->y, at->x, at->y};
+        if (MapPhysicalTaskbarRectToAnimationSpace(BuildTaskbarCoordinateTransform(wnd, tray), &rect)) *at = {rect.left, rect.top};
+    }
+    if (IsDiagnosticLoggingEnabled()) Wh_Log(L"Vitra dock icon hwnd=%p x=%ld y=%ld score=%d", wnd, at->x, at->y, best);
+    return true;
+}
+
 POINT GetTaskbarButtonPositionAsync(
     HWND hWndApp, const WCHAR* windowTitle, POINT fallbackPosition,
     HMONITOR hMon, TaskbarEdge taskbarEdge) {
+    if (POINT icon; FindDockIcon(hWndApp, windowTitle, hMon, &icon)) return icon;
     const bool sharedLayoutTracking = SyncTaskbarLayoutEpoch();
     // Win11's XAML taskbar doesn't reliably surface every button removal or
     // reflow through the HWND WinEvent bridge. Keep the shared epoch for

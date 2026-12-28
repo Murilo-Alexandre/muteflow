@@ -1625,7 +1625,27 @@ struct Bar {
     bool regionSet = false;
     HMONITOR mon = nullptr;
     bool visible = true;
+    std::vector<std::pair<const Item*, POINT>> told;  // see TellIcons
 };
+
+// Where each app's icon is, for the window animations (Vitra Animations), as
+// the taskbar tells nothing about its buttons while it is hidden. In screen
+// pixels, with the dock on the screen. An entry without text: the dock itself.
+struct SharedIcon {
+    DWORD monitor;
+    LONG x, y;
+    WCHAR appId[160], name[120];
+};
+struct SharedIcons {
+    DWORD magic;
+    volatile LONG version;  // odd while it is being written
+    LONG count;
+    SharedIcon icons[160];
+};
+constexpr DWORD kSharedIconsMagic = 0x31494456;
+constexpr WCHAR kSharedIconsName[] = L"Local\\Vitra.Dock.Icons";
+HANDLE g_sharedMap = nullptr;
+SharedIcons* g_shared = nullptr;
 
 [[clang::no_destroy]] std::list<Bar> g_bars;
 [[clang::no_destroy]] Media::CompositionTarget::Rendering_revoker g_rendering;
@@ -2332,6 +2352,34 @@ double Wave(double d) {
         if (std::abs((obj).prop() - v_) > 0.01) (obj).prop(v_);      \
     } while (0)
 
+void TellIcons(Bar& b, std::vector<std::pair<const Item*, POINT>>&& now) {
+    auto same = [](auto& x, auto& y) { return x.first == y.first && x.second.x == y.second.x && x.second.y == y.second.y; };
+    if (std::equal(now.begin(), now.end(), b.told.begin(), b.told.end(), same)) return;
+    b.told = std::move(now);
+    if (!g_shared) {
+        g_sharedMap = CreateFileMapping(INVALID_HANDLE_VALUE, nullptr, PAGE_READWRITE, 0, sizeof(SharedIcons), kSharedIconsName);
+        if (g_sharedMap) g_shared = (SharedIcons*)MapViewOfFile(g_sharedMap, FILE_MAP_WRITE, 0, 0, 0);
+        if (!g_shared) return;
+        g_shared->version &= ~1;
+    }
+    InterlockedIncrement(&g_shared->version);
+    LONG n = 0;
+    for (auto& bar : g_bars) {
+        for (auto& [item, at] : bar.told) {
+            if (n == ARRAYSIZE(g_shared->icons)) break;
+            auto& out = g_shared->icons[n++];
+            out.monitor = (DWORD)(UINT_PTR)MonitorFromWindow(bar.wnd, MONITOR_DEFAULTTONEAREST);
+            out.x = at.x;
+            out.y = at.y;
+            wcsncpy_s(out.appId, item ? item->appId.c_str() : L"", _TRUNCATE);
+            wcsncpy_s(out.name, item ? item->appName.c_str() : L"", _TRUNCATE);
+        }
+    }
+    g_shared->count = n;
+    g_shared->magic = kSharedIconsMagic;
+    InterlockedIncrement(&g_shared->version);
+}
+
 bool Tick(Bar& b, double dt) {
     auto frame = b.frame.get();
     auto rep = b.repeater.get();
@@ -2407,6 +2455,25 @@ bool Tick(Bar& b, double dt) {
         const double slot = (s.size + g_s.espaco) * fit;
         s.rest = x + slot / 2;
         x += slot;
+    }
+
+    {
+        MONITORINFO mi{sizeof(mi)};
+        RECT wr{};
+        GetWindowRect(b.wnd, &wr);
+        GetMonitorInfo(MonitorFromWindow(b.wnd, MONITOR_DEFAULTTONEAREST), &mi);
+        auto from = frame.TransformToVisual(nullptr).TransformPoint({0, 0});
+        const LONG in = std::lround((g_s.distanciaBorda + g_s.altura / 2) * scale);
+        auto at = [&](double along) {
+            const LONG v = std::lround((along + (vert ? from.Y : from.X)) * scale) + (vert ? wr.top : wr.left);
+            return b.edge == ABE_BOTTOM ? POINT{v, mi.rcMonitor.bottom - in} : b.edge == ABE_TOP ? POINT{v, mi.rcMonitor.top + in}
+                 : b.edge == ABE_LEFT ? POINT{mi.rcMonitor.left + in, v} : POINT{mi.rcMonitor.right - in, v};
+        };
+        std::vector<std::pair<const Item*, POINT>> icons;
+        for (auto& s : row)
+            if (s.it->kind == Kind::App) icons.push_back({s.it, at(s.rest)});
+        icons.push_back({nullptr, at(start + total * fit / 2)});
+        TellIcons(b, std::move(icons));
     }
 
     // Mouse.
@@ -2990,4 +3057,9 @@ void Wh_ModUninit() {
         for (HWND w : bars) WindhawkUtils::RemoveWindowSubclassFromAnyThread(w, BarProc);
     }
     for (int i = 0; i < 300 && g_iconThreads > 0; i++) Sleep(10);
+    if (g_shared) {
+        g_shared->count = 0;
+        UnmapViewOfFile(g_shared);
+        CloseHandle(g_sharedMap);
+    }
 }

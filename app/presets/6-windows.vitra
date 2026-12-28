@@ -1,0 +1,11 @@
+name=Windows as it comes
+name:pt-BR=Windows original
+description=Turns the dock, the animations and the glass off. The island stays as it is
+description:pt-BR=Desliga a dock, as animações e o vidro. A ilha continua como está
+[Dock]
+enabled=0
+appearance.background=native
+[Animations]
+enabled=0
+[Glass]
+enabled=0

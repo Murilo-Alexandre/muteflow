@@ -179,23 +179,25 @@ namespace MuteFlow
         void BuildMenu()
         {
             menu = new ContextMenu();
-            var panel = new MenuItem { Header = "Painel de dispositivos" };
+            var panel = new MenuItem { Header = Vitra.Lang.Tr("Painel de dispositivos") };
             panel.Click += delegate { host.TogglePanel(this); };
-            var settings = new MenuItem { Header = "Personalizar…" };
+            var settings = new MenuItem { Header = Vitra.Lang.Tr("Personalizar…") };
             settings.Click += delegate { host.ShowSettings(); };
-            startupItem = new MenuItem { Header = "Iniciar com o Windows", IsCheckable = true };
+            startupItem = new MenuItem { Header = Vitra.Lang.Tr("Iniciar com o Windows"), IsCheckable = true };
             startupItem.Click += delegate
             {
                 try { AutoStart.Set(startupItem.IsChecked); }
                 catch (Exception ex) { Log.Error("AutoStart", ex); startupItem.IsChecked = AutoStart.IsEnabled(); }
             };
-            var sound = new MenuItem { Header = "Configurações de som do Windows" };
+            var sound = new MenuItem { Header = Vitra.Lang.Tr("Configurações de som do Windows") };
             sound.Click += delegate
             {
                 try { Process.Start(new ProcessStartInfo("ms-settings:sound") { UseShellExecute = true }); }
                 catch (Exception ex) { Log.Error("Open settings", ex); }
             };
-            var quit = new MenuItem { Header = "Sair do MuteFlow" };
+            var center = new MenuItem { Header = Vitra.Lang.Tr("Central Vitra") };
+            center.Click += delegate { host.ShowCentral(); };
+            var quit = new MenuItem { Header = Vitra.Lang.Tr("Sair do MuteFlow") };
             quit.Click += delegate { host.Quit(); };
             var sep = (Style)Application.Current.FindResource("MenuSeparator");
             menu.Items.Add(panel);
@@ -204,6 +206,7 @@ namespace MuteFlow
             menu.Items.Add(startupItem);
             menu.Items.Add(sound);
             menu.Items.Add(new Separator { Style = sep });
+            menu.Items.Add(center);
             menu.Items.Add(quit);
         }
 

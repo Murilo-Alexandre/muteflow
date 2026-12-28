@@ -13,12 +13,12 @@ using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 
 [assembly: TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
-[assembly: AssemblyTitle("MuteFlow")]
-[assembly: AssemblyDescription("Widgets flutuantes que permitem / não permitem saídas de áudio")]
-[assembly: AssemblyProduct("MuteFlow")]
-[assembly: AssemblyCopyright("MuteFlow")]
-[assembly: AssemblyVersion("2.0.0.0")]
-[assembly: AssemblyFileVersion("2.0.0.0")]
+[assembly: AssemblyTitle("Vitra")]
+[assembly: AssemblyDescription("Vitra: Windows, reimagined.")]
+[assembly: AssemblyProduct("Vitra")]
+[assembly: AssemblyCopyright("Vitra")]
+[assembly: AssemblyVersion("3.0.0.0")]
+[assembly: AssemblyFileVersion("3.0.0.0")]
 
 namespace MuteFlow
 {
@@ -30,9 +30,10 @@ namespace MuteFlow
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Error("Unhandled", e.ExceptionObject as Exception);
             try
             {
-                if (args.Length > 0 && args[0] == "--probe") return RunUi(true);
+                if (args.Length > 0 && args[0] == "--probe") return RunUi(true, false);
+                if (args.Length > 0 && args[0] == "--startup") return RunUi(false, false);
                 if (args.Length > 0) return Cli.Run(args);
-                return RunUi(false);
+                return RunUi(false, true);
             }
             catch (Exception ex)
             {
@@ -41,12 +42,13 @@ namespace MuteFlow
             }
         }
 
-        static int RunUi(bool probe)
+        static int RunUi(bool probe, bool central)
         {
             bool created;
             using (var mutex = new Mutex(true, probe ? @"Local\MuteFlow-probe" : @"Local\MuteFlow-7E1C2B54", out created))
             {
-                if (!created) return 0; // already running
+                var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-show-center");
+                if (!created) { if (central) show.Set(); return 0; } // already running
 
                 Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline),
                     new FrameworkPropertyMetadata((int?)Display.RefreshRate()));
@@ -59,7 +61,13 @@ namespace MuteFlow
                 using (var audio = new AudioHub())
                 {
                     var host = new AppHost(app, config, audio);
-                    app.Startup += delegate { host.Start(); };
+                    app.Startup += delegate
+                    {
+                        host.Start();
+                        if (central) host.ShowCentral();
+                        else if (!probe && !host.AudioOn && !host.BrightnessOn) { app.Shutdown(); return; }
+                        ThreadPool.RegisterWaitForSingleObject(show, (o, late) => app.Dispatcher.BeginInvoke(new Action(() => host.ShowCentral())), null, -1, false);
+                    };
                     if (probe)
                     {
                         var t = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(4) };
@@ -84,6 +92,7 @@ namespace MuteFlow
             {
                 case "--diag": return Diag(arg1);
                 case "--set": return Set(arg1, arg2);
+                case "--center": return Preview.Center(arg1, arg2);
                 case "--shots": return Preview.Shots(arg1);
                 case "--export-icon": return Preview.ExportIcon(arg1);
                 default: return 2;
@@ -161,6 +170,34 @@ namespace MuteFlow
         static Brush Wall(string path)
         {
             return new ImageBrush(new BitmapImage(new Uri(path))) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Bottom };
+        }
+
+        /// <summary>--center dir en|pt-BR: each page of the center as a picture, with a real window off the screen.</summary>
+        public static int Center(string dir, string language)
+        {
+            Vitra.Lang.English = language == "en";
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+            Theme.Install(app);
+            using (var audio = new AudioHub())
+            {
+                var host = new AppHost(app, Config.Load(), audio);
+                var w = new Vitra.CentralWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
+                w.Show();
+                Directory.CreateDirectory(dir);
+                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "widgets", "windows", "about" })
+                {
+                    w.Go(page);
+                    var until = DateTime.Now.AddMilliseconds(420);
+                    while (DateTime.Now < until) w.Dispatcher.Invoke(new Action(() => Thread.Sleep(5)), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+                    var b = new RenderTargetBitmap((int)w.ActualWidth, (int)w.ActualHeight, 96, 96, PixelFormats.Pbgra32);
+                    var back = new DrawingVisual();
+                    using (var dc = back.RenderOpen()) dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x30, 0x34, 0x60), Color.FromRgb(0x50, 0x30, 0x58), 45), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
+                    b.Render(back); b.Render((Visual)w.Content);
+                    Save(b, Path.Combine(dir, page + ".png"));
+                }
+                w.Close();
+            }
+            return 0;
         }
 
         public static int Shots(string dir)
@@ -318,19 +355,7 @@ namespace MuteFlow
             var images = new List<byte[]>();
             foreach (int size in sizes)
             {
-                // Same glyph as the widget, on a small dark rounded tile so it reads on light taskbars too.
-                double box = 64;
-                var g = new Grid { Width = box, Height = box };
-                g.Children.Add(new Border { CornerRadius = new CornerRadius(15), Background = ReferenceBg(), Margin = new Thickness(2) });
-                var p = StylePreset.Get("clean");
-                var v = new GlyphView(1.9, new Palette { Speaker = p.Speaker, Active = p.Active, Mixed = p.Mixed, Muted = p.Muted, Stroke = size <= 24 ? 1.9 : 1.45, Glow = size <= 24 ? 0 : 0.8, SpeakerGlow = 0 }, AnimKind.Fluxo, GState.Active)
-                { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-                g.Children.Add(v);
-                g.Measure(new Size(box, box));
-                g.Arrange(new Rect(0, 0, box, box));
-                double dpi = 96.0 * size / box;
-                var rtb = new RenderTargetBitmap(size, size, dpi, dpi, PixelFormats.Pbgra32);
-                rtb.Render(g);
+                var rtb = Vitra.CentralWindow.LogoImage(size);
                 var enc = new PngBitmapEncoder();
                 enc.Frames.Add(BitmapFrame.Create(rtb));
                 using (var ms = new MemoryStream()) { enc.Save(ms); images.Add(ms.ToArray()); }

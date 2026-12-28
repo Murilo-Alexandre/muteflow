@@ -42,8 +42,8 @@ namespace MuteFlow
                 Config.Save();
                 Log.Info("First run: widget for " + (id ?? "(speakers not found)"));
             }
-            Log.Info("Opening " + Config.Widgets.Count + " widget(s)");
-            foreach (var w in Config.Widgets) Open(w);
+            if (AudioOn) SetAudioWindows(true);
+            if (BrightnessOn) OpenBrightness();
 
             Audio.Updated += OnAudioUpdated;
             Audio.Failed += ids =>
@@ -56,6 +56,68 @@ namespace MuteFlow
             fgHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, fgProc, 0, 0,
                 Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
             reconcile.Start();
+        }
+
+        // ------------------------------------------------------------------ Vitra: which widgets are on, and the center
+
+        Vitra.CentralWindow central;
+        Vitra.BrightnessService brightness;
+        Vitra.BrightnessWidget brightnessWidget;
+
+        public bool AudioOn { get { return Vitra.Store.App("audio") != "0"; } }
+        public bool BrightnessOn { get { return Vitra.Store.App("brightness") == "1"; } }
+
+        public void SetAudio(bool on) { Vitra.Store.SetApp("audio", on ? "1" : "0"); SetAudioWindows(on); }
+
+        void SetAudioWindows(bool on)
+        {
+            if (on && widgets.Count == 0) { Log.Info("Opening " + Config.Widgets.Count + " widget(s)"); foreach (var w in Config.Widgets) Open(w); }
+            if (!on) { ClosePanel(); foreach (var w in widgets.ToList()) w.Close(); widgets.Clear(); }
+        }
+
+        public void SetBrightness(bool on)
+        {
+            Vitra.Store.SetApp("brightness", on ? "1" : "0");
+            if (on) OpenBrightness(); else CloseBrightness();
+        }
+
+        public void RestartBrightness() { if (BrightnessOn) { CloseBrightness(); OpenBrightness(); } }
+
+        void OpenBrightness()
+        {
+            if (brightnessWidget != null) return;
+            brightness = new Vitra.BrightnessService();
+            brightnessWidget = new Vitra.BrightnessWidget(brightness, w =>
+            {
+                var menu = new System.Windows.Controls.ContextMenu();
+                var open = new System.Windows.Controls.MenuItem { Header = Vitra.Lang.Tr("Central Vitra") };
+                open.Click += delegate { ShowCentral("widgets"); };
+                var off = new System.Windows.Controls.MenuItem { Header = Vitra.Lang.T("Turn this widget off", "Desligar este widget") };
+                off.Click += delegate { SetBrightness(false); };
+                menu.Items.Add(open); menu.Items.Add(off);
+                ((System.Windows.FrameworkElement)w).ContextMenu = menu;
+            });
+            brightnessWidget.Show();
+        }
+
+        void CloseBrightness()
+        {
+            if (brightnessWidget != null) brightnessWidget.Close();
+            if (brightness != null) brightness.Dispose();
+            brightnessWidget = null; brightness = null;
+        }
+
+        public void ShowCentral(string page = null)
+        {
+            if (central == null)
+            {
+                central = new Vitra.CentralWindow(this);
+                central.Closed += delegate { central = null; if (!AudioOn && !BrightnessOn) Quit(); };
+                central.Show();
+            }
+            if (page != null) central.Go(page);
+            if (central.WindowState == WindowState.Minimized) central.WindowState = WindowState.Normal;
+            central.Activate();
         }
 
         public static string NewId() { return "w" + Guid.NewGuid().ToString("N").Substring(0, 8); }
