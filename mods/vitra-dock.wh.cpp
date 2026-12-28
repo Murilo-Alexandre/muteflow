@@ -1,0 +1,2763 @@
+// ==WindhawkMod==
+// @id              vitra-dock
+// @name            Vitra Dock
+// @name:pt-BR      Vitra Dock
+// @description     Turns the native Windows 11 taskbar into a floating glass dock: one continuous background that follows the icons, macOS-like magnification without clipping, and options kept in sync with Windows
+// @description:pt-BR Transforma a barra de tarefas nativa do Windows 11 em uma dock flutuante de vidro: fundo contínuo que acompanha os ícones, ampliação estilo macOS sem recortes e opções sincronizadas com o Windows
+// @version         1.0.0
+// @author          Murilo-Alexandre
+// @github          https://github.com/Murilo-Alexandre
+// @include         explorer.exe
+// @architecture    x86-64
+// @compilerOptions -lcomctl32 -lole32 -loleaut32 -lruntimeobject -lshlwapi -lshell32 -lgdi32 -ldwmapi -lshcore -luuid
+// @license         GPL-3.0
+// ==/WindhawkMod==
+
+// ==WindhawkModReadme==
+/*
+# Vitra Dock
+
+*Windows, reimagined.* Part of **Vitra**, a set of independent modules.
+
+Turns the **native** Windows 11 taskbar into a floating dock. The buttons are
+still the ones from Windows, so pinning, dragging, thumbnails, jump lists and
+badges work as usual; the mod only takes care of the look, the arrangement and
+the animations.
+
+* Its own background, measured from the icons on the screen: never cut short,
+  never too long.
+* macOS-like magnification with extra room above the bar: nothing is clipped.
+* The clock, the tray, Start, pinned apps and running indicators can be hidden.
+* Works on every monitor, with rules per monitor.
+
+## In sync with Windows
+Auto-hide, monitors, alignment, search, task view and position are Windows'
+own settings. With **"Follow Windows"** the mod just obeys *Settings ›
+Personalization › Taskbar*. Any other value is written to Windows once; if you
+change it in Windows later, the latest change wins. Windhawk doesn't let a mod
+rewrite its own settings page, so the value shown there may differ from the one
+in effect.
+
+## Don't use together with
+*Taskbar Dock Animation (Plus)*. With *Windows 11 Taskbar Styler*, choose the
+background "Leave it to Windows or to a Taskbar Styler theme" to use its themes
+and XAML styles.
+
+## Português
+Barra de tarefas nativa transformada em dock flutuante. Todas as opções têm
+nome e descrição em português. Com "Seguir o Windows" vale o que está em
+Configurações › Personalização › Barra de Tarefas; outro valor é gravado no
+Windows uma vez, e depois vale a mudança mais recente.
+
+## Credits
+GPL-3.0. Blur brush from *Windows 11 Taskbar Styler* (m417z) and
+*TranslucentTB*. Access to the taskbar's XAML by m417z and by *Mac Island &
+Dock* (caliberda), which also inspired the taller window. The magnification
+wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
+(incconutwo). The default look is based on the *WindowGlass* theme.
+*/
+// ==/WindhawkModReadme==
+
+// ==WindhawkModSettings==
+/*
+- appearance:
+  - background: glass
+    $name: Background
+    $name:pt-BR: Fundo
+    $options:
+    - glass: Glass (WindowGlass blur)
+    - liquid: Liquid glass (clearer and more vivid)
+    - transparent: Transparent
+    - solid: Solid colour
+    - native: Leave it to Windows or to a Taskbar Styler theme
+    $options:pt-BR:
+    - glass: Vidro (desfoque do WindowGlass)
+    - liquid: Vidro líquido (mais transparente e vivo)
+    - transparent: Transparente
+    - solid: Cor sólida
+    - native: Deixar com o Windows ou com um tema do Taskbar Styler
+  - color: ""
+    $name: Background colour
+    $name:pt-BR: Cor do fundo
+    $description: "Hexadecimal, such as 1F1F1F. Empty: follows Windows' light or dark mode"
+    $description:pt-BR: "Hexadecimal, como 1F1F1F. Vazio: acompanha o modo claro ou escuro do Windows"
+  - opacity: 70
+    $name: Colour opacity (%)
+    $name:pt-BR: Opacidade da cor (%)
+  - blur: 5
+    $name: Blur intensity
+    $name:pt-BR: Intensidade do desfoque
+    $description: From 0 to 60. The original WindowGlass uses 5
+    $description:pt-BR: De 0 a 60. O WindowGlass original usa 5
+  - saturation: 100
+    $name: Saturation of what is behind (%)
+    $name:pt-BR: Saturação do que está atrás (%)
+    $description: Above 100 makes colours more vivid, as in Liquid Glass
+    $description:pt-BR: Acima de 100 deixa as cores mais vivas, como no Liquid Glass
+  - cornerRadius: 25
+    $name: Corner radius
+    $name:pt-BR: Arredondamento das extremidades
+  - height: 44
+    $name: Background height
+    $name:pt-BR: Altura do fundo
+  - padding: 8
+    $name: Inner margin at the ends
+    $name:pt-BR: Margem interna nas pontas
+  - edgeDistance: 2
+    $name: Distance from the screen edge
+    $name:pt-BR: Distância da borda da tela
+    $description: "0: touching the edge. Larger values: floating"
+    $description:pt-BR: "0: encostada na borda. Valores maiores: flutuante"
+  - minWidth: 0
+    $name: Minimum background width
+    $name:pt-BR: Largura mínima do fundo
+    $description: "0: automatic, following the number of apps"
+    $description:pt-BR: "0: automática, conforme a quantidade de aplicativos"
+  - border: true
+    $name: Thin outline
+    $name:pt-BR: Contorno fino
+  - borderColor: ""
+    $name: Outline colour
+    $name:pt-BR: Cor do contorno
+    $description: "Hexadecimal, optionally with opacity first (80FFFFFF). Empty: the WindowGlass gradient"
+    $description:pt-BR: "Hexadecimal, com opacidade opcional na frente (80FFFFFF). Vazio: o degradê do WindowGlass"
+  - highlight: false
+    $name: Light reflection at the top
+    $name:pt-BR: Reflexo de luz na parte de cima
+  $name: Appearance
+  $name:pt-BR: Aparência
+- icons:
+  - size: 24
+    $name: Icon size
+    $name:pt-BR: Tamanho dos ícones
+    $description: From 16 to 64
+    $description:pt-BR: De 16 a 64
+  - spacing: 20
+    $name: Space between icons
+    $name:pt-BR: Espaço entre os ícones
+  - highRes: true
+    $name: High resolution icons
+    $name:pt-BR: Ícones em alta resolução
+    $description: Uses the app's large icon, so it stays sharp when magnified
+    $description:pt-BR: Usa a versão grande do ícone do aplicativo, para não ficar borrado ao ampliar
+  - plate: true
+    $name: Highlight behind the icon (active app and hover)
+    $name:pt-BR: Realce atrás do ícone (aplicativo ativo e mouse em cima)
+  $name: Icons
+  $name:pt-BR: Ícones
+- elements:
+  - apps: all
+    $name: Apps
+    $name:pt-BR: Aplicativos
+    $options:
+    - all: Pinned and running
+    - running: Running only
+    $options:pt-BR:
+    - all: Fixados e abertos
+    - running: Somente os abertos
+  - start: true
+    $name: Start button
+    $name:pt-BR: Botão Iniciar
+  - search: windows
+    $name: Search
+    $name:pt-BR: Pesquisa
+    $options:
+    - windows: Follow Windows
+    - hidden: Hidden
+    - icon: Icon only
+    - box: Search box
+    - label: Icon and label
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - hidden: Oculta
+    - icon: Somente o ícone
+    - box: Caixa de pesquisa
+    - label: Ícone e rótulo
+  - taskView: windows
+    $name: Task view
+    $name:pt-BR: Visão de tarefas
+    $options:
+    - windows: Follow Windows
+    - show: Show
+    - hide: Hide
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - show: Mostrar
+    - hide: Ocultar
+  - clock: false
+    $name: Clock
+    $name:pt-BR: Relógio
+  - tray: false
+    $name: System tray (icons, network, sound, battery)
+    $name:pt-BR: Bandeja do sistema (ícones, rede, som, bateria)
+  - indicators: true
+    $name: Running indicators
+    $name:pt-BR: Indicadores de aplicativos em execução
+  $name: Apps and elements
+  $name:pt-BR: Aplicativos e elementos
+- animation:
+  - enabled: true
+    $name: Magnify icons on hover
+    $name:pt-BR: Ampliar ícones ao passar o mouse
+  - scale: 160
+    $name: Maximum magnification (%)
+    $name:pt-BR: Ampliação máxima (%)
+    $description: From 100 to 250
+    $description:pt-BR: De 100 a 250
+  - radius: 110
+    $name: Reach over the neighbours
+    $name:pt-BR: Raio de influência nos vizinhos
+  - curve: smooth
+    $name: Curve
+    $name:pt-BR: Curva
+    $options:
+    - smooth: Smooth (macOS)
+    - linear: Linear
+    - sharp: Sharp
+    $options:pt-BR:
+    - smooth: Suave (macOS)
+    - linear: Linear
+    - sharp: Acentuada
+  - spread: 100
+    $name: How far the neighbours move away (%)
+    $name:pt-BR: Afastamento dos vizinhos (%)
+    $description: "100: icons never overlap"
+    $description:pt-BR: "100: os ícones nunca se sobrepõem"
+  - speed: 16
+    $name: Speed
+    $name:pt-BR: Velocidade
+    $description: "From 4 to 40. Lower: softer. Higher: more immediate"
+    $description:pt-BR: "De 4 a 40. Menor: mais suave. Maior: mais imediato"
+  - reflow: true
+    $name: Animate apps coming in and moving
+    $name:pt-BR: Animar a entrada de aplicativos e o reposicionamento
+  $name: Animations
+  $name:pt-BR: Animações
+- behavior:
+  - hiding: windows
+    $name: Hiding
+    $name:pt-BR: Ocultação
+    $options:
+    - windows: Follow Windows
+    - always: Always visible
+    - auto: Hide automatically
+    - permanent: Always hidden
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - always: Sempre visível
+    - auto: Ocultar automaticamente
+    - permanent: Oculta permanentemente
+  - showDelay: 50
+    $name: Delay before showing (ms)
+    $name:pt-BR: Espera para aparecer (ms)
+  - hideDelay: 400
+    $name: Delay before hiding (ms)
+    $name:pt-BR: Espera para desaparecer (ms)
+  - showDuration: 220
+    $name: Show duration (ms)
+    $name:pt-BR: Duração ao aparecer (ms)
+  - hideDuration: 200
+    $name: Hide duration (ms)
+    $name:pt-BR: Duração ao desaparecer (ms)
+  - position: windows
+    $name: Taskbar position
+    $name:pt-BR: Posição da barra
+    $description: Uses Windows' own position setting, on the Windows versions that have it
+    $description:pt-BR: Usa a posição nativa do Windows, nas versões que a oferecem
+    $options:
+    - windows: Follow Windows
+    - bottom: Bottom
+    - top: Top
+    - left: Left
+    - right: Right
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - bottom: Inferior
+    - top: Superior
+    - left: Esquerda
+    - right: Direita
+  - alignment: windows
+    $name: Alignment
+    $name:pt-BR: Alinhamento
+    $options:
+    - windows: Follow Windows
+    - center: Centre
+    - start: Start (left or top)
+    - end: End (right or bottom)
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - center: Centro
+    - start: Início (esquerda ou topo)
+    - end: Fim (direita ou embaixo)
+  - clickThrough: true
+    $name: The empty area beside the dock lets clicks through
+    $name:pt-BR: A área vazia ao lado da dock deixa o clique passar
+  $name: Behaviour
+  $name:pt-BR: Comportamento
+- monitors:
+  - show: windows
+    $name: Where to show the taskbar
+    $name:pt-BR: Onde mostrar a barra
+    $options:
+    - windows: Follow Windows
+    - all: On every monitor
+    - primary: Only on the main one
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - all: Em todos os monitores
+    - primary: Somente no principal
+  - buttons: windows
+    $name: Buttons of open apps
+    $name:pt-BR: Botões dos aplicativos abertos
+    $options:
+    - windows: Follow Windows
+    - all: On every taskbar
+    - primaryAndCurrent: On the main one and where the window is
+    - current: Only where the window is
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - all: Em todas as barras
+    - primaryAndCurrent: Na principal e na barra onde a janela está
+    - current: Somente na barra onde a janela está
+  - rules:
+    - - monitor: ""
+        $name: Monitor
+        $name:pt-BR: Monitor
+        $description: '"primary", "secondary" or part of the name, such as DISPLAY1'
+        $description:pt-BR: '"primary" (principal), "secondary" (secundário) ou parte do nome, como DISPLAY1'
+      - mode: hide
+        $name: What to do
+        $name:pt-BR: O que fazer
+        $options:
+        - hide: Hide these apps
+        - only: Show only these apps
+        - noBar: Don't show the dock on this monitor
+        $options:pt-BR:
+        - hide: Ocultar estes aplicativos
+        - only: Mostrar somente estes aplicativos
+        - noBar: Não mostrar a dock neste monitor
+      - apps: ""
+        $name: Apps
+        $name:pt-BR: Aplicativos
+        $description: "Separated by commas; part of the name or of the identifier, such as Chrome, Spotify"
+        $description:pt-BR: "Separados por vírgula; parte do nome ou do identificador, como Chrome, Spotify"
+    $name: Rules per monitor
+    $name:pt-BR: Regras por monitor
+  $name: Monitors
+  $name:pt-BR: Monitores
+*/
+// ==/WindhawkModSettings==
+
+#include <windhawk_utils.h>
+
+#include <initguid.h>
+
+#include <commctrl.h>
+#include <d2d1_1.h>
+#include <dwmapi.h>
+#include <roapi.h>
+#include <shellapi.h>
+#include <shellscalingapi.h>
+#include <shlobj.h>
+#include <windows.graphics.effects.h>
+
+#include <algorithm>
+#include <atomic>
+#include <cmath>
+#include <list>
+#include <map>
+#include <mutex>
+#include <optional>
+#include <string>
+#include <vector>
+
+#undef GetCurrentTime
+
+#include <winrt/Windows.Foundation.Collections.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.Graphics.Effects.h>
+#include <winrt/Windows.Storage.Streams.h>
+#include <winrt/Windows.System.h>
+#include <winrt/Windows.UI.Composition.h>
+#include <winrt/Windows.UI.Core.h>
+#include <winrt/Windows.UI.Xaml.Automation.h>
+#include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Hosting.h>
+#include <winrt/Windows.UI.Xaml.Input.h>
+#include <winrt/Windows.UI.Xaml.Media.Imaging.h>
+#include <winrt/Windows.UI.Xaml.Media.h>
+#include <winrt/Windows.UI.Xaml.Shapes.h>
+#include <winrt/Windows.UI.Xaml.h>
+
+using namespace winrt::Windows::UI::Xaml;
+namespace wf = winrt::Windows::Foundation;
+namespace wge = winrt::Windows::Graphics::Effects;
+namespace wuc = winrt::Windows::UI::Composition;
+namespace awge = ABI::Windows::Graphics::Effects;
+using winrt::Windows::UI::Color;
+
+#ifdef DEV_LOG
+void DevLog(PCWSTR fmt, ...) {
+    static FILE* f = _wfsopen(DEV_DIR L"vitra-dock.log", L"a, ccs=UTF-8", 0x40);
+    if (!f) return;
+    va_list a; va_start(a, fmt);
+    fwprintf(f, L"%llu ", GetTickCount64() % 10000000);
+    vfwprintf(f, fmt, a); fputwc(L'\n', f); fflush(f); va_end(a);
+}
+#define Log(...) DevLog(__VA_ARGS__)
+#else
+#define Log(...) Wh_Log(__VA_ARGS__)
+#endif
+
+////////////////////////////////////////////////////////////////////////////////
+// Efeitos de composição, do Windows 11 Taskbar Styler (m417z, GPL-3.0), que os
+// copiou do TranslucentTB (GPL-3.0).
+// Blur background implementation, copied from TranslucentTB.
+////////////////////////////////////////////////////////////////////////////////
+// clang-format off
+template <> inline constexpr winrt::guid winrt::impl::guid_v<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>{
+    winrt::impl::guid_v<winrt::Windows::Foundation::IPropertyValue>
+};
+
+typedef enum MY_D2D1_GAUSSIANBLUR_OPTIMIZATION
+{
+    MY_D2D1_GAUSSIANBLUR_OPTIMIZATION_SPEED = 0,
+    MY_D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED = 1,
+    MY_D2D1_GAUSSIANBLUR_OPTIMIZATION_QUALITY = 2,
+    MY_D2D1_GAUSSIANBLUR_OPTIMIZATION_FORCE_DWORD = 0xffffffff
+
+} MY_D2D1_GAUSSIANBLUR_OPTIMIZATION;
+
+
+////////////////////////////////////////////////////////////////////////////////
+// windows.graphics.effects.interop.h
+#ifndef BUILD_WINDOWS
+namespace ABI {
+#endif
+namespace Windows {
+namespace Graphics {
+namespace Effects {
+
+typedef interface IGraphicsEffectSource                         IGraphicsEffectSource;
+typedef interface IGraphicsEffectD2D1Interop                    IGraphicsEffectD2D1Interop;
+
+
+typedef enum GRAPHICS_EFFECT_PROPERTY_MAPPING
+{
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_UNKNOWN,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORX,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORY,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORZ,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORW,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_RECT_TO_VECTOR4,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_RADIANS_TO_DEGREES,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_COLORMATRIX_ALPHA_MODE,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_COLOR_TO_VECTOR3,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_COLOR_TO_VECTOR4
+} GRAPHICS_EFFECT_PROPERTY_MAPPING;
+
+//+-----------------------------------------------------------------------------
+//
+//  Interface:
+//      IGraphicsEffectD2D1Interop
+//
+//  Synopsis:
+//      An interface providing a Interop counterpart to IGraphicsEffect
+//      and allowing for metadata queries.
+//
+//------------------------------------------------------------------------------
+
+#undef INTERFACE
+#define INTERFACE IGraphicsEffectD2D1Interop
+DECLARE_INTERFACE_IID_(IGraphicsEffectD2D1Interop, IUnknown, "2FC57384-A068-44D7-A331-30982FCF7177")
+{
+    STDMETHOD(GetEffectId)(
+        _Out_ GUID * id
+        ) PURE;
+
+    STDMETHOD(GetNamedPropertyMapping)(
+        LPCWSTR name,
+        _Out_ UINT * index,
+        _Out_ GRAPHICS_EFFECT_PROPERTY_MAPPING * mapping
+        ) PURE;
+
+    STDMETHOD(GetPropertyCount)(
+        _Out_ UINT * count
+        ) PURE;
+
+    STDMETHOD(GetProperty)(
+        UINT index,
+        _Outptr_ winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue> ** value
+        ) PURE;
+
+    STDMETHOD(GetSource)(
+        UINT index,
+        _Outptr_ IGraphicsEffectSource ** source
+        ) PURE;
+
+    STDMETHOD(GetSourceCount)(
+        _Out_ UINT * count
+        ) PURE;
+};
+
+
+} // namespace Effects
+} // namespace Graphics
+} // namespace Windows
+#ifndef BUILD_WINDOWS
+} // namespace ABI
+#endif
+
+template <> inline constexpr winrt::guid winrt::impl::guid_v<ABI::Windows::Graphics::Effects::IGraphicsEffectD2D1Interop>{
+    0x2FC57384, 0xA068, 0x44D7, { 0xA3, 0x31, 0x30, 0x98, 0x2F, 0xCF, 0x71, 0x77 }
+};
+
+
+////////////////////////////////////////////////////////////////////////////////
+// CompositeEffect.h
+struct CompositeEffect : winrt::implements<CompositeEffect, wge::IGraphicsEffect, wge::IGraphicsEffectSource, awge::IGraphicsEffectD2D1Interop>
+{
+public:
+    // IGraphicsEffectD2D1Interop
+    HRESULT STDMETHODCALLTYPE GetEffectId(GUID* id) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetPropertyCount(UINT* count) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSourceCount(UINT* count) noexcept override;
+
+    // IGraphicsEffect
+    winrt::hstring Name();
+    void Name(winrt::hstring name);
+
+    std::vector<wge::IGraphicsEffectSource> Sources;
+    D2D1_COMPOSITE_MODE Mode = D2D1_COMPOSITE_MODE_SOURCE_OVER;
+private:
+    winrt::hstring m_name = L"CompositeEffect";
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// CompositeEffect.cpp
+HRESULT CompositeEffect::GetEffectId(GUID* id) noexcept
+{
+    if (id == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *id = CLSID_D2D1Composite;
+    return S_OK;
+}
+
+HRESULT CompositeEffect::GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept
+{
+    if (index == nullptr || mapping == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    const std::wstring_view nameView(name);
+    if (nameView == L"Mode")
+    {
+        *index = D2D1_COMPOSITE_PROP_MODE;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    return E_INVALIDARG;
+}
+
+HRESULT CompositeEffect::GetPropertyCount(UINT* count) noexcept
+{
+    if (count == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 1;
+    return S_OK;
+}
+
+HRESULT CompositeEffect::GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept try
+{
+    if (value == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    switch (index)
+    {
+        case D2D1_COMPOSITE_PROP_MODE:
+            *value = wf::PropertyValue::CreateUInt32((UINT32)Mode).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        default:
+            return E_BOUNDS;
+    }
+
+    return S_OK;
+}
+catch (...)
+{
+    return winrt::to_hresult();
+}
+
+HRESULT CompositeEffect::GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept try
+{
+    if (source == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    winrt::copy_to_abi(Sources.at(index), *reinterpret_cast<void**>(source));
+    return S_OK;
+}
+catch (...)
+{
+    return winrt::to_hresult();
+}
+
+HRESULT CompositeEffect::GetSourceCount(UINT* count) noexcept
+{
+    if (count == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = static_cast<UINT>(Sources.size());
+    return S_OK;
+}
+
+winrt::hstring CompositeEffect::Name()
+{
+    return m_name;
+}
+
+void CompositeEffect::Name(winrt::hstring name)
+{
+    m_name = name;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// FloodEffect.h
+struct FloodEffect : winrt::implements<FloodEffect, wge::IGraphicsEffect, wge::IGraphicsEffectSource, awge::IGraphicsEffectD2D1Interop>
+{
+public:
+    // IGraphicsEffectD2D1Interop
+    HRESULT STDMETHODCALLTYPE GetEffectId(GUID* id) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetPropertyCount(UINT* count) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSourceCount(UINT* count) noexcept override;
+
+    // IGraphicsEffect
+    winrt::hstring Name();
+    void Name(winrt::hstring name);
+
+    winrt::Windows::UI::Color Color{};
+private:
+    winrt::hstring m_name = L"FloodEffect";
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// FloodEffect.cpp
+HRESULT FloodEffect::GetEffectId(GUID* id) noexcept
+{
+    if (id == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *id = CLSID_D2D1Flood;
+    return S_OK;
+}
+
+HRESULT FloodEffect::GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept
+{
+    if (index == nullptr || mapping == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    const std::wstring_view nameView(name);
+    if (nameView == L"Color")
+    {
+        *index = D2D1_FLOOD_PROP_COLOR;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    return E_INVALIDARG;
+}
+
+HRESULT FloodEffect::GetPropertyCount(UINT* count) noexcept
+{
+    if (count == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 1;
+    return S_OK;
+}
+
+HRESULT FloodEffect::GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept try
+{
+    if (value == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    switch (index)
+    {
+        case D2D1_FLOOD_PROP_COLOR:
+            *value = wf::PropertyValue::CreateSingleArray({
+                Color.R / 255.0f,
+                Color.G / 255.0f,
+                Color.B / 255.0f,
+                Color.A / 255.0f,
+            }).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        default:
+            return E_BOUNDS;
+    }
+
+    return S_OK;
+}
+catch (...)
+{
+    return winrt::to_hresult();
+}
+
+HRESULT FloodEffect::GetSource(UINT, awge::IGraphicsEffectSource** source) noexcept
+{
+    if (source == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    return E_BOUNDS;
+}
+
+HRESULT FloodEffect::GetSourceCount(UINT* count) noexcept
+{
+    if (count == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 0;
+    return S_OK;
+}
+
+winrt::hstring FloodEffect::Name()
+{
+    return m_name;
+}
+
+void FloodEffect::Name(winrt::hstring name)
+{
+    m_name = name;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+////////////////////////////////////////////////////////////////////////////////
+// GaussianBlurEffect.h
+struct GaussianBlurEffect : winrt::implements<GaussianBlurEffect, wge::IGraphicsEffect, wge::IGraphicsEffectSource, awge::IGraphicsEffectD2D1Interop>
+{
+public:
+    // IGraphicsEffectD2D1Interop
+    HRESULT STDMETHODCALLTYPE GetEffectId(GUID* id) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetPropertyCount(UINT* count) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSourceCount(UINT* count) noexcept override;
+
+    // IGraphicsEffect
+    winrt::hstring Name();
+    void Name(winrt::hstring name);
+
+    wge::IGraphicsEffectSource Source;
+
+    float BlurAmount = 3.0f;
+    MY_D2D1_GAUSSIANBLUR_OPTIMIZATION Optimization = MY_D2D1_GAUSSIANBLUR_OPTIMIZATION_BALANCED;
+    D2D1_BORDER_MODE BorderMode = D2D1_BORDER_MODE_SOFT;
+private:
+    winrt::hstring m_name = L"GaussianBlurEffect";
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// GaussianBlurEffect.cpp
+HRESULT GaussianBlurEffect::GetEffectId(GUID* id) noexcept
+{
+    if (id == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *id = CLSID_D2D1GaussianBlur;
+    return S_OK;
+}
+
+HRESULT GaussianBlurEffect::GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept
+{
+    if (index == nullptr || mapping == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    const std::wstring_view nameView(name);
+    if (nameView == L"BlurAmount")
+    {
+        *index = D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+    else if (nameView == L"Optimization")
+    {
+        *index = D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+    else if (nameView == L"BorderMode")
+    {
+        *index = D2D1_GAUSSIANBLUR_PROP_BORDER_MODE;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    return E_INVALIDARG;
+}
+
+HRESULT GaussianBlurEffect::GetPropertyCount(UINT* count) noexcept
+{
+    if (count == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 3;
+    return S_OK;
+}
+
+HRESULT GaussianBlurEffect::GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept try
+{
+    if (value == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    switch (index)
+    {
+        case D2D1_GAUSSIANBLUR_PROP_STANDARD_DEVIATION:
+            *value = wf::PropertyValue::CreateSingle(BlurAmount).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        case D2D1_GAUSSIANBLUR_PROP_OPTIMIZATION:
+            *value = wf::PropertyValue::CreateUInt32((UINT32)Optimization).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        case D2D1_GAUSSIANBLUR_PROP_BORDER_MODE:
+            *value = wf::PropertyValue::CreateUInt32((UINT32)BorderMode).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        default:
+            return E_BOUNDS;
+    }
+
+    return S_OK;
+}
+catch (...)
+{
+    return winrt::to_hresult();
+}
+
+HRESULT GaussianBlurEffect::GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept
+{
+    if (source == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    if (index == 0)
+    {
+        winrt::copy_to_abi(Source, *reinterpret_cast<void**>(source));
+        return S_OK;
+    }
+    else
+    {
+        return E_BOUNDS;
+    }
+}
+
+HRESULT GaussianBlurEffect::GetSourceCount(UINT* count) noexcept
+{
+    if (count == nullptr) [[unlikely]]
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 1;
+    return S_OK;
+}
+
+winrt::hstring GaussianBlurEffect::Name()
+{
+    return m_name;
+}
+
+void GaussianBlurEffect::Name(winrt::hstring name)
+{
+    m_name = name;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// ColorMatrixEffect.h
+struct ColorMatrixEffect : winrt::implements<ColorMatrixEffect, wge::IGraphicsEffect, wge::IGraphicsEffectSource, awge::IGraphicsEffectD2D1Interop>
+{
+public:
+    // IGraphicsEffectD2D1Interop
+    HRESULT STDMETHODCALLTYPE GetEffectId(GUID* id) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetPropertyCount(UINT* count) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSourceCount(UINT* count) noexcept override;
+
+    // IGraphicsEffect
+    winrt::hstring Name();
+    void Name(winrt::hstring name);
+
+    wge::IGraphicsEffectSource Source{nullptr};
+
+    // D2D1_MATRIX_5X4_F: 5 rows x 4 columns (20 floats), initialized to identity.
+    float Matrix[20] = {
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+        0, 0, 0, 0,
+    };
+
+    uint32_t AlphaMode = D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED;
+    bool ClampOutput = false;
+private:
+    winrt::hstring m_name = L"ColorMatrixEffect";
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// ColorMatrixEffect.cpp
+HRESULT ColorMatrixEffect::GetEffectId(GUID* id) noexcept
+{
+    if (!id)
+    {
+        return E_INVALIDARG;
+    }
+
+    *id = CLSID_D2D1ColorMatrix;
+    return S_OK;
+}
+
+HRESULT ColorMatrixEffect::GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept
+{
+    if (!index || !mapping)
+    {
+        return E_INVALIDARG;
+    }
+
+    const std::wstring_view nameView(name);
+    if (nameView == L"ColorMatrix")
+    {
+        *index = D2D1_COLORMATRIX_PROP_COLOR_MATRIX;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    if (nameView == L"AlphaMode")
+    {
+        *index = D2D1_COLORMATRIX_PROP_ALPHA_MODE;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    if (nameView == L"ClampOutput")
+    {
+        *index = D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    return E_INVALIDARG;
+}
+
+HRESULT ColorMatrixEffect::GetPropertyCount(UINT* count) noexcept
+{
+    if (!count)
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 3;
+    return S_OK;
+}
+
+HRESULT ColorMatrixEffect::GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept try
+{
+    if (!value)
+    {
+        return E_INVALIDARG;
+    }
+
+    switch (index)
+    {
+        case D2D1_COLORMATRIX_PROP_COLOR_MATRIX:
+            *value = wf::PropertyValue::CreateSingleArray(
+                winrt::array_view<const float>(Matrix, Matrix + 20)
+            ).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        case D2D1_COLORMATRIX_PROP_ALPHA_MODE:
+            *value = wf::PropertyValue::CreateUInt32(AlphaMode).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        case D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT:
+            *value = wf::PropertyValue::CreateBoolean(ClampOutput).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        default:
+            return E_BOUNDS;
+    }
+
+    return S_OK;
+}
+catch (...)
+{
+    return winrt::to_hresult();
+}
+
+HRESULT ColorMatrixEffect::GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept
+{
+    if (!source)
+    {
+        return E_INVALIDARG;
+    }
+
+    if (index == 0 && Source)
+    {
+        winrt::copy_to_abi(Source, *reinterpret_cast<void**>(source));
+        return S_OK;
+    }
+
+    return E_BOUNDS;
+}
+
+HRESULT ColorMatrixEffect::GetSourceCount(UINT* count) noexcept
+{
+    if (!count)
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 1;
+    return S_OK;
+}
+
+winrt::hstring ColorMatrixEffect::Name()
+{
+    return m_name;
+}
+
+void ColorMatrixEffect::Name(winrt::hstring name)
+{
+    m_name = name;
+}
+
+// clang-format on
+
+////////////////////////////////////////////////////////////////////////////////
+// Settings. The Vitra app stores a value per user in HKCU, applied live and
+// without elevation; it takes precedence over the value in Windhawk until that
+// one is changed in Windhawk again: the latest change wins.
+
+#define VITRA_KEY L"Software\\Vitra\\Dock"
+[[clang::no_destroy]] std::map<std::wstring, std::wstring> g_windhawkValues;
+[[clang::no_destroy]] std::mutex g_cfgMutex;
+
+bool UserValue(const std::wstring& name, std::wstring* out) {
+    WCHAR buf[2048];
+    DWORD size = sizeof(buf);
+    if (RegGetValue(HKEY_CURRENT_USER, VITRA_KEY, name.c_str(), RRF_RT_REG_SZ, nullptr, buf, &size)) return false;
+    *out = buf;
+    return true;
+}
+
+std::wstring CfgStr(const std::wstring& name) {
+    std::wstring own = WindhawkUtils::StringSetting(Wh_GetStringSetting(L"%s", name.c_str())).get(), user;
+    std::lock_guard lock(g_cfgMutex);
+    g_windhawkValues[name] = own;
+    return UserValue(name, &user) ? user : own;
+}
+
+int CfgInt(const std::wstring& name) {
+    int own = Wh_GetIntSetting(L"%s", name.c_str());
+    std::wstring user;
+    std::lock_guard lock(g_cfgMutex);
+    g_windhawkValues[name] = L"#" + std::to_wstring(own);
+    return UserValue(name, &user) ? _wtoi(user.c_str()) : own;
+}
+
+void ForgetUserValuesChangedInWindhawk() {
+    std::lock_guard lock(g_cfgMutex);
+    for (auto& [name, old] : g_windhawkValues) {
+        std::wstring now = !old.empty() && old[0] == L'#'
+            ? L"#" + std::to_wstring(Wh_GetIntSetting(L"%s", name.c_str()))
+            : std::wstring(WindhawkUtils::StringSetting(Wh_GetStringSetting(L"%s", name.c_str())).get());
+        if (now != old) RegDeleteKeyValue(HKEY_CURRENT_USER, VITRA_KEY, name.c_str());
+    }
+}
+
+HANDLE g_watchStop, g_watchThread;
+void SettingsChanged();
+
+DWORD WINAPI WatchUserValues(void*) {
+    HKEY key;
+    if (RegCreateKeyEx(HKEY_CURRENT_USER, VITRA_KEY, 0, nullptr, 0, KEY_NOTIFY | KEY_READ, nullptr, &key, nullptr)) return 0;
+    HANDLE changed = CreateEvent(nullptr, FALSE, FALSE, nullptr), both[] = {g_watchStop, changed};
+    for (;;) {
+        RegNotifyChangeKeyValue(key, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, changed, TRUE);
+        if (WaitForMultipleObjects(2, both, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;
+        // Several values usually change together (presets, sliders).
+        if (WaitForSingleObject(g_watchStop, 40) == WAIT_OBJECT_0) break;
+        SettingsChanged();
+    }
+    CloseHandle(changed);
+    RegCloseKey(key);
+    return 0;
+}
+
+
+struct AppRule {
+    std::wstring monitor;
+    bool onlyThese, noBar;
+    std::vector<std::wstring> apps;
+};
+
+struct Settings {
+    std::wstring fundo;
+    bool ligado;
+    std::optional<Color> cor, corBorda;
+    double opacidade, desfoque, saturacao, cantos, altura, margemInterna,
+        distanciaBorda, larguraMinima;
+    bool borda, brilho;
+    double tamanho, espaco;
+    bool altaResolucao, realce;
+    bool soAbertos, iniciar, relogio, bandeja, indicadores;
+    bool ampliar;
+    double ampliacao, raio, espalhar, velocidade;
+    int curva;
+    bool entradaSaida;
+    bool permanente;
+    int atrasoMostrar, atrasoOcultar, duracaoMostrar, duracaoOcultar;
+    bool alinharFim;
+    bool cliqueVazio;
+    std::vector<AppRule> regras;
+} g_s;
+
+std::atomic<bool> g_unloading;
+// Unloading, or turned off in the Vitra app.
+bool Off() { return g_unloading || !g_s.ligado; }
+
+std::wstring Lower(std::wstring s) {
+    for (auto& c : s) c = (WCHAR)towlower(c);
+    return s;
+}
+
+std::wstring StrSetting(PCWSTR name) { return CfgStr(name); }
+
+double NumSetting(PCWSTR name, double lo, double hi) {
+    return std::clamp((double)CfgInt(name), lo, hi);
+}
+
+std::optional<Color> ParseColor(std::wstring s) {
+    if (!s.empty() && s[0] == L'#') s.erase(0, 1);
+    if (s.size() != 6 && s.size() != 8) return {};
+    WCHAR* end;
+    DWORD v = wcstoul(s.c_str(), &end, 16);
+    if (*end) return {};
+    return Color{(BYTE)(s.size() == 8 ? v >> 24 : 255), (BYTE)(v >> 16), (BYTE)(v >> 8), (BYTE)v};
+}
+
+void LoadSettings() {
+    Settings s{};
+    s.fundo = StrSetting(L"appearance.background");
+    s.cor = ParseColor(StrSetting(L"appearance.color"));
+    s.corBorda = ParseColor(StrSetting(L"appearance.borderColor"));
+    s.ligado = true;
+    std::wstring on;
+    if (UserValue(L"enabled", &on)) s.ligado = on != L"0";
+    s.opacidade = NumSetting(L"appearance.opacity", 0, 100) / 100;
+    s.desfoque = NumSetting(L"appearance.blur", 0, 60);
+    s.saturacao = NumSetting(L"appearance.saturation", 0, 300) / 100;
+    s.cantos = NumSetting(L"appearance.cornerRadius", 0, 60);
+    s.altura = NumSetting(L"appearance.height", 24, 120);
+    s.margemInterna = NumSetting(L"appearance.padding", 0, 60);
+    s.distanciaBorda = NumSetting(L"appearance.edgeDistance", 0, 40);
+    s.larguraMinima = NumSetting(L"appearance.minWidth", 0, 10000);
+    s.borda = CfgInt(L"appearance.border");
+    s.brilho = CfgInt(L"appearance.highlight");
+    s.tamanho = NumSetting(L"icons.size", 16, 64);
+    s.espaco = NumSetting(L"icons.spacing", 0, 60);
+    s.altaResolucao = CfgInt(L"icons.highRes");
+    s.realce = CfgInt(L"icons.plate");
+    s.soAbertos = StrSetting(L"elements.apps") == L"running";
+    s.iniciar = CfgInt(L"elements.start");
+    s.relogio = CfgInt(L"elements.clock");
+    s.bandeja = CfgInt(L"elements.tray");
+    s.indicadores = CfgInt(L"elements.indicators");
+    s.ampliar = CfgInt(L"animation.enabled");
+    s.ampliacao = NumSetting(L"animation.scale", 100, 250) / 100;
+    s.raio = NumSetting(L"animation.radius", 20, 500);
+    std::wstring curva = StrSetting(L"animation.curve");
+    s.curva = curva == L"linear" ? 1 : curva == L"sharp" ? 2 : 0;
+    s.espalhar = NumSetting(L"animation.spread", 0, 150) / 100;
+    s.velocidade = NumSetting(L"animation.speed", 4, 40);
+    s.entradaSaida = CfgInt(L"animation.reflow");
+    s.permanente = StrSetting(L"behavior.hiding") == L"permanent";
+    s.atrasoMostrar = (int)NumSetting(L"behavior.showDelay", 10, 5000);
+    s.atrasoOcultar = (int)NumSetting(L"behavior.hideDelay", 10, 10000);
+    s.duracaoMostrar = (int)NumSetting(L"behavior.showDuration", 0, 1000);
+    s.duracaoOcultar = (int)NumSetting(L"behavior.hideDuration", 0, 1000);
+    s.alinharFim = StrSetting(L"behavior.alignment") == L"end";
+    s.cliqueVazio = CfgInt(L"behavior.clickThrough");
+    for (int i = 0; i < 50; i++) {
+        const std::wstring rule = L"monitors.rules[" + std::to_wstring(i) + L"]";
+        AppRule r;
+        r.monitor = Lower(CfgStr(rule + L".monitor"));
+        std::wstring modo = CfgStr(rule + L".mode");
+        std::wstring apps = Lower(CfgStr(rule + L".apps"));
+        if (r.monitor.empty() && apps.empty() && modo.empty()) break;
+        r.onlyThese = modo == L"only";
+        r.noBar = modo == L"noBar";
+        size_t p = 0;
+        while (p <= apps.size()) {
+            size_t c = std::min(apps.find(L',', p), apps.size());
+            std::wstring a = apps.substr(p, c - p);
+            a.erase(0, std::min(a.find_first_not_of(L" \t"), a.size()));
+            while (!a.empty() && a.back() == L' ') a.pop_back();
+            if (!a.empty()) r.apps.push_back(a);
+            p = c + 1;
+        }
+        if (!r.monitor.empty() && (r.noBar || !r.apps.empty())) s.regras.push_back(r);
+    }
+    g_s = std::move(s);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Integração com as configurações nativas do Windows.
+
+constexpr WCHAR kAdvanced[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+constexpr WCHAR kSearch[] =
+    L"Software\\Microsoft\\Windows\\CurrentVersion\\Search";
+
+DWORD ReadDword(PCWSTR key, PCWSTR name, DWORD def) {
+    DWORD v = def, size = sizeof(v);
+    RegGetValue(HKEY_CURRENT_USER, key, name, RRF_RT_REG_DWORD, nullptr, &v, &size);
+    return v;
+}
+
+// Diz se a opção do mod mudou desde a última vez que foi gravada no Windows.
+// Só nesse caso ela é gravada: uma mudança feita depois pelo próprio Windows
+// continua valendo.
+bool ChosenNow(PCWSTR name, std::wstring* value) {
+    *value = StrSetting(name);
+    WCHAR last[64] = L"";
+    std::wstring key = std::wstring(L"applied.") + name;
+    Wh_GetStringValue(key.c_str(), last, ARRAYSIZE(last));
+    if (*value == last) return false;
+    Wh_SetStringValue(key.c_str(), value->c_str());
+    return !value->empty() && *value != L"windows";
+}
+
+int LookUp(const std::wstring& v, std::initializer_list<std::pair<PCWSTR, int>> map) {
+    for (auto& [n, x] : map) if (v == n) return x;
+    return -1;
+}
+
+bool AutoHideOn() {
+    APPBARDATA abd{sizeof(abd)};
+    return SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE;
+}
+
+void ApplyNativeSettings() {
+    bool changed = false;
+    std::wstring v;
+    auto put = [&](PCWSTR key, PCWSTR name, int x) {
+        if (x < 0 || ReadDword(key, name, ~0u) == (DWORD)x) return;
+        DWORD d = x;
+        RegSetKeyValue(HKEY_CURRENT_USER, key, name, REG_DWORD, &d, sizeof(d));
+        Log(L"Windows: %s = %d", name, x);
+        changed = true;
+    };
+    if (ChosenNow(L"elements.search", &v))
+        put(kSearch, L"SearchboxTaskbarMode",
+            LookUp(v, {{L"hidden", 0}, {L"icon", 1}, {L"box", 2}, {L"label", 3}}));
+    if (ChosenNow(L"elements.taskView", &v))
+        put(kAdvanced, L"ShowTaskViewButton", v == L"show");
+    if (ChosenNow(L"behavior.alignment", &v))
+        put(kAdvanced, L"TaskbarAl", v == L"center");
+    if (ChosenNow(L"monitors.show", &v))
+        put(kAdvanced, L"MMTaskbarEnabled", v == L"all");
+    if (ChosenNow(L"monitors.buttons", &v))
+        put(kAdvanced, L"MMTaskbarMode",
+            LookUp(v, {{L"all", 0}, {L"primaryAndCurrent", 1}, {L"current", 2}}));
+    if (ChosenNow(L"behavior.position", &v))
+        put(kAdvanced, L"TaskbarLocation",
+            LookUp(v, {{L"left", 0}, {L"top", 1}, {L"right", 2}, {L"bottom", 3}}));
+    if (changed)
+        SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"TraySettings");
+    if (ChosenNow(L"behavior.hiding", &v)) {
+        APPBARDATA abd{sizeof(abd)};
+        UINT state = (UINT)SHAppBarMessage(ABM_GETSTATE, &abd);
+        UINT want = v == L"always" ? state & ~ABS_AUTOHIDE : state | ABS_AUTOHIDE;
+        if (want != state) {
+            abd.lParam = want;
+            SHAppBarMessage(ABM_SETSTATE, &abd);
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Acesso ao XAML da barra (m417z; Mac Island & Dock).
+
+void* CTaskBand_ITaskListWndSite_vftable;
+void* CSecondaryTaskBand_ITaskListWndSite_vftable;
+using GetTaskbarHost_t = void*(WINAPI*)(void*, void**);
+GetTaskbarHost_t CTaskBand_GetTaskbarHost;
+GetTaskbarHost_t CSecondaryTaskBand_GetTaskbarHost;
+void* TaskbarHost_FrameHeight;
+using Decref_t = void(WINAPI*)(void*);
+Decref_t std__Ref_count_base__Decref;
+
+FrameworkElement FindDown(FrameworkElement const& root, PCWSTR cls, PCWSTR name,
+                          int depth = 10) {
+    std::vector<FrameworkElement> level{root};
+    for (int d = 0; d < depth && !level.empty(); d++) {
+        std::vector<FrameworkElement> next;
+        for (auto& e : level) {
+            int n = Media::VisualTreeHelper::GetChildrenCount(e);
+            for (int i = 0; i < n; i++) {
+                auto c = Media::VisualTreeHelper::GetChild(e, i).try_as<FrameworkElement>();
+                if (!c) continue;
+                if ((!cls || winrt::get_class_name(c) == cls) && (!name || c.Name() == name))
+                    return c;
+                next.push_back(c);
+            }
+        }
+        level = std::move(next);
+    }
+    return nullptr;
+}
+
+XamlRoot GetBarXamlRoot(HWND wnd, bool primary) {
+    HWND band = primary ? (HWND)GetProp(wnd, L"TaskbandHWND")
+                        : FindWindowEx(wnd, nullptr, L"WorkerW", nullptr);
+    void* p = band ? (void*)GetWindowLongPtr(band, 0) : nullptr;
+    if (!p) return nullptr;
+    void* vt = primary ? CTaskBand_ITaskListWndSite_vftable
+                       : CSecondaryTaskBand_ITaskListWndSite_vftable;
+    for (int i = 0; *(void**)p != vt; i++) {
+        if (i == 20) return nullptr;
+        p = (void**)p + 1;
+    }
+    void* host[2]{};
+    (primary ? CTaskBand_GetTaskbarHost : CSecondaryTaskBand_GetTaskbarHost)(p, host);
+    XamlRoot root{nullptr};
+    if (host[0]) {
+        size_t off = 0x10;
+        const BYTE* b = (const BYTE*)TaskbarHost_FrameHeight;
+        if (b[0] == 0x48 && b[1] == 0x83 && b[2] == 0xEC && b[4] == 0x48 &&
+            b[5] == 0x83 && b[6] == 0xC1 && b[7] <= 0x7F)
+            off = b[7];
+        if (auto* unk = *(IUnknown**)((BYTE*)host[0] + off)) {
+            FrameworkElement e{nullptr};
+            unk->QueryInterface(winrt::guid_of<FrameworkElement>(), winrt::put_abi(e));
+            if (e) root = e.XamlRoot();
+        }
+    }
+    if (host[1]) std__Ref_count_base__Decref(host[1]);
+    return root;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Pincel de vidro.
+
+class GlassBrush : public Media::XamlCompositionBrushBaseT<GlassBrush> {
+   public:
+    GlassBrush(wuc::Compositor c, float blur, float sat, Color tint)
+        : m_c(c), m_blur(blur), m_sat(sat), m_tint(tint) {}
+    void OnConnected() {
+        if (CompositionBrush()) return;
+        auto blur = winrt::make_self<GaussianBlurEffect>();
+        blur->Source = wuc::CompositionEffectSourceParameter(L"backdrop");
+        blur->BlurAmount = m_blur;
+        wge::IGraphicsEffectSource top = *blur;
+        if (m_sat != 1) {
+            const float s = m_sat, i = 1 - s, r = .2126f, g = .7152f, b = .0722f;
+            auto sat = winrt::make_self<ColorMatrixEffect>();
+            sat->Source = top;
+            auto& m = sat->Matrix;
+            m[0] = i * r + s; m[1] = i * r; m[2] = i * r; m[3] = 0;
+            m[4] = i * g; m[5] = i * g + s; m[6] = i * g; m[7] = 0;
+            m[8] = i * b; m[9] = i * b; m[10] = i * b + s; m[11] = 0;
+            m[12] = m[13] = m[14] = 0; m[15] = 1;
+            top = *sat;
+        }
+        auto flood = winrt::make_self<FloodEffect>();
+        flood->Color = m_tint;
+        auto comp = winrt::make_self<CompositeEffect>();
+        comp->Sources.push_back(top);
+        comp->Sources.push_back(*flood);
+        auto brush = m_c.CreateEffectFactory(*comp).CreateBrush();
+        brush.SetSourceParameter(L"backdrop", m_c.CreateBackdropBrush());
+        CompositionBrush(brush);
+    }
+    void OnDisconnected() {
+        if (auto b = CompositionBrush()) {
+            b.Close();
+            CompositionBrush(nullptr);
+        }
+    }
+
+   private:
+    wuc::Compositor m_c;
+    float m_blur, m_sat;
+    Color m_tint;
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// Estado de cada barra (tudo na thread da barra de tarefas).
+
+enum class Kind { App, Start, Tray, Other };
+
+struct Item {
+    winrt::weak_ref<FrameworkElement> el;
+    void* key = nullptr;
+    Kind kind = Kind::Other;
+    std::wstring appId, appName;
+    winrt::weak_ref<Controls::Image> image;
+    std::vector<winrt::weak_ref<UIElement>> plates;
+    winrt::weak_ref<FrameworkElement> indicator;
+    Media::CompositeTransform tf{nullptr};
+    Media::ImageSource own{nullptr}, big{nullptr};
+    std::wstring bigId;
+    wuc::ImplicitAnimationCollection implicitAnims{nullptr};
+    // Posição (centro) e escala atuais; ampliação e presença seguidas.
+    bool placed = false, shown = true, seen = false;
+    double pos = 0, mag = 1, presence = 0;
+    double plateNow = -1;
+};
+
+struct Bar {
+    HWND wnd = nullptr;
+    bool primary = false;
+    winrt::weak_ref<FrameworkElement> frame, repeater, root;
+    winrt::weak_ref<FrameworkElement> tray, trayItem;
+    Controls::Canvas host{nullptr};
+    Controls::Border glass{nullptr}, shine{nullptr};
+    std::vector<Item> items;
+    FrameworkElement::LayoutUpdated_revoker layout;
+    FrameworkElement::ActualThemeChanged_revoker theme;
+    wf::IInspectable moved{nullptr};
+    int edge = ABE_BOTTOM;
+    int extra = 0;     // espaço extra da janela (px)
+    int hiddenPx = 0;  // linha do fundo oculto (px), a partir da margem interna
+    bool hovering = false;
+    bool dirty = true;
+    double gs = 0, ge = 0;  // fundo atual (início, fim) no eixo da barra
+    bool glassInit = false;
+    RECT pill{};       // em pixels da janela
+    RECT region{};
+    bool regionSet = false;
+    HMONITOR mon = nullptr;
+    bool visible = true;
+};
+
+[[clang::no_destroy]] std::list<Bar> g_bars;
+[[clang::no_destroy]] Media::CompositionTarget::Rendering_revoker g_rendering;
+LARGE_INTEGER g_lastTick;
+bool g_ownMove, g_regrow;
+constexpr WCHAR kHostName[] = L"VitraDockBackground";
+constexpr UINT_PTR kTimer = 0x4C44;
+const UINT g_msgApply = RegisterWindowMessage(L"VitraDock_Apply");
+const UINT g_msgLoad = RegisterWindowMessage(L"VitraDock_Load");
+const UINT g_msgRemove = RegisterWindowMessage(L"VitraDock_Remove");
+
+Bar* FindBar(HWND w) {
+    for (auto& b : g_bars) if (b.wnd == w) return &b;
+    return nullptr;
+}
+
+template <typename F>
+void Safely(PCWSTR what, F f) {
+    try {
+        f();
+    } catch (winrt::hresult_error const& e) {
+        Log(L"%s: %08X %s", what, (unsigned)e.code(), e.message().c_str());
+    } catch (...) {
+        Log(L"%s: erro", what);
+    }
+}
+
+bool Vertical(const Bar& b) { return b.edge == ABE_LEFT || b.edge == ABE_RIGHT; }
+double Scale(const Bar& b) { return GetDpiForWindow(b.wnd) / 96.0; }
+
+int EdgeOf(HWND wnd, HMONITOR* mon) {
+    RECT r{};
+    GetWindowRect(wnd, &r);
+    // Oculta, a barra fica quase toda fora do monitor dela: vale o monitor
+    // que contém o ponto mais "para dentro".
+    HMONITOR m = MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONULL);
+    if (r.right - r.left < r.bottom - r.top)
+        m = MonitorFromPoint({r.left, (r.top + r.bottom) / 2}, MONITOR_DEFAULTTONULL);
+    if (!m) m = MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST);
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfo(m, &mi);
+    if (mon) *mon = m;
+    const RECT& s = mi.rcMonitor;
+    if (r.right - r.left < r.bottom - r.top)
+        return (r.left + r.right) / 2 < (s.left + s.right) / 2 ? ABE_LEFT : ABE_RIGHT;
+    return (r.top + r.bottom) / 2 < (s.top + s.bottom) / 2 ? ABE_TOP : ABE_BOTTOM;
+}
+
+// Medidas na direção perpendicular à barra, a partir da borda da tela, em DIPs.
+struct Metrics {
+    double pillNear, pillFar;  // fundo: distância da borda (perto, longe)
+    double iconNear;           // base do ícone
+    double top;                // o ponto mais alto desenhado
+};
+Metrics GetMetrics() {
+    Metrics m;
+    m.pillNear = g_s.distanciaBorda;
+    m.pillFar = m.pillNear + g_s.altura;
+    m.iconNear = m.pillNear + (g_s.altura - g_s.tamanho) / 2;
+    const double max = g_s.ampliar ? g_s.ampliacao : 1;
+    m.top = std::max(m.pillFar, m.iconNear + g_s.tamanho * max + 6 * max);
+    return m;
+}
+
+int WantedExtra(double baseDips, double scale) {
+    if (Off()) return 0;
+    return (int)std::ceil(std::max(0.0, GetMetrics().top + 2 - baseDips) * scale);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Ícones em alta resolução (lidos fora da thread da barra).
+
+constexpr GUID kAppsFolder = {0x1e87508d, 0x89c2, 0x42f0, {0x8a, 0x7e, 0x64, 0x5a, 0x0f, 0x50, 0xca, 0x58}};
+
+struct IconJob {
+    std::wstring id;
+    int size;
+    winrt::Windows::System::DispatcherQueue queue{nullptr};
+};
+[[clang::no_destroy]] std::map<std::wstring, Media::ImageSource> g_icons;
+[[clang::no_destroy]] std::map<std::wstring, bool> g_iconsAsked;
+std::atomic<int> g_iconThreads;
+int g_iconPixels = 0;
+void StartRendering();
+
+void CALLBACK LoadIconProc(PTP_CALLBACK_INSTANCE inst, void* param) {
+    std::unique_ptr<IconJob> job((IconJob*)param);
+    HRESULT co = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
+    auto pixels = std::make_shared<std::vector<BYTE>>();
+    int w = 0, h = 0;
+    {
+        winrt::com_ptr<IShellItemImageFactory> factory;
+        SHCreateItemInKnownFolder(kAppsFolder, 0, job->id.c_str(),
+                                  IID_PPV_ARGS(factory.put()));
+        if (!factory && job->id.size() > 3 && job->id[1] == L':')
+            SHCreateItemFromParsingName(job->id.c_str(), nullptr, IID_PPV_ARGS(factory.put()));
+        HBITMAP bmp = nullptr;
+        if (factory && SUCCEEDED(factory->GetImage({job->size, job->size},
+                                                   SIIGBF_ICONONLY | SIIGBF_BIGGERSIZEOK, &bmp))) {
+            BITMAP bm{};
+            GetObject(bmp, sizeof(bm), &bm);
+            w = bm.bmWidth;
+            h = std::abs(bm.bmHeight);
+            BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), w, -h, 1, 32, BI_RGB}};
+            pixels->resize((size_t)w * h * 4);
+            HDC dc = GetDC(nullptr);
+            if (!GetDIBits(dc, bmp, 0, h, pixels->data(), &bi, DIB_RGB_COLORS)) pixels->clear();
+            ReleaseDC(nullptr, dc);
+            DeleteObject(bmp);
+            auto& p = *pixels;
+            bool alpha = false, straight = false;
+            for (size_t i = 0; i < p.size(); i += 4) {
+                alpha |= p[i + 3] != 0;
+                straight |= std::max({p[i], p[i + 1], p[i + 2]}) > p[i + 3];
+            }
+            for (size_t i = 0; i < p.size(); i += 4) {
+                if (!alpha) p[i + 3] = 255;
+                else if (straight)
+                    for (int c = 0; c < 3; c++) p[i + c] = (BYTE)(p[i + c] * p[i + 3] / 255);
+            }
+        }
+    }
+    if (SUCCEEDED(co)) CoUninitialize();
+    // O despacho segura uma referência ao módulo só pelo contador: a remoção
+    // do mod espera por ele.
+    if (!Off() && !pixels->empty()) {
+        g_iconThreads++;
+        bool ok = false;
+        try {
+            ok = job->queue.TryEnqueue([id = job->id, pixels, w, h] {
+                if (!Off()) Safely(L"Ícone", [&] {
+                    Media::Imaging::WriteableBitmap wb(w, h);
+                    memcpy(wb.PixelBuffer().data(), pixels->data(), pixels->size());
+                    wb.Invalidate();
+                    g_icons.insert_or_assign(id, wb);
+                    for (auto& b : g_bars) b.dirty = true;
+                    StartRendering();
+                });
+                g_iconThreads--;
+            });
+        } catch (...) {}
+        if (!ok) g_iconThreads--;
+    }
+    g_iconThreads--;
+}
+
+Media::ImageSource BigIcon(const std::wstring& id, double scale) {
+    int px = std::clamp((int)std::ceil(g_s.tamanho * (g_s.ampliar ? g_s.ampliacao : 1) * scale), 32, 256);
+    px = px <= 32 ? 32 : px <= 48 ? 48 : px <= 64 ? 64 : px <= 96 ? 96 : px <= 128 ? 128 : 256;
+    if (px > g_iconPixels) {
+        g_iconPixels = px;
+        g_icons.clear();
+        g_iconsAsked.clear();
+    }
+    if (auto it = g_icons.find(id); it != g_icons.end()) return it->second;
+    if (!g_iconsAsked[id]) {
+        g_iconsAsked[id] = true;
+        auto queue = winrt::Windows::System::DispatcherQueue::GetForCurrentThread();
+        if (queue) {
+            g_iconThreads++;
+            auto* job = new IconJob{id, g_iconPixels, queue};
+            if (!TrySubmitThreadpoolCallback(LoadIconProc, job, nullptr)) {
+                delete job;
+                g_iconThreads--;
+            }
+        }
+    }
+    return nullptr;
+}
+
+void UpdateIcon(Item& it, double scale) {
+    auto img = it.image.get();
+    if (!img) return;
+    auto now = img.Source();
+    if (!g_s.altaResolucao || Off()) {
+        if (it.big && now == it.big && it.own) img.Source(it.own);
+        it.big = nullptr;
+        return;
+    }
+    if (it.appId.empty()) return;
+    if (it.big && now == it.big && it.bigId == it.appId) return;
+    if (!it.big || now != it.big) it.own = now;
+    auto big = BigIcon(it.appId, scale);
+    if (!big) {
+        if (it.big && now == it.big && it.own) img.Source(it.own);
+        it.big = nullptr;
+        return;
+    }
+    if (std::isnan(img.Width())) return;  // sem tamanho fixo: cresceria
+    img.Source(big);
+    it.big = big;
+    it.bigId = it.appId;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Itens.
+
+std::wstring MonitorName(HMONITOR m, bool* primary) {
+    MONITORINFOEX mi{};
+    mi.cbSize = sizeof(mi);
+    GetMonitorInfo(m, &mi);
+    *primary = mi.dwFlags & MONITORINFOF_PRIMARY;
+    return Lower(mi.szDevice);
+}
+
+bool RuleApplies(const AppRule& r, const std::wstring& name, bool primary) {
+    return r.monitor == L"primary" ? primary
+         : r.monitor == L"secondary" ? !primary
+         : name.find(r.monitor) != std::wstring::npos;
+}
+
+bool BarAllowed(const Bar& b) {
+    bool primary;
+    std::wstring name = MonitorName(b.mon, &primary);
+    for (auto& r : g_s.regras) if (r.noBar && RuleApplies(r, name, primary)) return false;
+    return true;
+}
+
+bool RuledOut(const Bar& b, const Item& it) {
+    if (g_s.regras.empty() || it.kind != Kind::App) return false;
+    bool primary;
+    std::wstring name = MonitorName(b.mon, &primary);
+    std::wstring what = Lower(it.appId + L"|" + it.appName);
+    for (auto& r : g_s.regras) {
+        bool here = RuleApplies(r, name, primary);
+        if (!here || r.noBar) continue;
+        bool match = false;
+        for (auto& a : r.apps) match |= what.find(a) != std::wstring::npos;
+        if (match != r.onlyThese) return true;
+    }
+    return false;
+}
+
+void ResetItem(Item& it) {
+    auto el = it.el.get();
+    if (!el) return;
+    Safely(L"Restaurar item", [&] {
+        if (it.tf && el.RenderTransform() == it.tf)
+            el.ClearValue(UIElement::RenderTransformProperty());
+        el.ClearValue(UIElement::OpacityProperty());
+        el.ClearValue(UIElement::IsHitTestVisibleProperty());
+        for (auto& p : it.plates)
+            if (auto e = p.get()) e.ClearValue(UIElement::OpacityProperty());
+        if (auto e = it.indicator.get()) e.ClearValue(UIElement::OpacityProperty());
+        if (it.implicitAnims)
+            Hosting::ElementCompositionPreview::GetElementVisual(el).ImplicitAnimations(it.implicitAnims);
+        if (auto img = it.image.get(); img && it.big && img.Source() == it.big && it.own)
+            img.Source(it.own);
+    });
+}
+
+void ReadItem(Item& it, FrameworkElement const& el) {
+    auto cls = winrt::get_class_name(el);
+    auto aid = Automation::AutomationProperties::GetAutomationId(el);
+    if (cls == L"Taskbar.TaskListButton") {
+        it.kind = Kind::App;
+        std::wstring_view v(aid);
+        if (v.starts_with(L"Appid: ")) v.remove_prefix(7);
+        it.appId = v;
+        it.appName = Automation::AutomationProperties::GetName(el);
+    } else if (cls == L"Taskbar.TaskbarExtensionElement") {
+        it.kind = Kind::Tray;
+    } else if (aid == L"StartButton") {
+        it.kind = Kind::Start;
+    }
+    it.plates.clear();
+    if (it.kind == Kind::Tray) return;
+    auto panel = Media::VisualTreeHelper::GetChildrenCount(el) > 0
+        ? Media::VisualTreeHelper::GetChild(el, 0).try_as<FrameworkElement>() : nullptr;
+    if (!panel) return;
+    if (it.kind == Kind::App) {
+        int n = Media::VisualTreeHelper::GetChildrenCount(panel);
+        winrt::weak_ref<FrameworkElement> ind;
+        for (int i = 0; i < n; i++) {
+            auto c = Media::VisualTreeHelper::GetChild(panel, i).try_as<FrameworkElement>();
+            if (!c) continue;
+            auto name = c.Name();
+            if (name == L"Icon") {
+                if (auto img = c.try_as<Controls::Image>(); img && it.image.get() != img) {
+                    it.image = img;
+                    it.own = it.big = nullptr;
+                }
+            } else if (name == L"RunningIndicator") {
+                ind = c;
+            } else if (c.try_as<Controls::Border>()) {
+                it.plates.push_back(c.as<UIElement>());
+            }
+        }
+        it.indicator = ind;
+    } else if (auto p = FindDown(panel, nullptr, L"BackgroundElement", 3)) {
+        it.plates.push_back(p.as<UIElement>());
+    }
+}
+
+bool IsRunning(const Item& it) {
+    auto i = it.indicator.get();
+    return i && i.Visibility() == Visibility::Visible && i.ActualWidth() > 0;
+}
+
+void RefreshItems(Bar& b) {
+    auto rep = b.repeater.get();
+    if (!rep) return;
+    int n = Media::VisualTreeHelper::GetChildrenCount(rep);
+    for (auto& it : b.items) it.seen = false;
+    for (int i = 0; i < n; i++) {
+        auto el = Media::VisualTreeHelper::GetChild(rep, i).try_as<FrameworkElement>();
+        if (!el) continue;
+        void* key = winrt::get_abi(el);
+        auto f = std::find_if(b.items.begin(), b.items.end(), [&](Item& x) {
+            return x.key == key && x.el.get() == el;
+        });
+        if (f == b.items.end()) {
+            b.items.emplace_back();
+            f = std::prev(b.items.end());
+            f->el = el;
+            f->key = key;
+            // As posições são animadas aqui: a animação própria do repetidor
+            // somaria um movimento a mais.
+            auto visual = Hosting::ElementCompositionPreview::GetElementVisual(el);
+            if (auto a = visual.ImplicitAnimations()) {
+                f->implicitAnims = a;
+                visual.ImplicitAnimations(nullptr);
+            }
+        }
+        f->seen = true;
+        const std::wstring before = f->appId;
+        ReadItem(*f, el);
+        if (f->placed && before != f->appId) {  // botão reaproveitado
+            f->placed = false;
+            f->presence = 0;
+        }
+    }
+    std::erase_if(b.items, [](Item& x) {
+        if (x.seen) return false;
+        ResetItem(x);
+        return true;
+    });
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Relógio e bandeja.
+
+void UpdateTray(Bar& b) {
+    auto rep = b.repeater.get();
+    if (!rep) return;
+    auto tray = b.tray.get();
+    if (!tray) {
+        auto frame = b.frame.get();
+        tray = FindDown(frame, L"SystemTray.SystemTrayFrame", nullptr);
+        if (!tray) return;
+        b.tray = tray;
+    }
+    auto vis = [](UIElement const& e, bool on) {
+        if (on) e.ClearValue(UIElement::VisibilityProperty());
+        else if (e.Visibility() != Visibility::Collapsed) e.Visibility(Visibility::Collapsed);
+    };
+    const bool clock = g_s.relogio || Off(), icons = g_s.bandeja || Off();
+    vis(tray, clock || icons);
+    if (auto grid = FindDown(tray, nullptr, L"SystemTrayFrameGrid", 3)) {
+        int n = Media::VisualTreeHelper::GetChildrenCount(grid);
+        for (int i = 0; i < n; i++) {
+            auto c = Media::VisualTreeHelper::GetChild(grid, i).try_as<FrameworkElement>();
+            if (!c) continue;
+            auto name = c.Name();
+            bool isClock = name == L"NotificationCenterButton" || name == L"SecondaryClockStack";
+            vis(c, isClock ? clock : icons);
+        }
+    }
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Fundo.
+
+bool LightTheme() {
+    return ReadDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
+                     L"SystemUsesLightTheme", 0) != 0;
+}
+
+Media::Brush BorderGradient(BYTE a, BYTE b2, BYTE c) {
+    Media::LinearGradientBrush g;
+    g.StartPoint({0, 0});
+    g.EndPoint({0, 1});
+    auto stop = [&](Color col, double at) {
+        Media::GradientStop s;
+        s.Color(col);
+        s.Offset(at);
+        g.GradientStops().Append(s);
+    };
+    stop({a, 0x80, 0x80, 0x80}, 0);
+    stop({b2, 0x40, 0x40, 0x40}, 0.25);
+    stop({c, 0x80, 0x80, 0x80}, 1);
+    return g;
+}
+
+bool NativeBackground() { return g_s.fundo == L"native"; }
+
+// The background made by Windows, or by a Taskbar Styler theme.
+void ShowNative(Bar& b) {
+    auto root = b.root.get();
+    auto bg = root ? FindDown(root, L"Taskbar.TaskbarBackground", nullptr, 2) : nullptr;
+    if (!bg) return;
+    if (!NativeBackground()) {
+        bg.ClearValue(FrameworkElement::MarginProperty());
+        bg.Opacity(0);
+        return;
+    }
+    bg.ClearValue(UIElement::OpacityProperty());
+}
+
+void StyleGlass(Bar& b) {
+    if (!b.glass) return;
+    ShowNative(b);
+    b.host.Visibility(NativeBackground() ? Visibility::Collapsed : Visibility::Visible);
+    const bool light = LightTheme();
+    Color tint = g_s.cor.value_or(light ? Color{255, 0xE6, 0xE6, 0xE6}
+                                        : Color{255, 0x1F, 0x1F, 0x1F});
+    double op = g_s.opacidade, blur = g_s.desfoque, sat = g_s.saturacao;
+    if (g_s.fundo == L"liquid") {
+        op *= 0.5;
+        blur = std::max(blur * 2.4, 8.0);
+        sat = std::max(sat, 1.5);
+    }
+    tint.A = (BYTE)std::lround(255 * op);
+    if (g_s.fundo == L"transparent") {
+        b.glass.Background(nullptr);
+    } else if (g_s.fundo == L"solid") {
+        b.glass.Background(Media::SolidColorBrush(tint));
+    } else {
+        auto comp = Hosting::ElementCompositionPreview::GetElementVisual(b.glass).Compositor();
+        b.glass.Background(winrt::make<GlassBrush>(comp, (float)blur, (float)sat, tint));
+    }
+    const bool line = g_s.borda && g_s.fundo != L"transparent";
+    b.glass.BorderThickness(line ? ThicknessHelper::FromLengths(0.5, 1, 0.5, 1) : Thickness{});
+    b.glass.BorderBrush(!line ? nullptr : g_s.corBorda ? Media::SolidColorBrush(*g_s.corBorda).as<Media::Brush>() : BorderGradient(0x50, 0x30, 0x40));
+    const double r = std::min(g_s.cantos, g_s.altura / 2);
+    b.glass.CornerRadius(CornerRadiusHelper::FromUniformRadius(r));
+    const bool shine = (g_s.brilho || g_s.fundo == L"liquid") && g_s.fundo != L"transparent";
+    b.shine.Visibility(shine ? Visibility::Visible : Visibility::Collapsed);
+    if (shine) {
+        Media::LinearGradientBrush g;
+        g.StartPoint({0, 0});
+        g.EndPoint({0, 1});
+        for (auto [a, at] : {std::pair<int, double>{0x38, 0}, {0x10, .35}, {0, .5}, {0, .85}, {0x14, 1}}) {
+            Media::GradientStop s;
+            s.Color({(BYTE)a, 255, 255, 255});
+            s.Offset(at);
+            g.GradientStops().Append(s);
+        }
+        b.shine.Background(g);
+        b.shine.BorderThickness(ThicknessHelper::FromUniformLength(1));
+        Media::LinearGradientBrush e;
+        e.StartPoint({0, 0});
+        e.EndPoint({0, 1});
+        for (auto [a, at] : {std::pair<int, double>{0x70, 0}, {0x18, .5}, {0x38, 1}}) {
+            Media::GradientStop s;
+            s.Color({(BYTE)a, 255, 255, 255});
+            s.Offset(at);
+            e.GradientStops().Append(s);
+        }
+        b.shine.BorderBrush(e);
+        b.shine.CornerRadius(CornerRadiusHelper::FromUniformRadius(r));
+    }
+}
+
+void RemoveHosts(Controls::Panel const& panel) {
+    for (uint32_t i = panel.Children().Size(); i-- > 0;)
+        if (auto e = panel.Children().GetAt(i).try_as<FrameworkElement>(); e && e.Name() == kHostName)
+            panel.Children().RemoveAt(i);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Janela: espaço extra e recorte.
+
+void SetRegion(Bar& b, RECT r) {
+    if (b.regionSet && EqualRect(&b.region, &r)) return;
+    b.region = r;
+    b.regionSet = true;
+    HRGN h = CreateRectRgnIndirect(&r);
+    const bool own = std::exchange(g_ownMove, true);
+    if (!SetWindowRgn(b.wnd, h, TRUE)) DeleteObject(h);
+    g_ownMove = own;
+}
+
+bool WindowHidden(const Bar& b, const RECT& w) {
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfo(b.mon, &mi);
+    const RECT& s = mi.rcMonitor;
+    switch (b.edge) {
+        case ABE_BOTTOM: return w.bottom > s.bottom + 1;
+        case ABE_TOP: return w.top < s.top - 1;
+        case ABE_LEFT: return w.left < s.left - 1;
+        default: return w.right > s.right + 1;
+    }
+}
+
+// O recorte: em repouso, só a dock recebe cliques; com o mouse nela, também o
+// espaço dos ícones ampliados; oculta ou deslizando, tudo menos o espaço extra.
+void ClipBar(Bar& b) {
+    if (Off()) return;
+    if (!b.visible) return SetRegion(b, {});
+    RECT w;
+    GetWindowRect(b.wnd, &w);
+    const int cx = w.right - w.left, cy = w.bottom - w.top;
+    RECT r{0, 0, cx, cy};
+    const bool hidden = WindowHidden(b, w);
+    if (hidden || IsRectEmpty(&b.pill) || !g_s.cliqueVazio) {
+        if (hidden || !b.hovering) {
+            const int cut = hidden ? b.hiddenPx : b.extra;
+            if (b.edge == ABE_BOTTOM) r.top = std::min((int)cut, std::max(0, (int)b.pill.top));
+            else if (b.edge == ABE_TOP) r.bottom = cy - b.extra;
+            else if (b.edge == ABE_LEFT) r.right = cx - b.extra;
+            else r.left = b.extra;
+        }
+    } else {
+        const int m = (int)std::ceil(2 * Scale(b));
+        RECT p = b.pill;
+        InflateRect(&p, m, m);
+        if (b.edge == ABE_BOTTOM) { p.bottom = cy; if (b.hovering) p.top = 0; }
+        else if (b.edge == ABE_TOP) { p.top = 0; if (b.hovering) p.bottom = cy; }
+        else if (b.edge == ABE_LEFT) { p.left = 0; if (b.hovering) p.right = cx; }
+        else { p.right = cx; if (b.hovering) p.left = 0; }
+        if (b.hovering) {  // folga para os ícones das pontas
+            const int e = (int)std::ceil(g_s.tamanho * g_s.ampliacao * Scale(b));
+            if (Vertical(b)) InflateRect(&p, 0, e); else InflateRect(&p, e, 0);
+            // In steps, so that it doesn't change on every animation frame.
+            p.left &= ~63; p.top &= ~63;
+            p.right = (p.right + 63) & ~63; p.bottom = (p.bottom + 63) & ~63;
+        }
+        IntersectRect(&r, &r, &p);
+    }
+    SetRegion(b, r);
+}
+
+// A posição que o Windows escolheu, com o espaço extra somado.
+RECT Grow(const Bar& b, RECT r, int extra) {
+    switch (b.edge) {
+        case ABE_BOTTOM: {
+            r.top -= extra;
+            MONITORINFO mi{sizeof(mi)};
+            GetMonitorInfo(b.mon, &mi);
+            // Oculta: o fundo mais alto que a barra não pode aparecer.
+            if (r.top + extra >= mi.rcMonitor.bottom - 8 && extra + 2 > b.hiddenPx + 2)
+                OffsetRect(&r, 0, extra - b.hiddenPx);
+            break;
+        }
+        case ABE_TOP: r.bottom += extra; break;
+        case ABE_LEFT: r.right += extra; break;
+        case ABE_RIGHT: r.left -= extra; break;
+    }
+    return r;
+}
+
+int Thickness_(const Bar& b, int cx, int cy) { return Vertical(b) ? cx : cy; }
+
+void OnPosChanging(Bar& b, WINDOWPOS* p) {
+    if (g_ownMove || (p->flags & (SWP_NOMOVE | SWP_NOSIZE)) == (SWP_NOMOVE | SWP_NOSIZE)) return;
+    RECT now;
+    GetWindowRect(b.wnd, &now);
+    RECT base;
+    const bool sized = !(p->flags & SWP_NOSIZE), moved = !(p->flags & SWP_NOMOVE);
+    int cx = sized ? p->cx : now.right - now.left, cy = sized ? p->cy : now.bottom - now.top;
+    if (cx <= 0 || cy <= 0) return;
+    if (!sized) {
+        if (Vertical(b)) cx -= b.extra; else cy -= b.extra;
+    }
+    int x = moved ? p->x : now.left, y = moved ? p->y : now.top;
+    if (!moved) {
+        if (b.edge == ABE_BOTTOM) y += b.extra;
+        if (b.edge == ABE_RIGHT) x += b.extra;
+    }
+    base = {x, y, x + cx, y + cy};
+    // Mudança de borda ou de monitor.
+    const bool vertical = cx < cy;
+    MONITORINFO mi{sizeof(mi)};
+    POINT inner = vertical ? POINT{x + 1, y + cy / 2} : POINT{x + cx / 2, y + 1};
+    HMONITOR m = MonitorFromPoint(inner, MONITOR_DEFAULTTONULL);
+    if (!m) m = MonitorFromRect(&base, MONITOR_DEFAULTTONEAREST);
+    GetMonitorInfo(m, &mi);
+    const RECT& s = mi.rcMonitor;
+    int edge = vertical ? ((base.left + base.right) / 2 < (s.left + s.right) / 2 ? ABE_LEFT : ABE_RIGHT)
+                        : ((base.top + base.bottom) / 2 < (s.top + s.bottom) / 2 ? ABE_TOP : ABE_BOTTOM);
+    UINT dx = 96, dy = 96;
+    GetDpiForMonitor(m, MDT_EFFECTIVE_DPI, &dx, &dy);
+    const double sc = dx / 96.0;
+    const int thick = vertical ? cx : cy;
+    if (edge != b.edge || m != b.mon) {
+        b.edge = edge;
+        b.mon = m;
+        b.dirty = true;
+        for (auto& i : b.items) i.placed = false;
+    }
+    if (thick / sc > 200) return;  // tamanho provisório durante uma mudança de borda
+    const int extra = WantedExtra(thick / sc, sc);
+    const Metrics mt = GetMetrics();
+    b.extra = extra;
+    // Linha da janela onde o fundo começa: oculta, só o que está acima dele
+    // (2 px, transparente) fica na tela.
+    b.hiddenPx = std::max(0, std::min(extra, (int)std::floor(extra + thick - mt.pillFar * sc) - 2));
+    base = Grow(b, base, extra);
+    p->x = base.left; p->y = base.top;
+    p->cx = base.right - base.left; p->cy = base.bottom - base.top;
+    p->flags &= ~(SWP_NOMOVE | SWP_NOSIZE);
+}
+
+// Refaz o tamanho da janela para as opções atuais.
+void Regrow(Bar& b, bool restore) {
+    RECT r;
+    GetWindowRect(b.wnd, &r);
+    if (b.extra) {
+        if (b.edge == ABE_BOTTOM) {
+            if (WindowHidden(b, r)) OffsetRect(&r, 0, -(b.extra - b.hiddenPx));
+            r.top += b.extra;
+        } else if (b.edge == ABE_TOP) r.bottom -= b.extra;
+        else if (b.edge == ABE_LEFT) r.right -= b.extra;
+        else r.left += b.extra;
+    }
+    if (restore) {
+        g_ownMove = true;
+        b.extra = 0;
+    } else {
+        g_regrow = true;
+    }
+    SetWindowPos(b.wnd, nullptr, r.left, r.top, r.right - r.left, r.bottom - r.top,
+                 SWP_NOZORDER | SWP_NOACTIVATE);
+    g_ownMove = g_regrow = false;
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Disposição e animação.
+
+double Wave(double d) {
+    d = std::abs(d) / g_s.raio;
+    if (d >= 1) return 0;
+    switch (g_s.curva) {
+        case 1: return 1 - d;
+        case 2: return std::pow(1 - d, 3);
+        default: return (std::cos(d * 3.14159265358979) + 1) / 2;
+    }
+}
+
+#define SET_NUM(obj, prop, value)                                    \
+    do {                                                             \
+        const double v_ = (value);                                   \
+        if (std::abs((obj).prop() - v_) > 0.01) (obj).prop(v_);      \
+    } while (0)
+
+bool Tick(Bar& b, double dt) {
+    auto frame = b.frame.get();
+    auto rep = b.repeater.get();
+    if (!frame || !rep || !b.host || !IsWindow(b.wnd)) return false;
+    if (b.dirty) {
+        b.dirty = false;
+        if (const bool v = BarAllowed(b); v != b.visible) {
+            b.visible = v;
+            ClipBar(b);
+        }
+        RefreshItems(b);
+        UpdateTray(b);
+    }
+    const bool vert = Vertical(b);
+    const double scale = Scale(b);
+    const double len = vert ? frame.ActualHeight() : frame.ActualWidth();
+    const double thick = vert ? frame.ActualWidth() : frame.ActualHeight();
+    if (len < 50 || thick < 10) return false;
+    const Metrics mt = GetMetrics();
+    // Distância da borda da tela -> coordenada perpendicular no quadro.
+    auto cross = [&](double d) {
+        return b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT ? thick - d : d;
+    };
+
+    struct Slot { Item* it; FrameworkElement el{nullptr}; double lay, w, base, size, rest, mag; float crossLay; double crossSize; };
+    std::vector<Slot> row;
+    auto repAt = rep.TransformToVisual(frame).TransformPoint({0, 0});
+    const double k = 1 - std::exp(-dt * g_s.velocidade);
+    bool busy = false;
+    for (auto& it : b.items) {
+        auto el = it.el.get();
+        if (!el) continue;
+        auto o = el.ActualOffset();
+        const double w = vert ? el.ActualHeight() : el.ActualWidth();
+        const double at = (vert ? o.y + repAt.Y : o.x + repAt.X);
+        bool show = w > 1 && at > -1000 && at < len + 3000 && el.Visibility() == Visibility::Visible;
+        if (it.kind == Kind::Tray) show = show && (g_s.relogio || g_s.bandeja);
+        if (it.kind == Kind::Start) show = show && g_s.iniciar;
+        if (it.kind == Kind::App)
+            show = show && !(g_s.soAbertos && !IsRunning(it)) && !RuledOut(b, it);
+        if (it.shown != show || !it.placed) {
+            it.shown = show;
+            el.IsHitTestVisible(show);
+            if (!show) { el.Opacity(0); it.presence = 0; it.placed = true; }
+        }
+        if (!show) continue;
+        Slot s{&it, el, at + w / 2, w};
+        s.base = it.kind == Kind::Tray ? 1 : g_s.tamanho / 24;
+        // Um botão comum tem 20 a mais que o ícone: esse é o espaço nativo.
+        const double pad = it.kind == Kind::Tray ? 0 : 20;
+        s.size = std::max(0.0, w - pad) * s.base;
+        s.crossLay = vert ? o.x + repAt.X : o.y + repAt.Y;
+        s.crossSize = vert ? el.ActualWidth() : el.ActualHeight();
+        row.push_back(s);
+    }
+    if (row.empty()) return false;
+    std::stable_sort(row.begin(), row.end(), [](const Slot& a, const Slot& c) {
+        if ((a.it->kind == Kind::Tray) != (c.it->kind == Kind::Tray)) return c.it->kind == Kind::Tray;
+        return a.lay < c.lay;
+    });
+
+    // Repouso: ícones lado a lado.
+    double total = 0;
+    for (auto& s : row) total += s.size + g_s.espaco;
+    const double avail = len - 2 * g_s.margemInterna - 8;
+    const double fit = total > avail ? avail / total : 1;
+    const DWORD al = ReadDword(kAdvanced, L"TaskbarAl", 1);
+    double start = (len - total * fit) / 2;
+    if (g_s.alinharFim) start = len - total * fit - g_s.margemInterna - 4;
+    else if (!al) start = g_s.margemInterna + 4;
+    double x = start;
+    for (auto& s : row) {
+        const double slot = (s.size + g_s.espaco) * fit;
+        s.rest = x + slot / 2;
+        x += slot;
+    }
+
+    // Mouse.
+    POINT pt{};
+    GetCursorPos(&pt);
+    POINT cl = pt;
+    ScreenToClient(b.wnd, &cl);
+    RECT hot = b.pill;
+    if (b.hovering) {
+        if (b.edge == ABE_BOTTOM) hot.top = 0;
+        RECT wr; GetClientRect(b.wnd, &wr);
+        if (b.edge == ABE_TOP) hot.bottom = wr.bottom;
+        if (b.edge == ABE_LEFT) hot.right = wr.right;
+        if (b.edge == ABE_RIGHT) hot.left = 0;
+    }
+    RECT wr; GetClientRect(b.wnd, &wr);
+    if (b.edge == ABE_BOTTOM) hot.bottom = wr.bottom;
+    if (b.edge == ABE_TOP) hot.top = 0;
+    if (b.edge == ABE_LEFT) hot.left = 0;
+    if (b.edge == ABE_RIGHT) hot.right = wr.right;
+    RECT win; GetWindowRect(b.wnd, &win);
+    bool hover = b.visible && PtInRect(&hot, cl) && !WindowHidden(b, win);
+    if (hover) {
+        HWND under = GetAncestor(WindowFromPoint(pt), GA_ROOT);
+        hover = under == b.wnd;
+    }
+    // Arrastando um botão, a fila fica parada.
+    const bool dragging = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) && hover;
+    if (hover != b.hovering) {
+        b.hovering = hover;
+        ClipBar(b);
+    }
+    auto origin = frame.TransformToVisual(nullptr).TransformPoint({0, 0});
+    const double mouse = vert ? cl.y / scale - origin.Y : cl.x / scale - origin.X;
+    const bool wave = hover && g_s.ampliar && !dragging;
+    double before = 0, extraSum = 0;
+    double mm = std::clamp(mouse, start, start + total * fit);
+    std::vector<double> grow(row.size());
+    for (size_t i = 0; i < row.size(); i++) {
+        auto& s = row[i];
+        double want = 1;
+        if (wave && s.it->kind != Kind::Tray) want = 1 + (g_s.ampliacao - 1) * Wave(mouse - s.rest);
+        double& mag = s.it->mag;
+        mag += (want - mag) * k;
+        if (std::abs(want - mag) < 0.002) mag = want; else busy = true;
+        s.mag = mag;
+        const double slot = (s.size + g_s.espaco) * fit;
+        grow[i] = (mag - 1) * s.size * fit * g_s.espalhar;
+        const double l = s.rest - slot / 2;
+        before += grow[i] * std::clamp((mm - l) / slot, 0.0, 1.0);
+        extraSum += grow[i];
+    }
+    if (hover) busy = true;
+    // O que está sob o mouse não sai do lugar.
+    double shift = -before;
+    if (!hover) shift = -extraSum / 2;
+    double gs = 1e9, ge = -1e9;
+    for (size_t i = 0; i < row.size(); i++) {
+        auto& s = row[i];
+        Item& it = *s.it;
+        const double target = s.rest + shift + grow[i] / 2;
+        shift += grow[i];
+        // A posição de repouso é seguida suavemente (apps que entram e saem);
+        // a da onda já é suave.
+        if (!it.placed) {
+            it.placed = true;
+            it.pos = s.rest;
+            it.presence = g_s.entradaSaida && b.glassInit ? 0 : 1;
+        }
+        const double kp = g_s.entradaSaida ? 1 - std::exp(-dt * 14) : 1;
+        it.pos += (s.rest - it.pos) * kp;
+        if (std::abs(s.rest - it.pos) < 0.05) it.pos = s.rest; else busy = true;
+        it.presence += (1 - it.presence) * kp;
+        if (it.presence > 0.998) it.presence = 1; else busy = true;
+        const double center = it.pos + (target - s.rest);
+        const double S = s.base * fit * s.mag * (0.4 + 0.6 * it.presence);
+
+        if (!it.tf || s.el.RenderTransform() != it.tf) {
+            it.tf = Media::CompositeTransform();
+            s.el.RenderTransformOrigin({0, 0});
+            s.el.RenderTransform(it.tf);
+        }
+        // Escala a partir da base do ícone, que fica parada.
+        const double iconHalf = 12;
+        double cNative, cTarget;
+        if (it.kind == Kind::Tray) {
+            cNative = s.crossSize / 2;
+            cTarget = cross((mt.pillNear + mt.pillFar) / 2) - s.crossLay;
+        } else {
+            const double mid = s.crossSize / 2;
+            const bool farSide = b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT;
+            cNative = farSide ? mid + iconHalf : mid - iconHalf;
+            cTarget = cross(mt.iconNear + g_s.tamanho * (1 - fit) / 2) - s.crossLay;
+        }
+        auto& tf = it.tf;
+        const double tMain = center - s.lay, tCross = cTarget - cNative;
+        SET_NUM(tf, CenterX, vert ? cNative : s.w / 2);
+        SET_NUM(tf, CenterY, vert ? s.w / 2 : cNative);
+        if (std::abs(tf.ScaleX() - S) > 0.0005) { tf.ScaleX(S); tf.ScaleY(S); }
+        SET_NUM(tf, TranslateX, vert ? tCross : tMain);
+        SET_NUM(tf, TranslateY, vert ? tMain : tCross);
+        if (std::abs(s.el.Opacity() - it.presence) > 0.01 || (it.presence == 1 && s.el.Opacity() != 1))
+            s.el.Opacity(it.presence);
+        // O realce atrás do ícone some conforme ele cresce.
+        double plate = g_s.realce ? 1 : 0;
+        if (g_s.ampliar && g_s.ampliacao > 1.01) plate *= 1 - std::clamp((s.mag - 1) / (g_s.ampliacao - 1), 0.0, 1.0);
+        if (std::abs(plate - it.plateNow) > 0.01) {
+            it.plateNow = plate;
+            for (auto& p : it.plates) if (auto e = p.get()) e.Opacity(plate);
+            if (auto e = it.indicator.get()) e.Opacity(g_s.indicadores ? 1 : 0);
+        }
+        UpdateIcon(it, scale);
+        const double half = ((s.size * s.mag + g_s.espaco) * fit) / 2;
+        gs = std::min(gs, center - half);
+        ge = std::max(ge, center + half);
+    }
+
+    // Fundo: sempre em volta dos ícones que estão na tela.
+    gs -= g_s.margemInterna - g_s.espaco * fit / 4;
+    ge += g_s.margemInterna - g_s.espaco * fit / 4;
+    if (ge - gs < g_s.larguraMinima) {
+        const double c = (gs + ge) / 2, w = std::min(g_s.larguraMinima, len - 8);
+        gs = c - w / 2;
+        ge = c + w / 2;
+    }
+    gs = std::max(gs, 1.0);
+    ge = std::min(ge, len - 1);
+    b.gs = gs;
+    b.ge = ge;
+    b.glassInit = true;
+    auto hostAt = b.host.TransformToVisual(frame).TransformPoint({0, 0});
+    const double c1 = std::min(cross(mt.pillNear), cross(mt.pillFar));
+    const double L = vert ? c1 : gs, T = vert ? gs : c1;
+    const double W = vert ? g_s.altura : ge - gs, H = vert ? ge - gs : g_s.altura;
+    for (auto& e : {b.glass, b.shine}) {
+        if (std::abs(Controls::Canvas::GetLeft(e) - (L - hostAt.X)) > 0.05) Controls::Canvas::SetLeft(e, L - hostAt.X);
+        if (std::abs(Controls::Canvas::GetTop(e) - (T - hostAt.Y)) > 0.05) Controls::Canvas::SetTop(e, T - hostAt.Y);
+        if (!(std::abs(e.Width() - W) <= 0.05)) e.Width(W);
+        if (!(std::abs(e.Height() - H) <= 0.05)) e.Height(H);
+    }
+    RECT pill{(LONG)std::floor((L + origin.X) * scale), (LONG)std::floor((T + origin.Y) * scale),
+              (LONG)std::ceil((L + origin.X + W) * scale), (LONG)std::ceil((T + origin.Y + H) * scale)};
+    if (!EqualRect(&pill, &b.pill)) {
+        b.pill = pill;
+        ClipBar(b);
+    }
+    return busy;
+}
+
+void OnRendering(wf::IInspectable const&, wf::IInspectable const&) {
+    LARGE_INTEGER now, f;
+    QueryPerformanceCounter(&now);
+    QueryPerformanceFrequency(&f);
+    const double dt = std::clamp((double)(now.QuadPart - g_lastTick.QuadPart) / f.QuadPart, 0.001, 0.05);
+    g_lastTick = now;
+    bool busy = false;
+    for (auto& b : g_bars) Safely(L"Quadro", [&] { busy |= Tick(b, dt); });
+    if (!busy) g_rendering.revoke();
+}
+
+void StartRendering() {
+    if (Off() || g_rendering) return;
+    QueryPerformanceCounter(&g_lastTick);
+    g_rendering = Media::CompositionTarget::Rendering(winrt::auto_revoke, OnRendering);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Ligar e desligar o mod em uma barra.
+
+void Detach(Bar& b) {
+    Safely(L"Soltar barra", [&] {
+        b.layout.revoke();
+        b.theme.revoke();
+        for (auto& i : b.items) ResetItem(i);
+        b.items.clear();
+        if (auto frame = b.frame.get()) {
+            if (b.moved) frame.RemoveHandler(UIElement::PointerMovedEvent(), b.moved);
+            frame.ClearValue(FrameworkElement::VerticalAlignmentProperty());
+            frame.ClearValue(FrameworkElement::HorizontalAlignmentProperty());
+        }
+        if (auto root = b.root.get()) {
+            if (auto p = root.try_as<Controls::Panel>()) RemoveHosts(p);
+            if (auto bg = FindDown(root, L"Taskbar.TaskbarBackground", nullptr, 2))
+                { bg.ClearValue(UIElement::OpacityProperty()); bg.ClearValue(FrameworkElement::MarginProperty()); }
+        }
+        if (Off()) UpdateTray(b);
+    });
+    b.moved = nullptr;
+    b.host = nullptr;
+    b.glass = b.shine = nullptr;
+}
+
+void AlignFrame(Bar& b, FrameworkElement const& frame) {
+    // A janela é maior que o quadro: ele fica encostado na borda da tela.
+    auto va = b.edge == ABE_BOTTOM ? VerticalAlignment::Bottom
+            : b.edge == ABE_TOP ? VerticalAlignment::Top : VerticalAlignment::Stretch;
+    auto ha = b.edge == ABE_LEFT ? HorizontalAlignment::Left
+            : b.edge == ABE_RIGHT ? HorizontalAlignment::Right : HorizontalAlignment::Stretch;
+    if (frame.VerticalAlignment() != va) frame.VerticalAlignment(va);
+    if (frame.HorizontalAlignment() != ha) frame.HorizontalAlignment(ha);
+}
+
+bool Attach(Bar& b) {
+    auto xr = GetBarXamlRoot(b.wnd, b.primary);
+    auto content = xr ? xr.Content().try_as<FrameworkElement>() : nullptr;
+    if (!content) return false;
+    auto frame = winrt::get_class_name(content) == L"Taskbar.TaskbarFrame"
+        ? content : FindDown(content, L"Taskbar.TaskbarFrame", nullptr);
+    if (!frame) return false;
+    auto root = FindDown(frame, nullptr, L"RootGrid", 3);
+    auto rep = root ? FindDown(root, nullptr, L"TaskbarFrameRepeater", 4) : nullptr;
+    auto panel = root.try_as<Controls::Panel>();
+    if (!rep || !panel) return false;
+    b.frame = frame;
+    b.root = root;
+    b.repeater = rep;
+    b.tray = nullptr;
+    AlignFrame(b, frame);
+    ShowNative(b);
+    RemoveHosts(panel);
+    Controls::Canvas host;
+    host.Name(kHostName);
+    host.IsHitTestVisible(false);
+    host.HorizontalAlignment(HorizontalAlignment::Left);
+    host.VerticalAlignment(VerticalAlignment::Top);
+    Controls::Grid::SetRowSpan(host, 20);
+    Controls::Grid::SetColumnSpan(host, 20);
+    b.glass = Controls::Border();
+    b.shine = Controls::Border();
+    host.Children().Append(b.glass);
+    host.Children().Append(b.shine);
+    panel.Children().InsertAt(0, host);
+    b.host = host;
+    b.glassInit = false;
+    StyleGlass(b);
+    HWND wnd = b.wnd;
+    b.layout = frame.LayoutUpdated(winrt::auto_revoke, [wnd](auto&&, auto&&) {
+        if (Bar* b = FindBar(wnd)) {
+            b->dirty = true;
+            StartRendering();
+        }
+    });
+    b.theme = frame.ActualThemeChanged(winrt::auto_revoke, [wnd](auto&&, auto&&) {
+        if (Bar* b = FindBar(wnd)) Safely(L"Tema", [&] { StyleGlass(*b); });
+    });
+    b.moved = winrt::box_value(Input::PointerEventHandler([](auto&&, auto&&) { StartRendering(); }));
+    frame.AddHandler(UIElement::PointerMovedEvent(), b.moved, true);
+    b.dirty = true;
+    StartRendering();
+    Log(L"Barra %p ligada (borda %d, extra %d)", b.wnd, b.edge, b.extra);
+    return true;
+}
+
+LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR);
+
+bool IsBar(HWND h, bool* primary) {
+    WCHAR c[32];
+    if (!GetClassName(h, c, ARRAYSIZE(c))) return false;
+    *primary = !_wcsicmp(c, L"Shell_TrayWnd");
+    return *primary || !_wcsicmp(c, L"Shell_SecondaryTrayWnd");
+}
+
+// Procura barras novas e religa as que perderam o XAML (thread da barra).
+void Sync() {
+    if (Off()) return;
+    for (auto i = g_bars.begin(); i != g_bars.end();) {
+        if (!IsWindow(i->wnd)) { Detach(*i); i = g_bars.erase(i); } else ++i;
+    }
+    EnumThreadWindows(GetCurrentThreadId(), [](HWND h, LPARAM) -> BOOL {
+        bool primary;
+        if (!IsBar(h, &primary)) return TRUE;
+        Bar* b = FindBar(h);
+        if (!b) {
+            g_bars.emplace_back();
+            b = &g_bars.back();
+            b->wnd = h;
+            b->primary = primary;
+            b->edge = EdgeOf(h, &b->mon);
+            WindhawkUtils::SetWindowSubclassFromAnyThread(h, BarProc, 0);
+            Regrow(*b, false);
+        }
+        if (!b->frame.get() || !b->host) Safely(L"Ligar barra", [&] {
+            Detach(*b);
+            Attach(*b);
+        });
+        return TRUE;
+    }, 0);
+}
+
+void ReapplyAll() {
+    for (auto& b : g_bars) Safely(L"Reaplicar", [&] {
+        for (auto& i : b.items) { i.plateNow = -1; i.big = nullptr; }
+        b.tray = nullptr;
+        Regrow(b, false);
+        if (auto f = b.frame.get()) AlignFrame(b, f);
+        StyleGlass(b);
+        b.dirty = true;
+        b.regionSet = false;
+        ClipBar(b);
+    });
+    StartRendering();
+}
+
+LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
+    if (msg == g_msgApply) {
+        Safely(L"Aplicar", [&] {
+            Sync();
+            if (wp) ReapplyAll();
+            SetTimer(wnd, kTimer, 1000, nullptr);
+        });
+        return 0;
+    }
+    if (msg == g_msgLoad) {
+        LoadSettings();
+        if (!Off()) return 0;
+        msg = g_msgRemove;
+    }
+    if (msg == g_msgRemove) {
+        KillTimer(wnd, kTimer);
+        g_rendering.revoke();
+        for (auto& b : g_bars) {
+            Detach(b);
+            Regrow(b, true);
+            SetWindowRgn(b.wnd, nullptr, TRUE);
+        }
+        g_bars.clear();
+        g_icons.clear();
+        g_iconsAsked.clear();
+        return 0;
+    }
+    Bar* b = Off() ? nullptr : FindBar(wnd);
+    switch (msg) {
+        case WM_TIMER:
+            if (wp == kTimer) {
+                if (!Off()) Safely(L"Conferir", [&] {
+                    Sync();
+                    // Estados que mudam sem refazer o layout (app aberto,
+                    // regras, alinhamento nativo).
+                    for (auto& x : g_bars) x.dirty = true;
+                    StartRendering();
+                });
+                return 0;
+            }
+            break;
+        case WM_WINDOWPOSCHANGING:
+            if (b) {
+                // A barra anula os movimentos que ela não pediu: os deste mod
+                // não passam por ela.
+                if (g_ownMove) return 0;
+                LRESULT r = g_regrow ? 0 : DefSubclassProc(wnd, msg, wp, lp);
+                OnPosChanging(*b, (WINDOWPOS*)lp);
+                return r;
+            }
+            break;
+        case WM_WINDOWPOSCHANGED:
+            if (b) {
+                LRESULT r = DefSubclassProc(wnd, msg, wp, lp);
+                if (b->hovering) {
+                    RECT w; GetWindowRect(wnd, &w);
+                    if (WindowHidden(*b, w)) b->hovering = false;
+                }
+                ClipBar(*b);
+                if (auto f = b->frame.get()) Safely(L"Alinhar", [&] { AlignFrame(*b, f); });
+                StartRendering();
+                return r;
+            }
+            break;
+        case WM_SETTINGCHANGE:
+        case WM_DISPLAYCHANGE:
+        case WM_DPICHANGED:
+            if (b) {
+                LRESULT r = DefSubclassProc(wnd, msg, wp, lp);
+                b->edge = EdgeOf(wnd, &b->mon);
+                Safely(L"Mudança", [&] {
+                    if (lp && msg == WM_SETTINGCHANGE && !wcscmp((PCWSTR)lp, L"ImmersiveColorSet")) StyleGlass(*b);
+                });
+                b->dirty = true;
+                StartRendering();
+                return r;
+            }
+            break;
+        case WM_NCDESTROY:
+            for (auto i = g_bars.begin(); i != g_bars.end(); ++i)
+                if (i->wnd == wnd) { Detach(*i); g_bars.erase(i); break; }
+            break;
+    }
+    return DefSubclassProc(wnd, msg, wp, lp);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Mostrar e ocultar.
+
+constexpr UINT_PTR kHideTimer = 2, kUnhideTimer = 3;
+
+void Slide(Bar& b, RECT to, int ms, bool show) {
+    RECT from;
+    GetWindowRect(b.wnd, &from);
+    static int depth;
+    if (EqualRect(&from, &to)) return;
+    if (depth || ms <= 0) ms = 0;
+    depth++;
+    LARGE_INTEGER f, t0, t;
+    QueryPerformanceFrequency(&f);
+    QueryPerformanceCounter(&t0);
+    for (double p = 0; p < 1;) {
+        if (ms) DwmFlush();
+        QueryPerformanceCounter(&t);
+        p = ms ? std::min(1.0, (double)(t.QuadPart - t0.QuadPart) * 1000 / f.QuadPart / ms) : 1;
+        const double e = show ? 1 - std::pow(1 - p, 4) : p * p * (3 - 2 * p);
+        auto mix = [&](LONG a, LONG c) { return (LONG)std::lround(a + (c - a) * e); };
+        g_ownMove = true;
+        SetWindowPos(b.wnd, nullptr, mix(from.left, to.left), mix(from.top, to.top),
+                     to.right - to.left, to.bottom - to.top, SWP_NOZORDER | SWP_NOACTIVATE);
+        g_ownMove = false;
+    }
+    depth--;
+}
+
+using SlideWindow_t = void(WINAPI*)(void*, HWND, const RECT*, HMONITOR, bool, bool);
+SlideWindow_t SlideWindow_Original;
+void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mon, bool show, bool animate) {
+    Bar* b = Off() ? nullptr : FindBar(wnd);
+    if (!b) return SlideWindow_Original(self, wnd, rect, mon, show, animate);
+    if (show && g_s.permanente) {
+        PostMessage(wnd, WM_TIMER, kHideTimer, 0);
+        return;
+    }
+    Log(L"Deslizar %p mostrar=%d animar=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
+    if (animate) {
+        Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);
+    }
+    SlideWindow_Original(self, wnd, rect, mon, show, false);
+    if ((b = FindBar(wnd))) ClipBar(*b);
+}
+
+using SetTimer_t = decltype(&SetTimer);
+SetTimer_t SetTimer_Original;
+UINT_PTR WINAPI SetTimer_Hook(HWND h, UINT_PTR id, UINT ms, TIMERPROC proc) {
+    if (h && (id == kHideTimer || id == kUnhideTimer) && !Off()) {
+        bool primary;
+        if (IsBar(h, &primary)) ms = id == kHideTimer ? g_s.atrasoOcultar : g_s.atrasoMostrar;
+    }
+    return SetTimer_Original(h, id, ms, proc);
+}
+
+using StartTaskbar_t = void(WINAPI*)(void*);
+StartTaskbar_t StartTaskbar_Original;
+void WINAPI StartTaskbar_Hook(void* self) {
+    StartTaskbar_Original(self);
+    Safely(L"Barra nova", [] { Sync(); });
+}
+
+using InitModelAndHost_t = void(WINAPI*)(void*, void*);
+InitModelAndHost_t InitModelAndHost_Original;
+void WINAPI InitModelAndHost_Hook(void* self, void* model) {
+    InitModelAndHost_Original(self, model);
+    Safely(L"Barra nova", [] { Sync(); });
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// Windhawk.
+
+bool HookSymbolsAll() {
+    HMODULE m = LoadLibraryEx(L"taskbar.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!m) return false;
+    // taskbar.dll
+    WindhawkUtils::SYMBOL_HOOK h[] = {
+        {{LR"(const CTaskBand::`vftable'{for `ITaskListWndSite'})"}, &CTaskBand_ITaskListWndSite_vftable},
+        {{LR"(const CSecondaryTaskBand::`vftable'{for `ITaskListWndSite'})"}, &CSecondaryTaskBand_ITaskListWndSite_vftable},
+        {{LR"(public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CTaskBand::GetTaskbarHost(void)const )"}, &CTaskBand_GetTaskbarHost},
+        {{LR"(public: virtual class std::shared_ptr<class TaskbarHost> __cdecl CSecondaryTaskBand::GetTaskbarHost(void)const )"}, &CSecondaryTaskBand_GetTaskbarHost},
+        {{LR"(public: int __cdecl TaskbarHost::FrameHeight(void)const )"}, &TaskbarHost_FrameHeight},
+        {{LR"(public: void __cdecl std::_Ref_count_base::_Decref(void))"}, &std__Ref_count_base__Decref},
+        {{LR"(public: virtual void __cdecl TrayUI::StartTaskbar(void))"}, &StartTaskbar_Original, StartTaskbar_Hook},
+        {{LR"(public: virtual void __cdecl CSecondaryTray::InitModelAndHost(struct winrt::WindowsUdk::UI::Shell::TaskbarModel))"}, &InitModelAndHost_Original, InitModelAndHost_Hook},
+        {{LR"(public: virtual void __cdecl TrayUI::SlideWindow(struct HWND__ *,struct tagRECT const *,struct HMONITOR__ *,bool,bool))"}, &SlideWindow_Original, SlideWindow_Hook},
+    };
+    return WindhawkUtils::HookSymbols(m, h, ARRAYSIZE(h));
+}
+
+HWND PrimaryBar() {
+    HWND h = nullptr;
+    while ((h = FindWindowEx(nullptr, h, L"Shell_TrayWnd", nullptr))) {
+        DWORD pid;
+        GetWindowThreadProcessId(h, &pid);
+        if (pid == GetCurrentProcessId()) return h;
+    }
+    return nullptr;
+}
+
+BOOL Wh_ModInit() {
+    LoadSettings();
+    if (!HookSymbolsAll()) {
+        Log(L"Símbolos da barra não encontrados: o mod não será aplicado");
+        return FALSE;
+    }
+    WindhawkUtils::SetFunctionHook(SetTimer, SetTimer_Hook, &SetTimer_Original);
+    return TRUE;
+}
+
+void Wh_ModAfterInit() {
+    if (HWND h = PrimaryBar()) {
+        WindhawkUtils::SetWindowSubclassFromAnyThread(h, BarProc, 0);
+        if (!Off()) {
+            SendMessage(h, g_msgApply, 1, 0);
+            ApplyNativeSettings();
+        }
+    }
+    g_watchStop = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+    g_watchThread = CreateThread(nullptr, 0, WatchUserValues, nullptr, 0, nullptr);
+}
+
+// The settings are read on the taskbar's thread, which is the one using them.
+void SettingsChanged() {
+    static std::mutex one;
+    std::lock_guard lock(one);
+    HWND h = PrimaryBar();
+    if (!h) return;
+    SendMessage(h, g_msgLoad, 0, 0);
+    if (g_unloading || !g_s.ligado) return;
+    ApplyNativeSettings();
+    SendMessage(h, g_msgApply, 1, 0);
+}
+
+void Wh_ModSettingsChanged() {
+    ForgetUserValuesChangedInWindhawk();
+    SettingsChanged();
+}
+
+void Wh_ModUninit() {
+    SetEvent(g_watchStop);
+    // The thread may be waiting for the taskbar, which is not blocked here.
+    WaitForSingleObject(g_watchThread, INFINITE);
+    CloseHandle(g_watchThread);
+    CloseHandle(g_watchStop);
+    HWND h = PrimaryBar();
+    g_unloading = true;
+    if (h) {
+        std::vector<HWND> bars;
+        for (HWND s = nullptr; (s = FindWindowEx(nullptr, s, L"Shell_SecondaryTrayWnd", nullptr));) bars.push_back(s);
+        bars.push_back(h);
+        SendMessage(h, g_msgRemove, 0, 0);
+        for (HWND w : bars) WindhawkUtils::RemoveWindowSubclassFromAnyThread(w, BarProc);
+    }
+    for (int i = 0; i < 300 && g_iconThreads > 0; i++) Sleep(10);
+}
