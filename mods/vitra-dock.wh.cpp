@@ -440,8 +440,8 @@ void DevLog(PCWSTR fmt, ...) {
 #endif
 
 ////////////////////////////////////////////////////////////////////////////////
-// Efeitos de composição, do Windows 11 Taskbar Styler (m417z, GPL-3.0), que os
-// copiou do TranslucentTB (GPL-3.0).
+// Composition effects, from Windows 11 Taskbar Styler (m417z, GPL-3.0), which
+// copied them from TranslucentTB (GPL-3.0).
 // Blur background implementation, copied from TranslucentTB.
 ////////////////////////////////////////////////////////////////////////////////
 // clang-format off
@@ -1669,7 +1669,7 @@ void Safely(PCWSTR what, F f) {
     } catch (winrt::hresult_error const& e) {
         Log(L"%s: %08X %s", what, (unsigned)e.code(), e.message().c_str());
     } catch (...) {
-        Log(L"%s: erro", what);
+        Log(L"%s: error", what);
     }
 }
 
@@ -1798,7 +1798,7 @@ void CALLBACK LoadIconProc(PTP_CALLBACK_INSTANCE inst, void* param) {
         bool ok = false;
         try {
             ok = job->queue.TryEnqueue([id = job->id, pixels, w, h] {
-                if (!Off()) Safely(L"Ícone", [&] {
+                if (!Off()) Safely(L"Icon", [&] {
                     Media::Imaging::WriteableBitmap wb(w, h);
                     memcpy(wb.PixelBuffer().data(), pixels->data(), pixels->size());
                     wb.Invalidate();
@@ -1904,7 +1904,7 @@ bool RuledOut(const Bar& b, const Item& it) {
 void ResetItem(Item& it) {
     auto el = it.el.get();
     if (!el) return;
-    Safely(L"Restaurar item", [&] {
+    Safely(L"Restore item", [&] {
         if (it.tf && el.RenderTransform() == it.tf)
             el.ClearValue(UIElement::RenderTransformProperty());
         el.ClearValue(UIElement::OpacityProperty());
@@ -2668,7 +2668,7 @@ void OnRendering(wf::IInspectable const&, wf::IInspectable const&) {
     const double dt = std::clamp((double)(now.QuadPart - g_lastTick.QuadPart) / f.QuadPart, 0.001, 0.05);
     g_lastTick = now;
     bool busy = false;
-    for (auto& b : g_bars) Safely(L"Quadro", [&] { busy |= Tick(b, dt); });
+    for (auto& b : g_bars) Safely(L"Frame", [&] { busy |= Tick(b, dt); });
     if (!busy) g_rendering.revoke();
 }
 
@@ -2682,7 +2682,7 @@ void StartRendering() {
 // Turning the mod on and off on a taskbar.
 
 void Detach(Bar& b) {
-    Safely(L"Soltar barra", [&] {
+    Safely(L"Release taskbar", [&] {
         b.layout.revoke();
         b.theme.revoke();
         for (auto& i : b.items) ResetItem(i);
@@ -2751,13 +2751,13 @@ bool Attach(Bar& b) {
         }
     });
     b.theme = frame.ActualThemeChanged(winrt::auto_revoke, [wnd](auto&&, auto&&) {
-        if (Bar* b = FindBar(wnd)) Safely(L"Tema", [&] { StyleGlass(*b); });
+        if (Bar* b = FindBar(wnd)) Safely(L"Theme", [&] { StyleGlass(*b); });
     });
     b.moved = winrt::box_value(Input::PointerEventHandler([](auto&&, auto&&) { StartRendering(); }));
     frame.AddHandler(UIElement::PointerMovedEvent(), b.moved, true);
     b.dirty = true;
     StartRendering();
-    Log(L"Barra %p ligada (borda %d, extra %d)", b.wnd, b.edge, b.extra);
+    Log(L"Taskbar %p attached (edge %d, extra %d)", b.wnd, b.edge, b.extra);
     return true;
 }
 
@@ -2789,7 +2789,7 @@ void Sync() {
             WindhawkUtils::SetWindowSubclassFromAnyThread(h, BarProc, 0);
             Regrow(*b, false);
         }
-        if (!b->frame.get() || !b->host) Safely(L"Ligar barra", [&] {
+        if (!b->frame.get() || !b->host) Safely(L"Attach taskbar", [&] {
             Detach(*b);
             Attach(*b);
         });
@@ -2798,7 +2798,7 @@ void Sync() {
 }
 
 void ReapplyAll() {
-    for (auto& b : g_bars) Safely(L"Reaplicar", [&] {
+    for (auto& b : g_bars) Safely(L"Apply again", [&] {
         for (auto& i : b.items) { i.plateNow = -1; i.big = nullptr; }
         b.tray = nullptr;
         Regrow(b, false);
@@ -2813,7 +2813,7 @@ void ReapplyAll() {
 
 LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
     if (msg == g_msgApply) {
-        Safely(L"Aplicar", [&] {
+        Safely(L"Apply", [&] {
             Sync();
             if (wp) ReapplyAll();
             SetTimer(wnd, kTimer, 1000, nullptr);
@@ -2846,7 +2846,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                 return 0;
             }
             if (wp == kTimer) {
-                if (!Off()) Safely(L"Conferir", [&] {
+                if (!Off()) Safely(L"Check", [&] {
                     Sync();
                     // States that change without a new layout (app opened,
                     // rules, native alignment).
@@ -2874,7 +2874,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                     if (WindowHidden(*b, w)) b->hovering = false;
                 }
                 ClipBar(*b);
-                if (auto f = b->frame.get()) Safely(L"Alinhar", [&] { AlignFrame(*b, f); });
+                if (auto f = b->frame.get()) Safely(L"Align", [&] { AlignFrame(*b, f); });
                 StartRendering();
                 return r;
             }
@@ -2885,7 +2885,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             if (b) {
                 LRESULT r = DefSubclassProc(wnd, msg, wp, lp);
                 b->edge = EdgeOf(wnd, &b->mon);
-                Safely(L"Mudança", [&] {
+                Safely(L"Change", [&] {
                     if (lp && msg == WM_SETTINGCHANGE && !wcscmp((PCWSTR)lp, L"ImmersiveColorSet")) StyleGlass(*b);
                 });
                 b->dirty = true;
@@ -2939,7 +2939,7 @@ void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mo
         PostMessage(wnd, WM_TIMER, kHideTimer, 0);
         return;
     }
-    Log(L"Deslizar %p mostrar=%d animar=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
+    Log(L"Slide %p show=%d animate=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
     if (animate) {
         Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);
     }
@@ -2961,14 +2961,14 @@ using StartTaskbar_t = void(WINAPI*)(void*);
 StartTaskbar_t StartTaskbar_Original;
 void WINAPI StartTaskbar_Hook(void* self) {
     StartTaskbar_Original(self);
-    Safely(L"Barra nova", [] { Sync(); });
+    Safely(L"New taskbar", [] { Sync(); });
 }
 
 using InitModelAndHost_t = void(WINAPI*)(void*, void*);
 InitModelAndHost_t InitModelAndHost_Original;
 void WINAPI InitModelAndHost_Hook(void* self, void* model) {
     InitModelAndHost_Original(self, model);
-    Safely(L"Barra nova", [] { Sync(); });
+    Safely(L"New taskbar", [] { Sync(); });
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -3005,7 +3005,7 @@ HWND PrimaryBar() {
 BOOL Wh_ModInit() {
     LoadSettings();
     if (!HookSymbolsAll()) {
-        Log(L"Símbolos da barra não encontrados: o mod não será aplicado");
+        Log(L"Taskbar symbols not found: the mod won't be applied");
         return FALSE;
     }
     WindhawkUtils::SetFunctionHook(SetTimer, SetTimer_Hook, &SetTimer_Original);
