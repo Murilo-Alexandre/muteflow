@@ -1310,7 +1310,7 @@ void LoadSettings() {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Integração com as configurações nativas do Windows.
+// Working together with Windows' own settings.
 
 constexpr WCHAR kAdvanced[] =
     L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
@@ -1323,9 +1323,9 @@ DWORD ReadDword(PCWSTR key, PCWSTR name, DWORD def) {
     return v;
 }
 
-// Diz se a opção do mod mudou desde a última vez que foi gravada no Windows.
-// Só nesse caso ela é gravada: uma mudança feita depois pelo próprio Windows
-// continua valendo.
+// Whether the mod's option changed since it was last written in Windows.
+// Only then is it written: a change made later in Windows itself
+// stays in effect.
 bool ChosenNow(PCWSTR name, std::wstring* value) {
     *value = StrSetting(name);
     WCHAR last[64] = L"";
@@ -1385,7 +1385,7 @@ void ApplyNativeSettings() {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Acesso ao XAML da barra (m417z; Mac Island & Dock).
+// Access to the taskbar's XAML (m417z; Mac Island & Dock).
 
 void* CTaskBand_ITaskListWndSite_vftable;
 void* CSecondaryTaskBand_ITaskListWndSite_vftable;
@@ -1447,7 +1447,7 @@ XamlRoot GetBarXamlRoot(HWND wnd, bool primary) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Pincel de vidro.
+// The glass.
 
 // The glass is one shape made of composition visuals: what is behind it, blurred
 // and tinted, clipped by a path; and strokes along that same path. The path is
@@ -1578,7 +1578,7 @@ winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Estado de cada barra (tudo na thread da barra de tarefas).
+// The state of each taskbar (all of it on the taskbar's thread).
 
 enum class Kind { App, Start, Tray, Other };
 
@@ -1594,7 +1594,7 @@ struct Item {
     Media::ImageSource own{nullptr}, big{nullptr};
     std::wstring bigId;
     wuc::ImplicitAnimationCollection implicitAnims{nullptr};
-    // Posição (centro) e escala atuais; ampliação e presença seguidas.
+    // Current position (centre) and scale; smoothed magnification and presence.
     bool placed = false, shown = true, seen = false;
     double pos = 0, mag = 1, presence = 0;
     double plateNow = -1;
@@ -1614,13 +1614,13 @@ struct Bar {
     FrameworkElement::ActualThemeChanged_revoker theme;
     wf::IInspectable moved{nullptr};
     int edge = ABE_BOTTOM;
-    int extra = 0;     // espaço extra da janela (px)
-    int hiddenPx = 0;  // linha do fundo oculto (px), a partir da margem interna
+    int extra = 0;     // the window's extra room (px)
+    int hiddenPx = 0;  // line of the hidden background (px), from the inner margin
     bool hovering = false;
     bool dirty = true;
-    double gs = 0, ge = 0;  // fundo atual (início, fim) no eixo da barra
+    double gs = 0, ge = 0;  // current background (start, end) along the taskbar
     bool glassInit = false;
-    RECT pill{};       // em pixels da janela
+    RECT pill{};       // in window pixels
     RECT region{};
     bool regionSet = false;
     HMONITOR mon = nullptr;
@@ -1679,8 +1679,8 @@ double Scale(const Bar& b) { return GetDpiForWindow(b.wnd) / 96.0; }
 int EdgeOf(HWND wnd, HMONITOR* mon) {
     RECT r{};
     GetWindowRect(wnd, &r);
-    // Oculta, a barra fica quase toda fora do monitor dela: vale o monitor
-    // que contém o ponto mais "para dentro".
+    // When hidden, the taskbar is almost entirely outside its monitor: what
+    // counts is the monitor that holds its innermost point.
     HMONITOR m = MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONULL);
     if (r.right - r.left < r.bottom - r.top)
         m = MonitorFromPoint({r.left, (r.top + r.bottom) / 2}, MONITOR_DEFAULTTONULL);
@@ -1694,11 +1694,11 @@ int EdgeOf(HWND wnd, HMONITOR* mon) {
     return (r.top + r.bottom) / 2 < (s.top + s.bottom) / 2 ? ABE_TOP : ABE_BOTTOM;
 }
 
-// Medidas na direção perpendicular à barra, a partir da borda da tela, em DIPs.
+// Measures across the taskbar, from the screen edge, in DIPs.
 struct Metrics {
-    double pillNear, pillFar;  // fundo: distância da borda (perto, longe)
-    double iconNear;           // base do ícone
-    double top;                // o ponto mais alto desenhado
+    double pillNear, pillFar;  // background: distance from the edge (near, far)
+    double iconNear;           // foot of the icon
+    double top;                // the highest point drawn
 };
 // Glass above the magnified icon.
 double CrestMargin() { return 3 + 6 * g_s.ondaForca; }
@@ -1721,7 +1721,7 @@ int WantedExtra(double baseDips, double scale) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Ícones em alta resolução (lidos fora da thread da barra).
+// High resolution icons (read outside the taskbar's thread).
 
 constexpr GUID kAppsFolder = {0x1e87508d, 0x89c2, 0x42f0, {0x8a, 0x7e, 0x64, 0x5a, 0x0f, 0x50, 0xca, 0x58}};
 
@@ -1791,8 +1791,8 @@ void CALLBACK LoadIconProc(PTP_CALLBACK_INSTANCE inst, void* param) {
         }
     }
     if (SUCCEEDED(co)) CoUninitialize();
-    // O despacho segura uma referência ao módulo só pelo contador: a remoção
-    // do mod espera por ele.
+    // What is dispatched holds the module only through the counter: removing
+    // the mod waits for it.
     if (!Off() && !pixels->empty()) {
         g_iconThreads++;
         bool ok = false;
@@ -1856,14 +1856,14 @@ void UpdateIcon(Item& it, double scale) {
         it.big = nullptr;
         return;
     }
-    if (std::isnan(img.Width())) return;  // sem tamanho fixo: cresceria
+    if (std::isnan(img.Width())) return;  // without a fixed size it would grow
     img.Source(big);
     it.big = big;
     it.bigId = it.appId;
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Itens.
+// Items.
 
 std::wstring MonitorName(HMONITOR m, bool* primary) {
     MONITORINFOEX mi{};
@@ -1984,8 +1984,8 @@ void RefreshItems(Bar& b) {
             f = std::prev(b.items.end());
             f->el = el;
             f->key = key;
-            // As posições são animadas aqui: a animação própria do repetidor
-            // somaria um movimento a mais.
+            // Positions are animated here: the repeater's own animation
+            // would add a second movement.
             auto visual = Hosting::ElementCompositionPreview::GetElementVisual(el);
             if (auto a = visual.ImplicitAnimations()) {
                 f->implicitAnims = a;
@@ -1995,7 +1995,7 @@ void RefreshItems(Bar& b) {
         f->seen = true;
         const std::wstring before = f->appId;
         ReadItem(*f, el);
-        if (f->placed && before != f->appId) {  // botão reaproveitado
+        if (f->placed && before != f->appId) {  // a reused button
             f->placed = false;
             f->presence = 0;
         }
@@ -2008,7 +2008,7 @@ void RefreshItems(Bar& b) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Relógio e bandeja.
+// Clock and tray.
 
 void UpdateTray(Bar& b) {
     auto rep = b.repeater.get();
@@ -2039,7 +2039,7 @@ void UpdateTray(Bar& b) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Fundo.
+// Background.
 
 bool LightTheme() {
     return ReadDword(L"Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize",
@@ -2176,7 +2176,7 @@ void RemoveHosts(Controls::Panel const& panel) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Janela: espaço extra e recorte.
+// The window: extra room and region.
 
 bool NativeBackground();
 void SetRegion(Bar& b, RECT r) {
@@ -2201,8 +2201,8 @@ bool WindowHidden(const Bar& b, const RECT& w) {
     }
 }
 
-// O recorte: em repouso, só a dock recebe cliques; com o mouse nela, também o
-// espaço dos ícones ampliados; oculta ou deslizando, tudo menos o espaço extra.
+// The region: at rest, only the dock takes clicks; with the mouse on it, also the
+// room of the magnified icons; hidden or sliding, all but the extra room.
 void ClipBar(Bar& b) {
     if (Off()) return;
     if (!b.visible) return SetRegion(b, {});
@@ -2227,7 +2227,7 @@ void ClipBar(Bar& b) {
         else if (b.edge == ABE_TOP) { p.top = 0; if (b.hovering) p.bottom = cy; }
         else if (b.edge == ABE_LEFT) { p.left = 0; if (b.hovering) p.right = cx; }
         else { p.right = cx; if (b.hovering) p.left = 0; }
-        if (b.hovering) {  // folga para os ícones das pontas
+        if (b.hovering) {  // room for the icons at the ends
             const int e = (int)std::ceil(g_s.tamanho * g_s.ampliacao * Scale(b));
             if (Vertical(b)) InflateRect(&p, 0, e); else InflateRect(&p, e, 0);
             // In steps, so that it doesn't change on every animation frame.
@@ -2239,14 +2239,14 @@ void ClipBar(Bar& b) {
     SetRegion(b, r);
 }
 
-// A posição que o Windows escolheu, com o espaço extra somado.
+// The position chosen by Windows, plus the extra room.
 RECT Grow(const Bar& b, RECT r, int extra) {
     switch (b.edge) {
         case ABE_BOTTOM: {
             r.top -= extra;
             MONITORINFO mi{sizeof(mi)};
             GetMonitorInfo(b.mon, &mi);
-            // Oculta: o fundo mais alto que a barra não pode aparecer.
+            // Hidden: a background taller than the taskbar must not show.
             if (r.top + extra >= mi.rcMonitor.bottom - 8 && extra + 2 > b.hiddenPx + 2)
                 OffsetRect(&r, 0, extra - b.hiddenPx);
             break;
@@ -2277,7 +2277,7 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
         if (b.edge == ABE_RIGHT) x += b.extra;
     }
     base = {x, y, x + cx, y + cy};
-    // Mudança de borda ou de monitor.
+    // A change of edge or of monitor.
     const bool vertical = cx < cy;
     MONITORINFO mi{sizeof(mi)};
     POINT inner = vertical ? POINT{x + 1, y + cy / 2} : POINT{x + cx / 2, y + 1};
@@ -2297,12 +2297,12 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
         b.dirty = true;
         for (auto& i : b.items) i.placed = false;
     }
-    if (thick / sc > 200) return;  // tamanho provisório durante uma mudança de borda
+    if (thick / sc > 200) return;  // a temporary size during a change of edge
     const int extra = WantedExtra(thick / sc, sc);
     const Metrics mt = GetMetrics();
     b.extra = extra;
-    // Linha da janela onde o fundo começa: oculta, só o que está acima dele
-    // (2 px, transparente) fica na tela.
+    // Line of the window where the background starts: when hidden, only what is
+    // above it (2 px, transparent) stays on the screen.
     b.hiddenPx = std::max(0, std::min(extra, (int)std::floor(extra + thick - mt.pillFar * sc) - 2));
     base = Grow(b, base, extra);
     p->x = base.left; p->y = base.top;
@@ -2310,7 +2310,7 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
     p->flags &= ~(SWP_NOMOVE | SWP_NOSIZE);
 }
 
-// Refaz o tamanho da janela para as opções atuais.
+// Sizes the window again for the current options.
 void Regrow(Bar& b, bool restore) {
     RECT r;
     GetWindowRect(b.wnd, &r);
@@ -2334,7 +2334,7 @@ void Regrow(Bar& b, bool restore) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Disposição e animação.
+// Layout and animation.
 
 double Wave(double d) {
     d = std::abs(d) / g_s.raio;
@@ -2399,7 +2399,7 @@ bool Tick(Bar& b, double dt) {
     const double thick = vert ? frame.ActualWidth() : frame.ActualHeight();
     if (len < 50 || thick < 10) return false;
     const Metrics mt = GetMetrics();
-    // Distância da borda da tela -> coordenada perpendicular no quadro.
+    // Distance from the screen edge -> coordinate across the frame.
     auto cross = [&](double d) {
         return b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT ? thick - d : d;
     };
@@ -2428,7 +2428,7 @@ bool Tick(Bar& b, double dt) {
         if (!show) continue;
         Slot s{&it, el, at + w / 2, w};
         s.base = it.kind == Kind::Tray ? 1 : g_s.tamanho / 24;
-        // Um botão comum tem 20 a mais que o ícone: esse é o espaço nativo.
+        // A usual button is 20 wider than its icon: that is the native spacing.
         const double pad = it.kind == Kind::Tray ? 0 : 20;
         s.size = std::max(0.0, w - pad) * s.base;
         s.crossLay = vert ? o.x + repAt.X : o.y + repAt.Y;
@@ -2441,7 +2441,7 @@ bool Tick(Bar& b, double dt) {
         return a.lay < c.lay;
     });
 
-    // Repouso: ícones lado a lado.
+    // At rest: icons side by side.
     double total = 0;
     for (auto& s : row) total += s.size + g_s.espaco;
     const double avail = len - 2 * g_s.margemInterna - 8;
@@ -2506,7 +2506,7 @@ bool Tick(Bar& b, double dt) {
         if (g_devMouse.y) hover = true;
 #endif
     }
-    // Arrastando um botão, a fila fica parada.
+    // While a button is dragged, the row stands still.
     const bool dragging = (GetAsyncKeyState(VK_LBUTTON) & 0x8000) && hover;
     if (hover != b.hovering) {
         b.hovering = hover;
@@ -2554,7 +2554,7 @@ bool Tick(Bar& b, double dt) {
         const double l = s.rest - slot / 2;
         before += grow[i] * std::clamp((mm - l) / slot, 0.0, 1.0);
     }
-    // O que está sob o mouse não sai do lugar.
+    // What is under the mouse stays in place.
     double shift = -before;
     Shape shape;
     shape.sigma = g_s.ondaAlcance * 0.42;
@@ -2565,8 +2565,8 @@ bool Tick(Bar& b, double dt) {
         Item& it = *s.it;
         const double target = s.rest + shift + grow[i] / 2;
         shift += grow[i];
-        // A posição de repouso é seguida suavemente (apps que entram e saem);
-        // a da onda já é suave.
+        // The resting position is followed smoothly (apps coming and going);
+        // the wave's is smooth already.
         if (!it.placed) {
             it.placed = true;
             it.pos = s.rest;
@@ -2585,7 +2585,7 @@ bool Tick(Bar& b, double dt) {
             s.el.RenderTransformOrigin({0, 0});
             s.el.RenderTransform(it.tf);
         }
-        // Escala a partir da base do ícone, que fica parada.
+        // Scales from the foot of the icon, which stands still.
         const double iconHalf = 12;
         double cNative, cTarget;
         if (it.kind == Kind::Tray) {
@@ -2606,7 +2606,7 @@ bool Tick(Bar& b, double dt) {
         SET_NUM(tf, TranslateY, vert ? tMain : tCross);
         if (std::abs(s.el.Opacity() - it.presence) > 0.01 || (it.presence == 1 && s.el.Opacity() != 1))
             s.el.Opacity(it.presence);
-        // O realce atrás do ícone some conforme ele cresce.
+        // The highlight behind the icon fades as it grows.
         double plate = g_s.realce ? 1 : 0;
         if (g_s.ampliar && g_s.ampliacao > 1.01) plate *= 1 - std::clamp((s.mag - 1) / (g_s.ampliacao - 1), 0.0, 1.0);
         if (std::abs(plate - it.plateNow) > 0.01) {
@@ -2627,7 +2627,7 @@ bool Tick(Bar& b, double dt) {
         ge = std::max(ge, center + half);
     }
 
-    // Fundo: sempre em volta dos ícones que estão na tela.
+    // Background: always around the icons that are on the screen.
     gs -= g_s.margemInterna - g_s.espaco * fit / 4;
     ge += g_s.margemInterna - g_s.espaco * fit / 4;
     if (ge - gs < g_s.larguraMinima) {
@@ -2679,7 +2679,7 @@ void StartRendering() {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Ligar e desligar o mod em uma barra.
+// Turning the mod on and off on a taskbar.
 
 void Detach(Bar& b) {
     Safely(L"Soltar barra", [&] {
@@ -2705,7 +2705,7 @@ void Detach(Bar& b) {
 }
 
 void AlignFrame(Bar& b, FrameworkElement const& frame) {
-    // A janela é maior que o quadro: ele fica encostado na borda da tela.
+    // The window is larger than the frame, which stays at the screen edge.
     auto va = b.edge == ABE_BOTTOM ? VerticalAlignment::Bottom
             : b.edge == ABE_TOP ? VerticalAlignment::Top : VerticalAlignment::Stretch;
     auto ha = b.edge == ABE_LEFT ? HorizontalAlignment::Left
@@ -2770,7 +2770,7 @@ bool IsBar(HWND h, bool* primary) {
     return *primary || !_wcsicmp(c, L"Shell_SecondaryTrayWnd");
 }
 
-// Procura barras novas e religa as que perderam o XAML (thread da barra).
+// Finds new taskbars and those whose XAML was replaced (taskbar's thread).
 void Sync() {
     if (Off()) return;
     for (auto i = g_bars.begin(); i != g_bars.end();) {
@@ -2848,8 +2848,8 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             if (wp == kTimer) {
                 if (!Off()) Safely(L"Conferir", [&] {
                     Sync();
-                    // Estados que mudam sem refazer o layout (app aberto,
-                    // regras, alinhamento nativo).
+                    // States that change without a new layout (app opened,
+                    // rules, native alignment).
                     for (auto& x : g_bars) x.dirty = true;
                     StartRendering();
                 });
@@ -2858,8 +2858,8 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             break;
         case WM_WINDOWPOSCHANGING:
             if (b) {
-                // A barra anula os movimentos que ela não pediu: os deste mod
-                // não passam por ela.
+                // The taskbar undoes movements that it didn't ask for: this mod's
+                // don't go through it.
                 if (g_ownMove) return 0;
                 LRESULT r = g_regrow ? 0 : DefSubclassProc(wnd, msg, wp, lp);
                 OnPosChanging(*b, (WINDOWPOS*)lp);
@@ -2902,7 +2902,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
 }
 
 ////////////////////////////////////////////////////////////////////////////////
-// Mostrar e ocultar.
+// Showing and hiding.
 
 constexpr UINT_PTR kHideTimer = 2, kUnhideTimer = 3;
 

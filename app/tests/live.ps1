@@ -35,7 +35,7 @@ public static class U {
 }
 '@
 
-$proc = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*MuteFlow.ps1*' -and $_.CommandLine -notlike '*--*' } | Select-Object -First 1
+$proc = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Vitra.ps1*' -and $_.CommandLine -notlike '*--[!s]*' } | Select-Object -First 1
 if (-not $proc) { W 'MuteFlow NÃO está rodando'; exit 1 }
 $appPid = [uint32]$proc.ProcessId
 
@@ -72,8 +72,8 @@ function Click([int]$x, [int]$y) {
     [U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 80
     [void][U]::SetCursorPos($old.X, $old.Y)
 }
-function State { $f = Join-Path $out 'diag_live.txt'; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA 'Programs\MuteFlow\MuteFlow.ps1') --diag $f; (Get-Content $f | Where-Object { $_ -like 'widget*' }) -join ' ; ' }
-$launcher = Join-Path $env:LOCALAPPDATA 'Programs\MuteFlow\MuteFlow.ps1'
+function State { $f = Join-Path $out 'diag_live.txt'; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $env:LOCALAPPDATA 'Programs\Vitra\Vitra.ps1') --diag $f; (Get-Content $f | Where-Object { $_ -like 'widget*' }) -join ' ; ' }
+$launcher = Join-Path $env:LOCALAPPDATA 'Programs\Vitra\Vitra.ps1'
 
 $w = Widget
 if (-not $w) { W 'Janela do widget não encontrada'; exit 1 }

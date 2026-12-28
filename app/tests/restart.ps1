@@ -4,10 +4,10 @@ $f = Join-Path $out 'restart.txt'
 Remove-Item $f -ErrorAction SilentlyContinue
 $ini = Join-Path $env:LOCALAPPDATA 'MuteFlow\settings.ini'
 $before = (Get-Content $ini | Where-Object { $_ -match '^(X|Y)=' }) -join ' '
-Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*MuteFlow.ps1*' -and $_.CommandLine -notlike '*--*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
+Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Vitra.ps1*' -and $_.CommandLine -notlike '*--[!s]*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }
 Start-Sleep 1
 $t0 = Get-Date
-Start-Process (Join-Path $env:WINDIR 'System32\wscript.exe') -ArgumentList ('"' + (Join-Path $env:LOCALAPPDATA 'Programs\MuteFlow\MuteFlow.vbs') + '"')
+Start-Process (Join-Path $env:WINDIR 'System32\wscript.exe') -ArgumentList ('"' + (Join-Path $env:LOCALAPPDATA 'Programs\Vitra\Vitra.vbs') + '"')
 Add-Type @'
 using System; using System.Runtime.InteropServices; using System.Text;
 public static class R {
@@ -23,7 +23,7 @@ public static class R {
 $found = $null
 for ($i = 0; $i -lt 60 -and -not $found; $i++) {
     Start-Sleep -Milliseconds 100
-    $proc = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*MuteFlow.ps1*' -and $_.CommandLine -notlike '*--*' } | Select-Object -First 1
+    $proc = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Vitra.ps1*' -and $_.CommandLine -notlike '*--[!s]*' } | Select-Object -First 1
     if (-not $proc) { continue }
     $id = [uint32]$proc.ProcessId
     [R]::EnumWindows({ param($h, $l) $p = 0; [void][R]::GetWindowThreadProcessId($h, [ref]$p)
