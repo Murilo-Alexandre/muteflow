@@ -1,83 +1,46 @@
-# MuteFlow (branch `personal`)
+<p align="center"><img src="assets/vitra.svg" width="96" alt="Vitra"></p>
+<h1 align="center">Vitra</h1>
+<p align="center"><b>Windows, reimagined.</b><br><a href="README.pt-BR.md">Português</a></p>
 
-> Build de **uso local** para PCs com Smart App Control ativo e sem certificado de assinatura.
-> O código do app é o mesmo da `main`; muda só a hospedagem: `MuteFlow.dll` carregada pelo PowerShell
-> do Windows, iniciada sem janela por `wscript.exe MuteFlow.vbs`. Instale com `.\install.ps1`.
-> Detalhes, custos e limitações em [docs/PERSONAL.md](docs/PERSONAL.md). Não é distribuída nas Releases.
+A set of independent parts for Windows 11: a glass dock, a small island at the top of the screen, window animations, window glass and floating widgets. One app sets them all. Use one, a few or all of them.
 
-Widgets flutuantes na área de trabalho do Windows que **permitem / não permitem** saídas de áudio.
-Fazem o mesmo que *Configurações › Som › Permitir*: o dispositivo é desativado de fato, não só silenciado.
-Por padrão o widget controla os alto-falantes internos. Os demais dispositivos (fones Bluetooth, P2 etc.)
-só mudam quando você pede.
+![The center](docs/center.png)
 
-![Estados](docs/estados.png)
+> Not released yet. For now it is built from source, for those who want to try it.
 
-## Uso
-- **Clique no símbolo**: ativa ou desativa. Num widget de grupo em estado *misto*, abre o painel.
-- **Clique no nome**: abre o painel *Áudio*, com um toggle por dispositivo e *Ativar / Desativar todos*.
-- **Arrastar**: move o widget. A posição fica gravada.
-- **Botão direito**: *Painel de dispositivos*, *Personalizar…*, *Iniciar com o Windows*, *Configurações de som*, *Sair*.
-- **Personalizar**:
-  - estilo (Clean, Neon, Sofisticado, Minimal);
-  - animação (Fluxo, Tesoura, Eco, Sutil) e velocidade;
-  - tamanho, brilho e cores por estado, com prévia ao vivo;
-  - widgets: nome livre, um dispositivo ou um grupo;
-  - quais saídas aparecem no painel.
+| Part | What it is | Where it runs |
+|---|---|---|
+| **Vitra Dock** | The real taskbar as a floating dock: blur, magnification, and a liquid glass wave that rises with the icons | Windhawk mod |
+| **Vitra Island** | Clock, control center, brightness of each monitor, volume, mixer, media, notifications and tray icons. It shrinks to a thin line | Windhawk mod |
+| **Vitra Animations** | Opening, closing, minimizing, restoring, maximizing and switching windows, 14 styles | Windhawk mod |
+| **Vitra Glass** | Blur, acrylic, Mica or a solid tint, for all windows or for each app | Windhawk mod |
+| **MuteFlow** | A floating button that allows or blocks audio outputs, as in *Settings › Sound* | App |
+| **Brightness** | A floating control of each monitor's brightness | App |
+| **The center** | Every option, presets, profiles and Windows' own related settings, in English and Brazilian Portuguese | App |
 
-Estados:
-- **ativo**: alto-falante branco com ondas em ciano;
-- **desativado**: X em coral;
-- **misto** (grupo com dispositivos em estados diferentes): uma onda em âmbar.
+## Building
+Needs Windows 11 and [Windhawk](https://windhawk.net) 1.7 or later. There is nothing else to download: the app uses the C# compiler that comes with Windows, and the mods the one that comes with Windhawk.
 
-O visual sempre segue o estado real, inclusive quando ele muda pelo Windows: a notificação
-`IMMNotificationClient` chega na hora, e uma conferência leve a cada 5 s serve de rede de segurança.
-
-## Instalação
-Baixe o `.zip` em [Releases](../../releases), extraia e execute `install.ps1` com o PowerShell.
-Tudo é instalado por usuário, sem administrador:
-
-| O quê | Local |
-|---|---|
-| Aplicativo | `%LOCALAPPDATA%\Programs\MuteFlow\MuteFlow.exe` |
-| Configurações e log | `%LOCALAPPDATA%\MuteFlow\settings.ini`, `MuteFlow.log` |
-| Início automático | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\MuteFlow` |
-| Atalho | Menu Iniciar › MuteFlow |
-| Desinstalar | Configurações › Aplicativos › Aplicativos instalados › MuteFlow |
-
-> **Smart App Control:** as versões atuais ainda não são assinadas digitalmente. Com o Smart App Control
-> ativado, o Windows bloqueia o `MuteFlow.exe`. Não desative a proteção por causa disso; a distribuição
-> assinada está no roteiro abaixo.
-
-## Tecnologia
-- C# + WPF sobre o .NET Framework 4.8, que já vem com o Windows: não há runtime extra.
-- A troca do dispositivo usa `IPolicyConfig::SetEndpointVisibility`, a mesma API do painel de Som do Windows.
-- O símbolo é desenhado por código a partir de propriedades animáveis. As ondas se transformam no X por
-  morph geométrico, com molas amortecidas.
-- Em repouso o app não consome CPU de forma perceptível.
-
-## Compilar
 ```powershell
-.\build.ps1                  # bin\MuteFlow.exe (usa o csc.exe do Windows, sem SDK)
-.\build.ps1 -Package 2.0.0   # também dist\MuteFlow-2.0.0-win-x64.zip
-.\install.ps1                # instala a partir de bin\ e inicia
-.\tests\shots.ps1            # renderizações de validação visual em tests\out\shots
-```
-Opções de linha de comando do `MuteFlow.exe`:
-```
---diag <arquivo>       endpoints, dispositivos do painel e estado de cada widget
---set on|off [arq]     liga/desliga os alto-falantes internos
---shots <pasta>        renderiza widgets, estilos, quadros das animações, painel e personalização
---export-icon <ico>    gera o ícone
+.\app\install.ps1     # the app, for the current user, without an administrator
 ```
 
-## Branches
-- **`main`**: versão pública. Gera um `.exe` comum e é a base das Releases.
-- **`personal`**: build de uso local para PCs com Smart App Control ativo e sem certificado de assinatura.
-  O mesmo código é compilado como DLL e hospedado pelo PowerShell do Windows. É uma solução temporária
-  de desenvolvimento, **não** é distribuída como instalador.
+To install a mod, create one in Windhawk (*Create a new mod*), paste a file of `mods\`, compile and enable it. The island needs both the 32-bit and the 64-bit builds, which Windhawk makes by itself.
 
-## Roteiro para uma distribuição pública limpa
-1. Assinar o `.exe` com um certificado de assinatura de código confiável (OV/EV ou Azure Trusted Signing).
-2. Empacotar em MSIX: instalação, atualização e remoção limpas, com início automático via `StartupTask`.
-3. Migrar o build para o SDK .NET (`.csproj`), com CI (GitHub Actions) gerando e assinando as releases.
-   Opcionalmente, ir para .NET 8 WPF.
+To compile the mods outside Windhawk: `tools/build-mod.sh vitra-dock both` (Git Bash).
+
+## Options
+The mods can be set in Windhawk or in the center. The center writes in `HKCU\Software\Vitra`, which has priority over Windhawk's settings and applies at once without an administrator. Resetting an option in the center goes back to its default.
+
+A profile (`.vitra`) is a text file with what differs from the defaults. It holds your rules and exceptions, but no devices, so look through it before sharing it.
+
+## Compatibility
+- Do not enable the original version of a part and Vitra's at once: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* or *Taskbar Dock Animation*.
+- Taskbar Styler themes work with the dock's background set to *Leave it to Windows or to a Taskbar Styler theme*.
+- File Explorer's inside belongs to *Windows 11 File Explorer Styler*. Vitra Glass leaves that window alone.
+- With Smart App Control on, Windows refuses unsigned programs. So the app is a library that Windows PowerShell loads, and no protection has to be turned off.
+
+## Licenses
+The repository is under the [GPL-3.0](LICENSE). `mods/vitra-animations.wh.cpp` and `mods/vitra-glass.wh.cpp` are under the MIT License, as in their headers. The work it builds upon is in [CREDITS.md](CREDITS.md).
+
+Parts of the code were written with the help of an AI assistant and tested on a real computer.

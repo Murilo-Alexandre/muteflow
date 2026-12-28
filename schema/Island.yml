@@ -41,7 +41,6 @@
     $name: "Island tint (%)"
     $name:pt-BR: "Tom da ilha (%)"
     $range: 0 200 5
-    $range: 0 200 5
     $description: "From 0 to 200. Less is clearer, more is easier to read"
     $description:pt-BR: "De 0 a 200. Menos fica mais claro, mais facilita a leitura"
   - glass.panelTint: 100

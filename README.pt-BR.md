@@ -1,0 +1,48 @@
+<p align="center"><img src="assets/vitra.svg" width="96" alt="Vitra"></p>
+<h1 align="center">Vitra</h1>
+<p align="center"><b>Windows, reimagined.</b><br><a href="README.md">English</a></p>
+
+Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no topo da tela, animações de janelas, vidro nas janelas e widgets flutuantes. Um aplicativo configura todas. Use uma, algumas ou todas.
+
+![A central](docs/center.png)
+
+> Ainda sem versão publicada. Por enquanto, é compilado a partir do código, para quem quiser testar.
+
+| Parte | O que é | Onde roda |
+|---|---|---|
+| **Vitra Dock** | A própria barra de tarefas como dock flutuante: desfoque, ampliação e uma onda de vidro líquido que sobe com os ícones | Mod do Windhawk |
+| **Vitra Ilha** | Relógio, central de controle, brilho de cada monitor, volume, mixer, mídia, notificações e ícones da bandeja. Recolhe para uma linha fina | Mod do Windhawk |
+| **Vitra Animações** | Abrir, fechar, minimizar, restaurar, maximizar e alternar janelas, com 14 estilos | Mod do Windhawk |
+| **Vitra Vidro** | Desfoque, acrílico, Mica ou cor sólida, para todas as janelas ou por aplicativo | Mod do Windhawk |
+| **MuteFlow** | Botão flutuante que permite ou bloqueia saídas de áudio, como em *Configurações › Som* | Aplicativo |
+| **Brilho** | Controle flutuante do brilho de cada monitor | Aplicativo |
+| **A central** | Todas as opções, presets, perfis e as configurações do Windows relacionadas, em português e inglês | Aplicativo |
+
+## Compilar
+Precisa do Windows 11 e do [Windhawk](https://windhawk.net) 1.7 ou mais novo. Não há mais nada para baixar: o aplicativo usa o compilador C# que vem com o Windows, e os mods, o que vem com o Windhawk.
+
+```powershell
+.\app\install.ps1     # o aplicativo, para o usuário atual, sem administrador
+```
+
+Para instalar um mod, crie um no Windhawk (*Criar um novo mod*), cole um arquivo de `mods\`, compile e habilite. A ilha precisa das versões de 32 e 64 bits, que o próprio Windhawk gera.
+
+Para compilar os mods fora do Windhawk: `tools/build-mod.sh vitra-dock both` (Git Bash).
+
+## Opções
+Os mods podem ser configurados no Windhawk ou na central. A central grava em `HKCU\Software\Vitra`, que tem prioridade sobre o Windhawk e vale na hora, sem administrador. Redefinir uma opção na central volta ao padrão dela.
+
+Um perfil (`.vitra`) é um arquivo de texto com o que difere do padrão. Ele guarda suas regras e exceções, mas nenhum dispositivo: dê uma olhada antes de compartilhar.
+
+## Compatibilidade
+- Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* ou *Taskbar Dock Animation*.
+- Os temas do Taskbar Styler funcionam com o fundo da dock em *Deixar com o Windows ou com um tema do Taskbar Styler*.
+- O interior do Explorador de Arquivos fica com o *Windows 11 File Explorer Styler*. O Vitra Vidro não mexe nessa janela.
+- Com o Smart App Control ativo, o Windows recusa programas sem assinatura. Por isso o aplicativo é uma biblioteca carregada pelo PowerShell do Windows, e nenhuma proteção precisa ser desligada.
+
+Mais sobre o widget de áudio em [docs/MUTEFLOW.pt-BR.md](docs/MUTEFLOW.pt-BR.md).
+
+## Licenças
+O repositório usa a [GPL-3.0](LICENSE). `mods/vitra-animations.wh.cpp` e `mods/vitra-glass.wh.cpp` usam a licença MIT, como está no início deles. Os trabalhos em que o Vitra se apoia estão em [CREDITS.md](CREDITS.md).
+
+Partes do código foram escritas com a ajuda de um assistente de IA e testadas em um computador real.

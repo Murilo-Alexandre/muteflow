@@ -1,4 +1,4 @@
-# MuteFlow
+# MuteFlow, o widget de áudio do Vitra
 
 Widgets flutuantes na área de trabalho que **permitem / não permitem** saídas de áudio do Windows:
 por padrão, os *Alto-falantes (Realtek(R) Audio)*. Fazem o mesmo que *Configurações › Som › Permitir* e
@@ -27,12 +27,12 @@ O visual sempre segue o estado real, inclusive quando ele muda pelo Windows: a n
 ## Onde fica cada coisa
 | O quê | Local |
 |---|---|
-| Código-fonte | `C:\dev\muteflow` |
-| Aplicativo instalado | `%LOCALAPPDATA%\Programs\MuteFlow` (`MuteFlow.dll`, `MuteFlow.ps1`, `MuteFlow.vbs`, ícone) |
+| Código-fonte | `app\src` |
+| Aplicativo instalado | `%LOCALAPPDATA%\Programs\Vitra` (`Vitra.dll`, `Vitra.ps1`, `Vitra.vbs`, ícone) |
 | Configurações e log | `%LOCALAPPDATA%\MuteFlow\settings.ini`, `MuteFlow.log` |
-| Início automático | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\MuteFlow` |
-| Atalho | Menu Iniciar › MuteFlow |
-| Desinstalar | Configurações › Aplicativos › Aplicativos instalados › MuteFlow |
+| Início automático | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Vitra` |
+| Atalho | Menu Iniciar › Vitra |
+| Desinstalar | Configurações › Aplicativos › Aplicativos instalados › Vitra |
 
 Tudo é instalado por usuário: nunca é preciso ser administrador.
 
@@ -41,16 +41,16 @@ O Smart App Control deste PC bloqueia qualquer `.exe` sem assinatura digital con
 essa proteção, a versão local é uma **DLL** carregada em memória pelo PowerShell do Windows, que é assinado pela Microsoft:
 
 ```
-wscript.exe MuteFlow.vbs                    (sem janela; usado pelo atalho e pela inicialização)
-  └─ powershell.exe -WindowStyle Hidden -STA -File MuteFlow.ps1
-       └─ Assembly.Load(MuteFlow.dll) → MuteFlow.Program.Main
+wscript.exe Vitra.vbs                    (sem janela; usado pelo atalho e pela inicialização)
+  └─ powershell.exe -WindowStyle Hidden -STA -File Vitra.ps1
+       └─ Assembly.Load(Vitra.dll) → MuteFlow.Program.Main
 ```
 
 Custos dessa escolha, medidos neste PC:
 - **Memória:** cerca de 85–95 MB privados, contra ~47 MB do antigo `.exe`. A diferença é o próprio PowerShell carregado.
 - **Inicialização:** cerca de 0,9 s até o widget aparecer.
 - **Processo:** no Gerenciador de Tarefas o app aparece como "Windows PowerShell".
-- **Ícone:** o atalho usa `MuteFlow.ico`.
+- **Ícone:** o atalho usa `Vitra.ico`.
 
 Animações, CPU ociosa e tempo de troca (~35 ms) não mudam: o código e a renderização são os mesmos.
 
@@ -67,13 +67,13 @@ Para publicar, falta:
 
 ## Desenvolvimento
 ```powershell
-.\build.ps1          # compila bin\MuteFlow.dll (csc.exe do Windows, sem SDK)
-.\install.ps1        # instala/atualiza, remove o antigo SpeakerToggle e inicia
-.\tests\shots.ps1    # compila e gera renderizações em tests\out\shots
-.\tests\live-all.ps1 # validação ao vivo (minimiza as janelas durante o teste e restaura no fim)
-.\tests\restart.ps1  # reinicia pelo inicializador real e confere posição, memória e CPU
+.\app\build.ps1          # compila bin\Vitra.dll (csc.exe do Windows, sem SDK)
+.\app\install.ps1        # instala/atualiza, substitui um MuteFlow já instalado e inicia
+.\app\tests\shots.ps1    # compila e gera renderizações em tests\out\shots
+.\app\tests\live-all.ps1 # validação ao vivo (minimiza as janelas durante o teste e restaura no fim)
+.\app\tests\restart.ps1  # reinicia pelo inicializador real e confere posição, memória e CPU
 ```
-Ferramentas pelo inicializador (`powershell -STA -File bin\MuteFlow.ps1 …`):
+Ferramentas pelo inicializador (`powershell -STA -File app\bin\Vitra.ps1 …`):
 ```
 --diag <arquivo>       endpoints, dispositivos do painel e estado de cada widget
 --set on|off [arq]     liga/desliga os alto-falantes Realtek pela linha de comando
