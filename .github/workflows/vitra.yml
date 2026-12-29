@@ -1,0 +1,121 @@
+# Builds Vitra, tests its installer in a clean Windows and, for a tag "v<version>", publishes the release.
+# The installed copies find it by themselves: they read vitra-update.json of the latest release.
+#
+# A new version: change VERSION, write notes/<version>.en.md and notes/<version>.pt-BR.md, and run tools/release.ps1.
+name: Vitra
+on:
+  push:
+    branches: [main, vitra]
+    tags: ['v*']
+    paths-ignore: ['**.md', 'docs/**', 'assets/**']
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
+
+jobs:
+  mods:
+    runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { mod: vitra-island, bits: 64 }
+          - { mod: vitra-island, bits: 32 }
+          - { mod: vitra-animations, bits: both }
+          - { mod: vitra-glass, bits: both }
+          - { mod: vitra-dock, bits: 64 }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      # The same code with the same compiler gives the same mod: it isn't built again.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4
+        id: built
+        with:
+          path: build/*.dll
+          key: ${{ matrix.mod }}-${{ matrix.bits }}-${{ hashFiles(format('mods/{0}.wh.cpp', matrix.mod), 'tools/build-mod.sh', 'tools/windhawk.json') }}
+      - name: Windhawk's compiler
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
+          $w = Get-Content tools\windhawk.json -Raw | ConvertFrom-Json
+          Invoke-WebRequest $w.url -OutFile "$env:RUNNER_TEMP\windhawk.exe" -UseBasicParsing
+          if ((Get-FileHash "$env:RUNNER_TEMP\windhawk.exe").Hash -ne $w.sha256) { throw 'Windhawk: not the expected file' }
+          Start-Process "$env:RUNNER_TEMP\windhawk.exe" '/S', '/STANDARD' -Wait
+          if (-not (Test-Path "$env:ProgramFiles\Windhawk\Compiler\bin\clang++.exe")) { throw 'No compiler' }
+      - name: Build
+        if: steps.built.outputs.cache-hit != 'true'
+        shell: bash
+        run: tools/build-mod.sh ${{ matrix.mod }} ${{ matrix.bits }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: mod-${{ matrix.mod }}-${{ matrix.bits }}
+          path: build/*.dll
+          if-no-files-found: error
+
+  test:
+    needs: mods
+    runs-on: windows-2025
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix: { which: [clean, over] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: mod-*, path: build, merge-multiple: true }
+      - run: python -m pip install --quiet pyyaml==6.0.2
+      - name: Install, update, refuse, go back, leave
+        shell: powershell
+        run: tools\test-setup.ps1 -Disposable -Which ${{ matrix.which }}
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: test
+    runs-on: windows-2025
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { pattern: mod-*, path: build, merge-multiple: true }
+      - run: python -m pip install --quiet pyyaml==6.0.2
+      - name: Package and sign
+        shell: powershell
+        env:
+          VITRA_SIGNING_KEY: ${{ secrets.VITRA_SIGNING_KEY }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $v = (Get-Content VERSION -Raw).Trim()
+          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, and VERSION says $v" }
+          tools\package.ps1 -Out release
+      - name: The installer that will be published, installed and removed
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'; $v = (Get-Content VERSION -Raw).Trim()
+          $p = Start-Process release\Vitra-Setup.exe '/S' -PassThru -Wait
+          if ($p.ExitCode -or (Get-ItemProperty HKLM:\SOFTWARE\Vitra).Version -ne $v) { Get-Content "$env:LOCALAPPDATA\MuteFlow\MuteFlow.log" -Tail 30; throw 'It was not installed' }
+          & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "$env:ProgramFiles\Vitra\Vitra.ps1" --uninstall --quiet
+          if ($LASTEXITCODE -or (Test-Path "$env:ProgramFiles\Vitra")) { throw 'It was not removed' }
+          Get-ChildItem release | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content "$env:RUNNER_TEMP\SHA256SUMS.txt" -Encoding ascii
+          Move-Item "$env:RUNNER_TEMP\SHA256SUMS.txt" release
+      - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
+        with:
+          subject-path: |
+            release/Vitra-Setup.exe
+            release/*.zip
+      # First as a draft with every file, and only then public: nobody finds it halfway.
+      - name: Publish
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          v=$(tr -d '\r\n' < VERSION)
+          { cat "notes/$v.pt-BR.md"; echo; cat notes/install.pt-BR.md; echo; echo '---'; echo; cat "notes/$v.en.md"; echo; cat notes/install.en.md; } > notes.md
+          gh release create "v$v" --draft --verify-tag --title "Vitra $v" --notes-file notes.md release/*
+          gh release edit "v$v" --draft=false --latest

@@ -1,0 +1,213 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Net;
+using System.Threading;
+using Microsoft.Win32;
+
+namespace Vitra.Setup
+{
+    /// <summary>Windhawk, the engine that Vitra's mods run on: found, or installed with its own official installer.</summary>
+    public static class Windhawk
+    {
+        const string App = @"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Windhawk";
+        public const string Mods = @"SOFTWARE\Windhawk\Engine\Mods", Writable = @"SOFTWARE\Windhawk\Engine\ModsWritable";
+        static readonly Version Least = new Version(1, 7);
+
+        public static RegistryKey Machine(RegistryView v = RegistryView.Registry64) { return RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, v); }
+
+        public static string Folder
+        {
+            get
+            {
+                foreach (var v in new[] { RegistryView.Registry64, RegistryView.Registry32 })
+                    using (var m = Machine(v)) using (var k = m.OpenSubKey(App))
+                    {
+                        string at = k == null ? null : k.GetValue("InstallLocation") as string;
+                        if (at != null && File.Exists(Path.Combine(at, "windhawk.exe"))) return at;
+                    }
+                return null;
+            }
+        }
+
+        public static Version Version
+        {
+            get
+            {
+                string f = Folder; if (f == null) return null;
+                var i = FileVersionInfo.GetVersionInfo(Path.Combine(f, "windhawk.exe")); return new Version(i.FileMajorPart, i.FileMinorPart, i.FileBuildPart);
+            }
+        }
+
+        public static bool Ready { get { var v = Version; return v != null && v >= Least; } }
+
+        /// <summary>Where Windhawk keeps the mods' files, as its own windhawk.ini says.</summary>
+        public static string Files
+        {
+            get
+            {
+                string f = Folder, ini = f == null ? null : Path.Combine(f, "windhawk.ini");
+                string line = ini != null && File.Exists(ini) ? File.ReadAllLines(ini).FirstOrDefault(l => l.StartsWith("AppDataPath=", StringComparison.OrdinalIgnoreCase)) : null;
+                return line == null ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Windhawk") : Environment.ExpandEnvironmentVariables(line.Substring(12).Trim());
+            }
+        }
+
+        public static List<string> Installed()
+        {
+            using (var m = Machine()) using (var k = m.OpenSubKey(Mods)) return k == null ? new List<string>() : k.GetSubKeyNames().ToList();
+        }
+
+        /// <summary>The mods that do the same as Vitra's, and are on: both at once would fight for the same windows.</summary>
+        public static List<string> Rivals()
+        {
+            var same = new[] { "mac-island-dock", "dynamic-island-for-windows", "windows-animations", "macos-minimize-animation", "translucent-windows", "taskbar-dock-animation", "taskbar-dock-animation-plus", "vitra-dock", "vitra-island", "vitra-animations", "vitra-glass", "vitra-desktop" };
+            var on = new List<string>();
+            using (var m = Machine())
+                foreach (var id in Installed().Where(x => same.Contains(x.StartsWith("local@") && !x.StartsWith("local@vitra-") ? x.Substring(6) : x)))
+                    using (var k = m.OpenSubKey(Mods + "\\" + id)) if (Convert.ToInt32(k.GetValue("Disabled", 0)) == 0) on.Add(id);
+            return on;
+        }
+
+        public static void Ensure(Manifest info)
+        {
+            if (Ready) return;
+            bool had = Folder != null;
+            Progress.Say(12, "Downloading Windhawk, from its official page", "Baixando o Windhawk, da página oficial");
+            string exe = Path.Combine(Where.Data, @"work\windhawk_setup.exe");
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
+            try { using (var w = new WebClient()) { w.Headers["User-Agent"] = "Vitra"; w.DownloadFile(info.WindhawkUrl, exe); } }
+            catch (WebException ex) { MuteFlow.Log.Error("Windhawk", ex); throw new SetupException("Windhawk couldn't be downloaded. Check the internet connection and try again.", "Não foi possível baixar o Windhawk. Confira a internet e tente de novo."); }
+            Package.Check(exe, info.WindhawkSha256);
+            Progress.Say(25, "Installing Windhawk", "Instalando o Windhawk");
+            using (var p = Process.Start(new ProcessStartInfo(exe, "/S /STANDARD") { UseShellExecute = false }))
+                if (!p.WaitForExit(10 * 60000)) throw new SetupException("Windhawk's installer took too long.", "O instalador do Windhawk demorou demais.");
+            for (int i = 0; i < 60 && !Ready; i++) Thread.Sleep(1000);
+            if (!Ready) throw new SetupException("Windhawk couldn't be installed.", "Não foi possível instalar o Windhawk.");
+            if (!had) using (var m = Machine()) using (var k = m.CreateSubKey(Where.Key)) k.SetValue("InstalledWindhawk", 1, RegistryValueKind.DWord);
+        }
+
+        public static bool Ours { get { return Convert.ToInt32(Where.Value("InstalledWindhawk") ?? 0) != 0 && Folder != null && Installed().All(x => x.StartsWith("local@vitra-")); } }
+
+        public static void Remove()
+        {
+            string exe = Path.Combine(Folder, "uninstall.exe");
+            if (!File.Exists(exe)) return;
+            // NSIS: run from its own folder (_?=), it can be waited for.
+            using (var p = Process.Start(new ProcessStartInfo(exe, "/S _?=" + Folder) { UseShellExecute = false })) p.WaitForExit(3 * 60000);
+        }
+    }
+
+    /// <summary>Vitra's four mods inside Windhawk.</summary>
+    public static class Mods
+    {
+        public static readonly string[] Ids = { "local@vitra-dock", "local@vitra-island", "local@vitra-animations", "local@vitra-glass" };
+
+        static string Dll(string bits, string name) { return Path.Combine(Windhawk.Files, @"Engine\Mods\" + bits, name); }
+        static string Source(string id) { return Path.Combine(Windhawk.Files, @"ModsSource\" + id + ".wh.cpp"); }
+
+        /// <summary>Puts in the mods that changed. The others, and every option and what was turned off, stay as they are.</summary>
+        public static void Apply(string home)
+        {
+            var all = (object[])Json.Map(File.ReadAllText(Path.Combine(home, @"mods\mods.json")))["mods"];
+            using (var m = Windhawk.Machine())
+                foreach (Dictionary<string, object> d in all)
+                {
+                    string id = (string)d["id"], name = (string)d["name"], version = (string)d["version"];
+                    var bits = ((object[])d["bits"]).Cast<string>().ToList();
+                    using (var k = m.CreateSubKey(Windhawk.Mods + "\\" + id))
+                    {
+                        string old = k.GetValue("LibraryFileName") as string; bool first = old == null;
+                        using (var s = k.CreateSubKey("Settings"))
+                        {
+                            var have = new HashSet<string>(s.GetValueNames(), StringComparer.OrdinalIgnoreCase);
+                            // Nothing set there: every option is at its default, given by name so that a new one gets its own.
+                            foreach (var x in (Dictionary<string, object>)d["settings"])
+                                if (!have.Contains(x.Key)) { if (x.Value is int) s.SetValue(x.Key, x.Value, RegistryValueKind.DWord); else s.SetValue(x.Key, Convert.ToString(x.Value, System.Globalization.CultureInfo.InvariantCulture)); }
+                        }
+                        if (!first && bits.All(b => File.Exists(Dll(b, old)) && Files.Hash(Dll(b, old)) == Files.Hash(Path.Combine(home, "mods", name + "." + b + ".dll")))) continue;
+                        if (first) k.SetValue("Disabled", 1, RegistryValueKind.DWord);
+                        string dll = id + "_" + version + "_" + new Random(Guid.NewGuid().GetHashCode()).Next(100000, 999999) + ".dll";
+                        foreach (var b in bits) { Directory.CreateDirectory(Path.GetDirectoryName(Dll(b, dll))); File.Copy(Path.Combine(home, "mods", name + "." + b + ".dll"), Dll(b, dll), true); }
+                        Directory.CreateDirectory(Path.GetDirectoryName(Source(id)));
+                        File.Copy(Path.Combine(home, "mods", name + ".wh.cpp"), Source(id), true);
+                        k.SetValue("Include", d["include"]); k.SetValue("Exclude", d["exclude"]); k.SetValue("Architecture", d["architecture"]); k.SetValue("Version", version);
+                        k.SetValue("LibraryFileName", dll);
+                        k.SetValue("SettingsChangeTime", (int)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds, RegistryValueKind.DWord);
+                        if (first) k.SetValue("Disabled", 0, RegistryValueKind.DWord);
+                    }
+                }
+        }
+
+        /// <summary>What the four are now, to be put back by Restore.</summary>
+        public static Dictionary<string, object> Snapshot()
+        {
+            var r = new Dictionary<string, object>();
+            using (var m = Windhawk.Machine())
+                foreach (var id in Ids)
+                    using (var k = m.OpenSubKey(Windhawk.Mods + "\\" + id))
+                    {
+                        if (k == null) { r[id] = null; continue; }
+                        r[id] = k.GetValueNames().ToDictionary(n => n, n => k.GetValue(n));
+                        string keep = Path.Combine(Where.Data, "previous"); Directory.CreateDirectory(keep);
+                        if (File.Exists(Source(id))) File.Copy(Source(id), Path.Combine(keep, id + ".wh.cpp"), true);
+                    }
+            return r;
+        }
+
+        public static void Restore(Dictionary<string, object> was)
+        {
+            foreach (var id in Ids)
+            {
+                object o; if (!was.TryGetValue(id, out o)) continue;
+                var values = o as Dictionary<string, object>;
+                if (values == null) { Remove(id); continue; }
+                using (var m = Windhawk.Machine()) using (var k = m.CreateSubKey(Windhawk.Mods + "\\" + id))
+                {
+                    if ((k.GetValue("LibraryFileName") as string) == (values.ContainsKey("LibraryFileName") ? values["LibraryFileName"] as string : null)) continue;
+                    foreach (var v in values) { if (v.Value is int) k.SetValue(v.Key, v.Value, RegistryValueKind.DWord); else k.SetValue(v.Key, Convert.ToString(v.Value)); }
+                    k.SetValue("SettingsChangeTime", (int)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalSeconds, RegistryValueKind.DWord);
+                }
+                string kept = Path.Combine(Where.Data, @"previous\" + id + ".wh.cpp");
+                if (File.Exists(kept)) File.Copy(kept, Source(id), true);
+            }
+        }
+
+        public static void Off(IEnumerable<string> ids, bool off)
+        {
+            using (var m = Windhawk.Machine()) foreach (var id in ids) using (var k = m.OpenSubKey(Windhawk.Mods + "\\" + id, true)) if (k != null) k.SetValue("Disabled", off ? 1 : 0, RegistryValueKind.DWord);
+        }
+
+        public static void Remove(string id)
+        {
+            using (var m = Windhawk.Machine())
+            {
+                Off(new[] { id }, true);
+                Thread.Sleep(700);
+                using (var k = m.OpenSubKey(Windhawk.Mods, true)) if (k != null) k.DeleteSubKeyTree(id, false);
+                using (var k = m.OpenSubKey(Windhawk.Writable, true)) if (k != null) k.DeleteSubKeyTree(id, false);
+            }
+            Setup.Files.Drop(Source(id));
+            Clean(id, null);
+        }
+
+        /// <summary>The files of older builds. One that a program still holds goes at the next restart.</summary>
+        public static void Clean(string id, string keep)
+        {
+            foreach (var b in new[] { "64", "32" })
+            {
+                string folder = Path.GetDirectoryName(Dll(b, "x")); if (!Directory.Exists(folder)) continue;
+                foreach (var f in Directory.GetFiles(folder, id + "_*.dll"))
+                    if (!string.Equals(Path.GetFileName(f), keep, StringComparison.OrdinalIgnoreCase) && !Setup.Files.Drop(f)) MoveFileEx(f, null, 4);
+            }
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern bool MoveFileEx(string a, string b, int flags);
+
+        public static void CleanAll()
+        {
+            using (var m = Windhawk.Machine()) foreach (var id in Ids) using (var k = m.OpenSubKey(Windhawk.Mods + "\\" + id)) if (k != null) Clean(id, k.GetValue("LibraryFileName") as string);
+        }
+    }
+}

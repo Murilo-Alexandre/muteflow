@@ -5,3 +5,4 @@ out/
 tests/out/
 *.tmp
 __pycache__/
+/updates/

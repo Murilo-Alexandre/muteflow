@@ -38,7 +38,7 @@ namespace Vitra
             {
                 try
                 {
-                    string home = Environment.GetEnvironmentVariable("VITRA_HOME") ?? ""; var g = typeof(IProps).GUID; IProps p;
+                    string home = Environment.GetEnvironmentVariable("VITRA_ROOT") ?? Environment.GetEnvironmentVariable("VITRA_HOME") ?? ""; var g = typeof(IProps).GUID; IProps p;
                     if (!File.Exists(Path.Combine(home, "Vitra.vbs")) || SHGetPropertyStoreForWindow(new WindowInteropHelper(w).Handle, ref g, out p) != 0) return;
                     Put(p, 2, "wscript.exe \"" + Path.Combine(home, "Vitra.vbs") + "\""); Put(p, 3, Path.Combine(home, "Vitra.ico") + ",0"); Put(p, 4, "Vitra"); Put(p, 5, Id);
                     Marshal.ReleaseComObject(p);

@@ -17,8 +17,6 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyDescription("Vitra: Windows, reimagined.")]
 [assembly: AssemblyProduct("Vitra")]
 [assembly: AssemblyCopyright("Vitra")]
-[assembly: AssemblyVersion("3.0.1.0")]
-[assembly: AssemblyFileVersion("3.0.1.0")]
 
 namespace MuteFlow
 {
@@ -30,6 +28,10 @@ namespace MuteFlow
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Error("Unhandled", e.ExceptionObject as Exception);
             try
             {
+                if (args.Length > 0 && args[0] == "--setup") return Vitra.Setup.Machine.Run(args);
+                if (args.Length > 0 && (args[0] == "--install" || args[0] == "--uninstall")) return Vitra.Setup.Flow.Run(args);
+                if (args.Length > 0 && args[0] == "--check-updates") return Vitra.Setup.Updates.Background(args.Contains("--now"));
+                if (args.Length > 0 && args[0] == "--updated") return RunUi(false, args.Contains("--center"), false, args.Contains("--music"), true);
                 if (args.Length > 0 && args[0] == "--probe") return RunUi(true, false);
                 if (args.Length > 0 && args[0] == "--startup") return RunUi(false, false);
                 if (args.Length > 0 && args[0] == "--player") return RunUi(false, false, true);
@@ -44,14 +46,17 @@ namespace MuteFlow
             }
         }
 
-        static int RunUi(bool probe, bool central, bool player = false, bool music = false)
+        static int RunUi(bool probe, bool central, bool player = false, bool music = false, bool wait = false)
         {
             bool created;
             Vitra.Identity.Process();
             using (var mutex = new Mutex(true, probe ? @"Local\MuteFlow-probe" : @"Local\MuteFlow-7E1C2B54", out created))
             {
+                // A new version, opened by the old one on its way out.
+                if (wait && !created) try { created = mutex.WaitOne(20000); } catch (AbandonedMutexException) { created = true; }
                 var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-show-center");
                 var showPlayer = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-show-player"); // the island sets it too
+                var again = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-restart"); // an update was installed
                 if (!created) { if (central) show.Set(); if (player) showPlayer.Set(); return 0; } // already running
 
                 Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline),
@@ -70,7 +75,8 @@ namespace MuteFlow
                     {
                         host.Start();
                         ThreadPool.RegisterWaitForSingleObject(showPlayer, (o, late) => app.Dispatcher.BeginInvoke(new Action(host.ShowPlayer)), null, -1, false);
-                        if (central) host.ShowCentral();
+                        ThreadPool.RegisterWaitForSingleObject(again, (o, late) => app.Dispatcher.BeginInvoke(new Action(() => host.Restart(false))), null, -1, false);
+                        if (central) host.ShowCentral(wait ? "updates" : null);
                         else if (player) host.ShowPlayer();
                         else if (!probe && !host.Needed) { app.Shutdown(); return; }
                         ThreadPool.RegisterWaitForSingleObject(show, (o, late) => app.Dispatcher.BeginInvoke(new Action(() => host.ShowCentral())), null, -1, false);

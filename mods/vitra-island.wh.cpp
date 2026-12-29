@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.0.1
+// @version         1.0.2
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe
@@ -82500,13 +82500,17 @@ MediaPlayerRects MediaPlayerLayout(int style,
 // empty without the app (the button isn't there then).
 const std::wstring& VitraPlayerPath() {
     static const std::wstring path = [] {
-        WCHAR text[MAX_PATH] = L"";
-        const DWORD size = ExpandEnvironmentStringsW(
-            L"%LOCALAPPDATA%\\Programs\\Vitra\\Vitra.vbs", text, MAX_PATH);
-        return size && size <= MAX_PATH &&
-                       GetFileAttributesW(text) != INVALID_FILE_ATTRIBUTES
-                   ? std::wstring(text)
-                   : std::wstring();
+        // (Installed for the computer; in the user's own folder until 3.0.1.)
+        for (PCWSTR place : {L"%ProgramW6432%\\Vitra\\Vitra.vbs",
+                             L"%LOCALAPPDATA%\\Programs\\Vitra\\Vitra.vbs"}) {
+            WCHAR text[MAX_PATH] = L"";
+            const DWORD size = ExpandEnvironmentStringsW(place, text, MAX_PATH);
+            if (size && size <= MAX_PATH &&
+                GetFileAttributesW(text) != INVALID_FILE_ATTRIBUTES) {
+                return std::wstring(text);
+            }
+        }
+        return std::wstring();
     }();
     return path;
 }

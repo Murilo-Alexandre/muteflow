@@ -244,6 +244,15 @@ namespace MuteFlow
             settings.Activate();
         }
 
+        /// <summary>The version that was just installed takes this one's place.</summary>
+        public void Restart(bool center)
+        {
+            string root = Environment.GetEnvironmentVariable("VITRA_ROOT");
+            if (root == null || (!center && central != null && central.IsActive)) return; // in use: it says there that a restart is due
+            System.Diagnostics.Process.Start("wscript.exe", "\"" + System.IO.Path.Combine(root, "Vitra.vbs") + "\" --updated" + (center || central != null ? " --center" : "") + (KeepMusic ? " --music" : ""));
+            Quit();
+        }
+
         public void Quit()
         {
             reconcile.Stop();

@@ -209,6 +209,8 @@ namespace MuteFlow
     public static class Log
     {
         static readonly object Gate = new object();
+        /// <summary>Another place for it: the installation's own (null: the user's).</summary>
+        public static string Folder;
 
         public static void Info(string message) { Write("INFO ", message); }
 
@@ -223,8 +225,9 @@ namespace MuteFlow
             {
                 lock (Gate)
                 {
-                    Directory.CreateDirectory(Config.Dir);
-                    string path = Path.Combine(Config.Dir, "MuteFlow.log");
+                    string at = Folder ?? Config.Dir;
+                    Directory.CreateDirectory(at);
+                    string path = Path.Combine(at, Folder == null ? "MuteFlow.log" : "setup.log");
                     var fi = new FileInfo(path);
                     if (fi.Exists && fi.Length > 256 * 1024) fi.Delete();
                     File.AppendAllText(path, DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss.fff") + " " + level + " " + message + Environment.NewLine, Encoding.UTF8);
@@ -247,7 +250,7 @@ namespace MuteFlow
         {
             get
             {
-                string home = Environment.GetEnvironmentVariable("VITRA_HOME");
+                string home = Environment.GetEnvironmentVariable("VITRA_ROOT") ?? Environment.GetEnvironmentVariable("VITRA_HOME");
                 if (!string.IsNullOrEmpty(home))
                     return "wscript.exe \"" + Path.Combine(home, "Vitra.vbs") + "\" --startup";
                 var entry = System.Reflection.Assembly.GetEntryAssembly();

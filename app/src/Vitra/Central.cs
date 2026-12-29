@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Threading;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -167,6 +168,7 @@ namespace Vitra
             NavItem("Cursors", Store.Get("Cursors").Name.ToString(), "M4,2.6 L12.6,7.4 L8.6,8.6 L6.6,12.6 Z");
             NavItem("widgets", "Widgets", "M2.2,6.1 L4.4,6.1 L8,3 L8,13 L4.4,9.9 L2.2,9.9 Z M10.6,5.6 A3.3,3.3 0 0 1 10.6,10.4");
             NavItem("windows", "Windows", "M3,3.6 L7.4,3 L7.4,7.6 L3,7.6 Z M8.6,2.9 L13.4,2.3 L13.4,7.6 L8.6,7.6 Z M3,8.8 L7.4,8.8 L7.4,13 L3,12.5 Z M8.6,8.8 L13.4,8.8 L13.4,13.8 L8.6,13.2 Z");
+            NavItem("updates", Lang.T("Updates", "Atualizações"), "M13,8 A5,5 0 1 1 11.3,4.2 M11.6,1.8 L11.6,4.6 L8.8,4.6");
             NavItem("about", Lang.T("About", "Sobre"), "M8,2.5 A5.5,5.5 0 1 0 8.001,2.5 Z M8,7.2 L8,11 M8,5 L8,5.1");
             Go(current);
         }
@@ -220,7 +222,7 @@ namespace Vitra
             UIElement body;
             var m = Store.Modules.FirstOrDefault(x => x.Id == current);
             if (m != null) body = ModulePage(m);
-            else body = current == "profiles" ? ProfilesPage() : current == "widgets" ? WidgetsPage() : current == "windows" ? WindowsPage() : current == "about" ? AboutPage() : HomePage();
+            else body = current == "profiles" ? ProfilesPage() : current == "widgets" ? WidgetsPage() : current == "windows" ? WindowsPage() : current == "updates" ? UpdatesPage() : current == "about" ? AboutPage() : HomePage();
             page.Children.Add(body);
             var sv = Scroller(body);
             if (sv != null && offset > 0) { sv.UpdateLayout(); sv.ScrollToVerticalOffset(offset); }
@@ -276,12 +278,12 @@ namespace Vitra
             return sp;
         }
 
-        static Border Card(UIElement child)
+        internal static Border Card(UIElement child)
         {
             return new Border { Child = child, CornerRadius = new CornerRadius(13), Background = Theme.Brush("#10FFFFFF"), BorderBrush = Theme.Brush("#16FFFFFF"), BorderThickness = new Thickness(1), Padding = new Thickness(16, 11, 14, 11), Margin = new Thickness(0, 0, 14, 7) };
         }
 
-        static Border Push(string label, Action click, bool strong = false)
+        internal static Border Push(string label, Action click, bool strong = false)
         {
             var t = Ui.Text(label, 12.5, strong ? "#FFFFFF" : "#DDE4F2", FontWeights.SemiBold);
             t.HorizontalAlignment = HorizontalAlignment.Center; t.VerticalAlignment = VerticalAlignment.Center;
@@ -290,7 +292,7 @@ namespace Vitra
             return b;
         }
 
-        static Grid Line(string label, string hint, UIElement control)
+        internal static Grid Line(string label, string hint, UIElement control)
         {
             var g = new Grid();
             g.ColumnDefinitions.Add(new ColumnDefinition());
@@ -305,7 +307,7 @@ namespace Vitra
             return g;
         }
 
-        static Toggle Switch(bool on, Action<bool> set)
+        internal static Toggle Switch(bool on, Action<bool> set)
         {
             var t = new Toggle { VerticalAlignment = VerticalAlignment.Center };
             t.SetOn(on, false);
@@ -600,7 +602,8 @@ namespace Vitra
         UIElement HomePage()
         {
             var sp = new StackPanel();
-            sp.Children.Add(Head(Lang.T("Your Windows, as you like it", "Seu Windows, do seu jeito"), Lang.T("Each part works by itself. Turn on only what you want; everything applies at once.", "Cada parte funciona sozinha. Ligue só o que quiser; tudo vale na hora.")));
+            if (Setup.Updates.IsNew(Setup.Updates.Known())) { var up = Card(Line(string.Format(Lang.T("Vitra {0} is available", "O Vitra {0} está disponível"), Setup.Updates.Known().Version), null, Push(Lang.T("See", "Ver"), () => Go("updates")))); sp.Children.Add(up); }
+            sp.Children.Insert(0, Head(Lang.T("Your Windows, as you like it", "Seu Windows, do seu jeito"), Lang.T("Each part works by itself. Turn on only what you want; everything applies at once.", "Cada parte funciona sozinha. Ligue só o que quiser; tudo vale na hora.")));
             foreach (var one in Store.Modules)
             {
                 var m = one;
@@ -788,11 +791,64 @@ namespace Vitra
             return Scroll(sp);
         }
 
+        // ------------------------------------------------------------------ updates
+
+        static Setup.Manifest found; static bool working; static string news; // of this run: they outlive a visit to another page
+
+        UIElement UpdatesPage()
+        {
+            var sp = new StackPanel(); var last = Setup.Updates.Last;
+            if (found == null) found = Setup.Updates.Known();
+            bool isNew = Setup.Updates.IsNew(found), can = Setup.Updates.Can, old = can && Setup.Where.Mine < Setup.Where.Installed;
+            sp.Children.Add(Head(Lang.T("Updates", "Atualizações"), Lang.T("New versions come from Vitra's page on GitHub, and are only installed with its signature.", "As novas versões vêm da página do Vitra no GitHub e só são instaladas com a assinatura dele.")));
+            var status = Ui.Text(news ?? (old ? Lang.T("Installed: open Vitra again to use it", "Instalada: abra o Vitra de novo para usá-la") : isNew ? Lang.T("There is a new version", "Há uma versão nova") : last == null ? Lang.T("Not checked yet", "Ainda não verificado") : Lang.T("Vitra is up to date", "O Vitra está atualizado")), 14, Ink, FontWeights.SemiBold);
+            status.TextWrapping = TextWrapping.Wrap;
+            var numbers = Ui.Text(Lang.T("Installed: ", "Instalada: ") + Setup.Updates.Installed + (found == null ? "" : Lang.T("   ·   Available: ", "   ·   Disponível: ") + found.Version) + (last == null ? "" : Lang.T("   ·   Checked: ", "   ·   Verificado: ") + last.Value.ToString("g")), 12, Soft, FontWeights.Normal);
+            numbers.Margin = new Thickness(0, 3, 0, 0);
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(status); words.Children.Add(numbers);
+            var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.Children.Add(words);
+            UIElement button = null;
+            if (old) button = Push(Lang.T("Open again", "Abrir de novo"), () => host.Restart(true), true);
+            else if (!working && isNew && can) button = Push(Lang.T("Update now", "Atualizar agora"), () => Work(say =>
+            {
+                var m = found; Setup.Updates.Download(m, n => say(Lang.T("Downloading: ", "Baixando: ") + n + "%"));
+                string bad = Setup.Updates.Install(p => say(p.Text)); if (bad == null) Dispatcher.BeginInvoke(new Action(() => host.Restart(true)));
+                return bad;
+            }), true);
+            else if (!working) button = Push(Lang.T("Check now", "Verificar agora"), () => Work(say => { say(Lang.T("Checking…", "Verificando…")); found = Setup.Updates.Check(); return null; }));
+            if (button != null) { Grid.SetColumn(button, 1); g.Children.Add(button); }
+            tell = status; sp.Children.Add(Card(g));
+            sp.Children.Add(Card(Line(Lang.T("Update by itself", "Atualizar automaticamente"), Lang.T("Looks for a new version every six hours, downloads it and installs it while you aren't using the computer. Nothing stays open for this", "Procura uma versão nova a cada seis horas, baixa e instala enquanto você não está usando o computador. Nada fica aberto só para isso"), Switch(Setup.Updates.Auto, v => Setup.Updates.Auto = v))));
+            if (!can) sp.Children.Add(Card(Line(Lang.T("This copy doesn't update by itself", "Esta cópia não se atualiza sozinha"), Lang.T("It wasn't put in by the installer. Get the installer once, and the next versions come here", "Ela não foi colocada pelo instalador. Baixe o instalador uma vez, e as próximas versões chegam por aqui"), Push(Lang.T("Open", "Abrir"), () => Open("https://github.com/" + Setup.Updates.Repository + "/releases/latest")))));
+            if (found != null)
+            {
+                sp.Children.Add(Heading(string.Format(Lang.T("What is new in {0}", "Novidades da {0}"), found.Version)));
+                var t = Ui.Text(found.Notes.Trim(), 13, "#D5DBE8", FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; t.LineHeight = 21; sp.Children.Add(Card(t));
+            }
+            return Scroll(sp);
+        }
+
+        TextBlock tell;
+
+        /// <summary>Off the window's thread, saying how it goes; the page is drawn again at the end.</summary>
+        void Work(Func<Action<string>, string> what)
+        {
+            if (working) return; working = true; news = null; Go("updates");
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                string bad;
+                try { bad = what(s => Dispatcher.BeginInvoke(new Action(() => { news = s; if (tell != null) tell.Text = s; }))); }
+                catch (System.Net.WebException ex) { Log.Info("Updates: " + ex.Message); bad = Lang.T("GitHub didn't answer. Check the internet connection.", "O GitHub não respondeu. Confira a internet."); }
+                catch (Exception ex) { Log.Error("Updates", ex); bad = ex.Message; }
+                Dispatcher.BeginInvoke(new Action(() => { working = false; news = bad; if (current == "updates") Go("updates"); news = null; }));
+            });
+        }
+
         UIElement AboutPage()
         {
             var sp = new StackPanel();
             sp.Children.Add(new Logo { Width = 96, Height = 96, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 4, 0, 10) });
-            sp.Children.Add(Head("Vitra", "Windows, reimagined."));
+            sp.Children.Add(Head("Vitra " + Setup.Updates.Installed, "Windows, reimagined."));
             Action<string, string, string> credit = (what, who, link) =>
             {
                 var c = Card(Line(what, who, Push(Lang.T("Open", "Abrir"), () => Open(link))));
