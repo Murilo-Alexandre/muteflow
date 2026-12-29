@@ -9,7 +9,7 @@
 // @github          https://github.com/Murilo-Alexandre
 // @include         *
 // @license         MIT
-// @compilerOptions -ldwmapi -luxtheme -lcomctl32 -lgdi32 -ld2d1 -lmsimg32 -lshcore -lversion -ladvapi32 -ffp-exception-behavior=maytrap
+// @compilerOptions -ldwmapi -luxtheme -lcomctl32 -lgdi32 -ld2d1 -lmsimg32 -lshcore -lversion -ladvapi32 -lole32 -loleaut32 -lruntimeobject -lpsapi -ffp-exception-behavior=maytrap
 // ==/WindhawkMod==
 
 // Derived from Translucent Windows 1.8.2, Copyright (c) Undisputed00x
@@ -35,9 +35,11 @@ Blur (AccentBlurBehind), Acrylic, Mica and Mica Alt.
   window opacity are set separately. Every app can have its own rule.
 
 ## File Explorer
-File Explorer windows are left to [Windows 11 File Explorer
-Styler](https://windhawk.net/mods/windows-11-file-explorer-styler), which can
-also make the tabs, the address bar and the command bar translucent.
+File Explorer gets the same effect all over the window in dark mode: tabs,
+address bar, command bar, navigation pane and files. It has its own switch. When
+[Windows 11 File Explorer
+Styler](https://windhawk.net/mods/windows-11-file-explorer-styler) is running,
+its windows are left to it.
 
 ## Known limits
 Browsers and most Electron apps paint an opaque background: only their frame can
@@ -45,8 +47,8 @@ be glass. For those, use the opacity of the whole window.
 
 ## Português
 Desfoque, acrílico, mica e tom nas janelas, com regras por aplicativo. Todas as
-opções têm nome e descrição em português. As janelas do Explorador de Arquivos
-ficam com o File Explorer Styler.
+opções têm nome e descrição em português. No modo escuro, o Explorador de
+Arquivos recebe o efeito na janela toda, com chave própria.
 */
 // ==/WindhawkModReadme==
 
@@ -169,6 +171,22 @@ ficam com o File Explorer Styler.
     $name:pt-BR: "Aplicar a menus, listas e dicas clássicos"
   $name: "Menus and tooltips"
   $name:pt-BR: "Menus e dicas"
+- explorer:
+  - enabled: true
+    $name: "Glass in File Explorer"
+    $name:pt-BR: "Vidro no Explorador de Arquivos"
+    $description: "Tabs, bars, navigation pane and files, in dark mode. A change takes full effect when File Explorer restarts"
+    $description:pt-BR: "Abas, barras, painel de navegação e arquivos, no modo escuro. A mudança vale por completo quando o Explorador reinicia"
+  $name: "File Explorer"
+  $name:pt-BR: "Explorador de Arquivos"
+- store:
+  - enabled: true
+    $name: "Glass in Settings and Calculator"
+    $name:pt-BR: "Vidro em Configurações e Calculadora"
+    $description: "Windows' own acrylic, seeing what is behind the window. Windows shows a plain color while the window is inactive. Counts from the next time the app opens; other Store apps get it with a rule"
+    $description:pt-BR: "O acrílico do próprio Windows, que mostra o que está atrás da janela. Com a janela inativa, o Windows usa uma cor lisa. Vale na próxima vez que o app abrir; outros apps da Loja recebem com uma regra"
+  $name: "Settings and Calculator"
+  $name:pt-BR: "Configurações e Calculadora"
 - controls:
   - render: auto
     $name: "Redraw classic controls for transparency"
@@ -255,6 +273,20 @@ ficam com o File Explorer Styler.
 #include <wrl.h>
 #include <ShellScalingApi.h>
 
+#ifdef _WIN64
+#include <ocidl.h>
+#include <psapi.h>
+#include <xamlom.h>
+#undef GetCurrentTime
+#include <winrt/Microsoft.UI.Xaml.Controls.h>
+#include <winrt/Microsoft.UI.Xaml.Media.h>
+#include <winrt/Windows.Foundation.h>
+#include <winrt/Windows.UI.h>
+#include <winrt/Windows.UI.Xaml.Controls.h>
+#include <winrt/Windows.UI.Xaml.Media.h>
+#include <vector>
+#endif
+
 #define RECTWIDTH(lprc)     ((lprc)->right - (lprc)->left)
 #define RECTHEIGHT(lprc)    ((lprc)->bottom - (lprc)->top)
 
@@ -322,6 +354,22 @@ std::wstring g_LastThemePath = GetCurrentWindowsThemePath();
 BOOL g_InsideTaskMgrProc = FALSE;
 
 BOOL g_InsideExplorerProc = FALSE;
+BOOL g_ExplorerGlass = FALSE;
+constexpr auto kAppliedProp = L"vitra-glass.applied";
+#ifdef _WIN64
+namespace ExplorerXaml { void Start(); }
+namespace StoreXaml { void Start(HWND window); }
+bool g_storeGlass = false;
+#ifdef DEV_LOG
+void Note(LPCWSTR format, ...)
+{
+    WCHAR text[600]; va_list a; va_start(a, format); _vsnwprintf_s(text, 600, _TRUNCATE, format, a); va_end(a);
+    if (FILE* f = _wfopen(DEV_DIR L"vitra-glass.log", L"a")) { fwprintf(f, L"%u %u %s\n", GetTickCount(), GetCurrentProcessId(), text); fclose(f); }
+}
+#else
+#define Note Wh_Log
+#endif
+#endif
 
 using PUNICODE_STRING = PVOID;
 constexpr auto MENUPOPUP_CLASS = L"#32768";
@@ -571,9 +619,10 @@ BOOL IsWindowEligible(HWND hWnd)
     
     LONG_PTR styleEx = GetWindowLongPtrW(hWnd, GWL_EXSTYLE);
     LONG_PTR style = GetWindowLongPtrW(hWnd, GWL_STYLE);
-    // File Explorer belongs to its own styler, and the shell has no windows
-    // for this. Pictures of windows being animated already have the effect.
-    if (g_InsideExplorerProc && !IsWindowClass(hWnd, L"#32770") && !IsWindowClass(hWnd, L"OperationStatusWindow"))
+    // The shell has no other windows for this: not the taskbar nor the desktop.
+    // Pictures of windows being animated already have the effect.
+    if (g_InsideExplorerProc && !IsWindowClass(hWnd, L"#32770") && !IsWindowClass(hWnd, L"OperationStatusWindow") &&
+        !(g_ExplorerGlass && IsWindowClass(hWnd, L"CabinetWClass")))
         return FALSE;
     if (GetPropW(hWnd, L"vitra-animations.AnimationGhostV1") || GetPropW(hWnd, L"vitra-animations.SwitchAnimationGhostV1"))
         return FALSE;
@@ -838,6 +887,10 @@ D2D1_COLOR_F IsAccentColorPossibleD2D(BYTE R, BYTE G, BYTE B, AccentColorShade A
 
 HRESULT WINAPI HookedDwmSetWindowAttribute(HWND hWnd, DWORD dwAttribute, LPCVOID pvAttribute, DWORD cbAttribute)
 {    
+    // Newer apps ask for a backdrop of their own while the window is still
+    // cloaked, which would replace the blur it already has.
+    if ((dwAttribute == DWMWA_SYSTEMBACKDROP_TYPE || dwAttribute == DWMWA_USE_HOSTBACKDROPBRUSH) && GetPropW(hWnd, kAppliedProp) == (HANDLE)1)
+        return S_OK;
     if((dwAttribute != DWMWA_SYSTEMBACKDROP_TYPE && dwAttribute != DWMWA_USE_HOSTBACKDROPBRUSH && dwAttribute != DWMWA_WINDOW_CORNER_PREFERENCE) || !IsWindowEligible(hWnd))
         return DwmSetWindowAttribute_orig(hWnd, dwAttribute, pvAttribute, cbAttribute);
     
@@ -865,7 +918,7 @@ HRESULT WINAPI HookedDwmSetWindowAttribute(HWND hWnd, DWORD dwAttribute, LPCVOID
 
 HRESULT WINAPI HookedDwmExtendFrameIntoClientArea(HWND hWnd, const MARGINS* pMarInset)
 {
-    if(!g_settings.WholeWindow || g_settings.BgType == g_settings.Default || !IsWindowEligible(hWnd))
+    if(!g_settings.WholeWindow || g_settings.BgType == g_settings.Default || (!GetPropW(hWnd, kAppliedProp) && !IsWindowEligible(hWnd)))
         [[clang::musttail]]return DwmExtendFrameIntoClientArea_orig(hWnd, pMarInset);
     
     if(!IsWindowClass(hWnd, L"CASCADIA_HOSTING_WINDOW_CLASS")) {
@@ -5238,7 +5291,6 @@ struct Look {
 Look g_active, g_inactive;
 int g_corners = 0, g_borderMode = 0;
 COLORREF g_borderColor = 0;
-constexpr auto kAppliedProp = L"vitra-glass.applied";
 constexpr auto kLayeredProp = L"vitra-glass.layered";
 
 VOID SetAccent(HWND hWnd, INT state, COLORREF color)
@@ -5343,6 +5395,14 @@ VOID ApplyLook(HWND hWnd, BOOL active)
     // Windows Terminal and Store frames only take the system effects.
     BOOL systemOnly = IsWindowClass(hWnd, L"CASCADIA_HOSTING_WINDOW_CLASS") || IsWindowClass(hWnd, L"ApplicationFrameWindow");
     auto type = look.type;
+    // Control Panel's window has no tabs, and its pages aren't readable on glass.
+    if (g_InsideExplorerProc && IsWindowClass(hWnd, L"CabinetWClass")) {
+        if (!g_ExplorerGlass || FindWindowExW(hWnd, nullptr, L"WorkerW", nullptr))
+            type = Settings::Default;
+        #ifdef _WIN64
+            else ExplorerXaml::Start();
+        #endif
+    }
 
     if (g_IsSysThemeDarkMode && type != Settings::Default && (g_settings.FillBg || flyout))
         DwmSetWindowAttribute(hWnd, DWMWA_USE_IMMERSIVE_DARK_MODE, &ENABLE, sizeof(UINT));
@@ -5399,6 +5459,328 @@ VOID ApplyLook(HWND hWnd, BOOL active)
     SetWindowOpacity(hWnd, look.windowOpacity);
 }
 
+#ifdef _WIN64
+// File Explorer's tabs and bars are WinUI 3, with an opaque background each.
+// Windows' own XAML diagnostics (the interface of the visual tree tools) tells
+// when those parts are created, and here they lose the background. Nothing else
+// of theirs changes.
+namespace ExplorerXaml
+{
+namespace mux = winrt::Microsoft::UI::Xaml;
+
+struct Part { winrt::weak_ref<mux::FrameworkElement> element; mux::Media::Brush before{nullptr}; DWORD thread; int64_t watch; };
+SRWLOCK g_lock = SRWLOCK_INIT;
+std::vector<Part> g_parts;
+std::atomic<bool> g_started, g_stopping;
+winrt::com_ptr<IXamlDiagnostics> g_diagnostics;
+
+// Of the same object, in microsoft-ui-xaml (MIT) but not in the SDK: lets go
+// of an element that was told, which would be kept alive otherwise.
+struct __declspec(uuid("735941a2-3ee3-495a-8da9-972627003075")) ITestHooks : IUnknown
+{
+    virtual HRESULT STDMETHODCALLTYPE UnregisterInstance(InstanceHandle handle) = 0;
+    virtual HRESULT STDMETHODCALLTYPE TryGetDispatcherQueueForObject(InstanceHandle handle, void** queue) = 0;
+};
+constexpr GUID kTestHooks = {0x735941a2, 0x3ee3, 0x495a, {0x8d, 0xa9, 0x97, 0x26, 0x27, 0x00, 0x30, 0x75}};
+winrt::com_ptr<ITestHooks> g_hooks;
+
+mux::Media::Brush Background(const mux::FrameworkElement& e)
+{
+    if (auto panel = e.try_as<mux::Controls::Panel>()) return panel.Background();
+    return e.as<mux::Controls::Control>().Background();
+}
+void Background(const mux::FrameworkElement& e, const mux::Media::Brush& brush)
+{
+    if (auto panel = e.try_as<mux::Controls::Panel>()) panel.Background(brush);
+    else e.as<mux::Controls::Control>().Background(brush);
+}
+
+bool Opaque(LPCWSTR name)
+{
+    for (auto known : {L"TabContainerGrid", L"NavigationBarControlGrid", L"CommandBarControlRootGrid", L"HomeViewRootGrid", L"GalleryRootGrid", L"DetailsViewControlRootGrid"})
+        if (!wcscmp(name, known)) return true;
+    return false;
+}
+
+mux::DependencyProperty BackgroundOf(const mux::FrameworkElement& e)
+{
+    return e.try_as<mux::Controls::Panel>() ? mux::Controls::Panel::BackgroundProperty() : mux::Controls::Control::BackgroundProperty();
+}
+
+// (File Explorer sets some of them again once the window is ready.)
+void OnBackground(const mux::DependencyObject& sender, const mux::DependencyProperty&)
+{
+    if (g_stopping) return;
+    try {
+        auto element = sender.as<mux::FrameworkElement>();
+        auto solid = Background(element).try_as<mux::Media::SolidColorBrush>();
+        if (!solid || solid.Color().A) Background(element, mux::Media::SolidColorBrush(winrt::Windows::UI::Color{0, 0, 0, 0}));
+    } catch (...) {}
+}
+
+void Clear(InstanceHandle handle)
+{
+    winrt::Windows::Foundation::IInspectable object;
+    if (FAILED(g_diagnostics->GetIInspectableFromHandle(handle, reinterpret_cast<::IInspectable**>(winrt::put_abi(object)))) || !object)
+        return;
+    auto element = object.try_as<mux::FrameworkElement>();
+    if (!element || (!element.try_as<mux::Controls::Panel>() && !element.try_as<mux::Controls::Control>())) return;
+    Note(L"cleared %s", object ? winrt::get_class_name(object).c_str() : L"");
+    Part part{winrt::make_weak(element), Background(element), GetCurrentThreadId(), 0};
+    Background(element, mux::Media::SolidColorBrush(winrt::Windows::UI::Color{0, 0, 0, 0}));
+    part.watch = element.RegisterPropertyChangedCallback(BackgroundOf(element), OnBackground);
+    AcquireSRWLockExclusive(&g_lock);
+    std::erase_if(g_parts, [](const Part& p) { return p.thread == GetCurrentThreadId() && !p.element.get(); });
+    g_parts.push_back(std::move(part));
+    ReleaseSRWLockExclusive(&g_lock);
+}
+
+// Both objects live as long as the mod: counting them has no use.
+struct Watcher : IVisualTreeServiceCallback2
+{
+    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (id != __uuidof(IUnknown) && id != __uuidof(IVisualTreeServiceCallback) && id != __uuidof(IVisualTreeServiceCallback2)) { *out = nullptr; return E_NOINTERFACE; }
+        *out = this;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnVisualTreeChange(ParentChildRelation relation, VisualElement element, VisualMutationType type) override
+    {
+        // The command bar's own panel has no name on newer versions.
+        static thread_local InstanceHandle bar;
+        if (type == Add && element.Type && wcsstr(element.Type, L"FileExplorerExtensions.CommandBarControl")) bar = element.Handle;
+        const bool inBar = type == Add && ((bar && relation.Parent == bar) || (element.Type && !wcscmp(element.Type, L"Microsoft.UI.Xaml.Controls.CommandBar")));
+        if (type == Add && !g_stopping && (inBar || (element.Name && Opaque(element.Name))))
+            try { Clear(element.Handle); } catch (...) { Note(L"%08X", (unsigned)winrt::to_hresult()); }
+        if (g_hooks) g_hooks->UnregisterInstance(element.Handle);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE OnElementStateChanged(InstanceHandle, VisualElementState, LPCWSTR) override { return S_OK; }
+} g_watcher;
+
+struct Tap : IObjectWithSite
+{
+    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (id != __uuidof(IUnknown) && id != __uuidof(IObjectWithSite)) { *out = nullptr; return E_NOINTERFACE; }
+        *out = this;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE SetSite(IUnknown* site) override
+    {
+        if (!site) return S_OK;
+        g_diagnostics = nullptr;
+        if (FAILED(site->QueryInterface(__uuidof(IXamlDiagnostics), g_diagnostics.put_void()))) return E_FAIL;
+        site->QueryInterface(kTestHooks, g_hooks.put_void());
+        // The diagnostics loaded this module once more: undone here.
+        HMODULE self;
+        if (GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&g_watcher, &self)) FreeLibrary(self);
+        // Asked from the window's own thread, it can wait for itself.
+        if (HANDLE thread = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
+                winrt::com_ptr<IVisualTreeService3> tree;
+                if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void())))
+                    Note(L"Watching File Explorer: %08X", (unsigned)tree->AdviseVisualTreeChange(&g_watcher));
+                return 0;
+            }, nullptr, 0, nullptr))
+            CloseHandle(thread);
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE GetSite(REFIID id, void** out) override { return g_diagnostics ? g_diagnostics->QueryInterface(id, out) : E_FAIL; }
+} g_tap;
+
+struct Factory : IClassFactory
+{
+    ULONG STDMETHODCALLTYPE AddRef() override { return 2; }
+    ULONG STDMETHODCALLTYPE Release() override { return 1; }
+    HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override
+    {
+        if (id != __uuidof(IUnknown) && id != __uuidof(IClassFactory)) { *out = nullptr; return E_NOINTERFACE; }
+        *out = this;
+        return S_OK;
+    }
+    HRESULT STDMETHODCALLTYPE CreateInstance(IUnknown* outer, REFIID id, void** out) override { return outer ? CLASS_E_NOAGGREGATION : g_tap.QueryInterface(id, out); }
+    HRESULT STDMETHODCALLTYPE LockServer(BOOL) override { return S_OK; }
+} g_factory;
+
+// {7C1C5A5E-3F0B-4F57-9B1D-2E5B0F6A9C41}
+constexpr GUID kTap = {0x7c1c5a5e, 0x3f0b, 0x4f57, {0x9b, 0x1d, 0x2e, 0x5b, 0x0f, 0x6a, 0x9c, 0x41}};
+
+// Only one tool at a time may use the diagnostics.
+bool StylerLoaded()
+{
+    HMODULE modules[1024];
+    DWORD size = 0;
+    if (!EnumProcessModules(GetCurrentProcess(), modules, sizeof(modules), &size)) return false;
+    for (DWORD i = 0; i < std::min<DWORD>(size / sizeof(HMODULE), 1024); i++) {
+        WCHAR name[MAX_PATH];
+        if (GetModuleBaseNameW(GetCurrentProcess(), modules[i], name, MAX_PATH) && wcsstr(name, L"windows-11-file-explorer-styler")) return true;
+    }
+    return false;
+}
+
+void Start()
+{
+    if (g_started || g_stopping) return;
+    HMODULE framework = GetModuleHandleW(L"Microsoft.Internal.FrameworkUdk.dll"), self = nullptr;
+    auto initialize = framework ? (decltype(&InitializeXamlDiagnosticsEx))GetProcAddress(framework, "InitializeXamlDiagnosticsEx") : nullptr;
+    WCHAR path[MAX_PATH];
+    if (!initialize || g_started.exchange(true) ||
+        !GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (LPCWSTR)&g_watcher, &self) || !GetModuleFileNameW(self, path, MAX_PATH))
+        return;
+    HRESULT hr = E_FAIL;
+    // WinUI numbers its connections; which one is free isn't told.
+    for (int i = 1; i <= 10000; i++) {
+        WCHAR name[64];
+        wsprintfW(name, L"WinUIVisualDiagConnection%d", i);
+        hr = initialize(name, GetCurrentProcessId(), L"", path, kTap, nullptr);
+        if (hr != HRESULT_FROM_WIN32(ERROR_NOT_FOUND)) break;
+    }
+    Note(L"File Explorer's bars: %08X", (unsigned)hr);
+    if (FAILED(hr)) g_started = false;
+}
+
+void RestoreHere()
+{
+    std::vector<Part> mine;
+    AcquireSRWLockExclusive(&g_lock);
+    for (size_t i = g_parts.size(); i--;)
+        if (g_parts[i].thread == GetCurrentThreadId()) { mine.push_back(std::move(g_parts[i])); g_parts.erase(g_parts.begin() + i); }
+    ReleaseSRWLockExclusive(&g_lock);
+    for (auto& part : mine)
+        try { if (auto element = part.element.get()) { element.UnregisterPropertyChangedCallback(BackgroundOf(element), part.watch); Background(element, part.before); } } catch (...) {}
+}
+
+UINT g_message;
+LRESULT CALLBACK OnSent(int code, WPARAM wParam, LPARAM lParam)
+{
+    if (code == HC_ACTION && ((CWPSTRUCT*)lParam)->message == g_message) RestoreHere();
+    return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+void Stop()
+{
+    g_stopping = true;
+    if (!g_diagnostics) return;
+    winrt::com_ptr<IVisualTreeService3> tree;
+    if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void()))) tree->UnadviseVisualTreeChange(&g_watcher);
+    // Each window gives its own bars back.
+    g_message = RegisterWindowMessageW(L"vitra-glass.restore");
+    EnumWindows([](HWND hWnd, LPARAM) -> BOOL {
+        DWORD process = 0, thread = GetWindowThreadProcessId(hWnd, &process);
+        if (process == GetCurrentProcessId() && IsWindowClass(hWnd, L"CabinetWClass"))
+            if (HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, OnSent, nullptr, thread)) {
+                DWORD_PTR answer;
+                SendMessageTimeoutW(hWnd, g_message, 0, 0, SMTO_ABORTIFHUNG, 3000, &answer);
+                UnhookWindowsHookEx(hook);
+            }
+        return TRUE;
+    }, 0);
+    g_hooks = nullptr;
+    g_diagnostics = nullptr;
+}
+} // namespace ExplorerXaml
+
+extern "C" __declspec(dllexport) HRESULT WINAPI DllGetClassObject(REFCLSID clsid, REFIID id, void** out)
+{
+    if (clsid != ExplorerXaml::kTap) { *out = nullptr; return CLASS_E_CLASSNOTAVAILABLE; }
+    return ExplorerXaml::g_factory.QueryInterface(id, out);
+}
+extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() { return S_FALSE; }
+#endif
+
+#ifdef _WIN64
+// Settings and Calculator paint nothing but Mica under their pages. Windows'
+// acrylic brush, put on the frame that holds the pages, takes its place and
+// blurs what is behind the window.
+namespace StoreXaml
+{
+namespace wux = winrt::Windows::UI::Xaml;
+HWND g_window;
+UINT_PTR g_timer;
+int g_tries;
+// Kept for the window's thread only; the app has one.
+struct Held { wux::Controls::Frame frame{nullptr}; };
+Held* g_frame;
+
+wux::Controls::Frame Find(const wux::DependencyObject& from, int depth)
+{
+    if (auto frame = from.try_as<wux::Controls::Frame>()) return frame;
+    for (int i = 0, n = depth > 6 ? 0 : wux::Media::VisualTreeHelper::GetChildrenCount(from); i < n; i++)
+        if (auto found = Find(wux::Media::VisualTreeHelper::GetChild(from, i), depth + 1)) return found;
+    return nullptr;
+}
+
+void Paint()
+{
+    if (!g_frame) return;
+    if (!g_storeGlass) { g_frame->frame.ClearValue(wux::Controls::Control::BackgroundProperty()); return; }
+    const COLORREF c = g_active.tint;
+    wux::Media::AcrylicBrush brush;
+    brush.BackgroundSource(wux::Media::AcrylicBackgroundSource::HostBackdrop);
+    brush.TintColor({255, GetRValue(c), GetGValue(c), GetBValue(c)});
+    brush.FallbackColor({255, GetRValue(c), GetGValue(c), GetBValue(c)});
+    brush.TintOpacity((c >> 24) / 255.0);
+    brush.TintLuminosityOpacity((c >> 24) / 255.0);
+    g_frame->frame.Background(brush);
+}
+
+void Drop()
+{
+    if (g_timer) KillTimer(nullptr, std::exchange(g_timer, 0));
+    if (g_settings.Unload && g_frame) {
+        try { g_frame->frame.ClearValue(wux::Controls::Control::BackgroundProperty()); } catch (...) {}
+        delete std::exchange(g_frame, nullptr);
+    }
+}
+
+VOID CALLBACK Tick(HWND, UINT, UINT_PTR, DWORD)
+{
+    try {
+        auto window = wux::Window::Current();
+        auto content = window ? window.Content() : nullptr;
+        if (auto frame = content ? Find(content, 0) : nullptr) {
+            if (!g_frame) g_frame = new Held{frame};
+            Paint();
+            Drop();
+            return;
+        }
+    } catch (...) { Wh_Log(L"%08X", (unsigned)winrt::to_hresult()); }
+    if (++g_tries > 200) Drop();
+}
+
+void Start(HWND window)
+{
+    if (!g_storeGlass || g_window) return;
+    g_window = window;
+    g_timer = SetTimer(nullptr, 0, 60, Tick);
+}
+
+UINT g_message;
+LRESULT CALLBACK OnSent(int code, WPARAM wParam, LPARAM lParam)
+{
+    if (code == HC_ACTION && ((CWPSTRUCT*)lParam)->message == g_message)
+        try { if (g_settings.Unload) Drop(); else Paint(); } catch (...) {}
+    return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+// The settings changed, or the mod is leaving: the window's thread does it.
+void Changed()
+{
+    if (!g_window || !IsWindow(g_window)) return;
+    g_message = RegisterWindowMessageW(L"vitra-glass.store");
+    if (HHOOK hook = SetWindowsHookExW(WH_CALLWNDPROC, OnSent, nullptr, GetWindowThreadProcessId(g_window, nullptr))) {
+        DWORD_PTR answer;
+        SendMessageTimeoutW(g_window, g_message, 0, 0, SMTO_NORMAL, 3000, &answer);
+        UnhookWindowsHookEx(hook);
+    }
+}
+} // namespace StoreXaml
+#endif
+
 VOID HandleEffects(HWND hWnd)
 {
     // New windows are about to be activated.
@@ -5407,10 +5789,16 @@ VOID HandleEffects(HWND hWnd)
 
 VOID NewWindowShown(HWND hWnd) 
 {
+    #ifdef _WIN64
+        if (g_storeGlass && IsWindowClass(hWnd, L"Windows.UI.Core.CoreWindow"))
+            StoreXaml::Start(hWnd);
+    #endif
     if(!IsWindowEligible(hWnd))
         return;        
-    //else
-        //Wh_Log(L"Eligible window: %p", hWnd);
+    #ifdef _WIN64
+        if (g_ExplorerGlass && IsWindowClass(hWnd, L"CabinetWClass"))
+            ExplorerXaml::Start();
+    #endif
     HandleEffects(hWnd);
 }
 
@@ -6749,6 +7137,13 @@ bool KnownClassicApp(const std::wstring& exe)
     return false;
 }
 
+// Windows 11's own apps that leave their title bar to the system's material:
+// without the glass under it, it would be black.
+bool KnownModernApp(const std::wstring& exe)
+{
+    return exe == L"notepad.exe" || exe == L"mspaint.exe" || exe == L"snippingtool.exe" || exe == L"photos.exe";
+}
+
 struct Loaded { std::wstring render; BOOL accent, systemColors; };
 Loaded LoadLooks()
 {
@@ -6762,10 +7157,12 @@ Loaded LoadLooks()
     INT opacity = CfgInt(L"effect.opacity"), window = CfgInt(L"effect.windowOpacity");
     std::wstring inactive = CfgStr(L"inactive.type");
     INT opacityOff = CfgInt(L"inactive.opacity"), windowOff = CfgInt(L"inactive.windowOpacity");
+    bool ruled = false;
     for (INT i = 0; i < 200; i++) {
         std::wstring p = L"rules[" + std::to_wstring(i) + L"].", app = CfgStr(p + L"app");
         if (app.empty()) break;
         if (!MatchesProcessRule(app, proc)) continue;
+        ruled = true;
         type = EffectType(CfgStr(p + L"type"));
         coverage = CfgStr(p + L"coverage");
         inactive = L"same";
@@ -6803,9 +7200,17 @@ Loaded LoadLooks()
     // Classic windows only take the glass inside when their controls are drawn
     // for it. Others get it when they are known to paint with transparency.
     std::wstring render = CfgStr(L"controls.render");
-    bool draws = g_IsSysThemeDarkMode && !g_InsideExplorerProc && type != Settings::Default && coverage != L"frame" &&
-                 (render == L"all" || (render == L"auto" && KnownClassicApp(proc.fileName)));
-    g_settings.WholeWindow = coverage == L"window" || (coverage == L"auto" && draws);
+    #ifdef _WIN64
+        g_ExplorerGlass = g_InsideExplorerProc && g_IsSysThemeDarkMode && type != Settings::Default && coverage != L"frame" &&
+                          render != L"none" && CfgInt(L"explorer.enabled") && !ExplorerXaml::StylerLoaded();
+        // Elsewhere the class of window doesn't exist, and nothing happens.
+        g_storeGlass = !g_InsideExplorerProc && g_IsSysThemeDarkMode && type != Settings::Default && type != Settings::Solid && coverage != L"frame" &&
+                       (ruled || (CfgInt(L"store.enabled") && (proc.fileName == L"systemsettings.exe" || proc.fileName == L"calculatorapp.exe")));
+        if (g_InsideExplorerProc) Note(L"glass %d dark %d type %d coverage %s render %s styler %d", g_ExplorerGlass, g_IsSysThemeDarkMode, (int)type, coverage.c_str(), render.c_str(), ExplorerXaml::StylerLoaded());
+    #endif
+    bool draws = g_IsSysThemeDarkMode && type != Settings::Default && coverage != L"frame" && (g_ExplorerGlass || !g_InsideExplorerProc) &&
+                 (g_ExplorerGlass || render == L"all" || (render == L"auto" && KnownClassicApp(proc.fileName)));
+    g_settings.WholeWindow = coverage == L"window" || (coverage == L"auto" && (draws || KnownModernApp(proc.fileName)));
     return {draws ? L"1" : L"0", CfgInt(L"controls.accent"), CfgInt(L"controls.systemColors")};
 }
 
@@ -6818,6 +7223,9 @@ VOID CALLBACK OnUserSettings(PVOID, BOOLEAN)
     }
     ReleaseSRWLockExclusive(&g_loadLock);
     ApplyForExistingWindows();
+    #ifdef _WIN64
+        StoreXaml::Changed();
+    #endif
 }
 
 VOID LoadSettings()
@@ -6902,6 +7310,10 @@ VOID Wh_ModUninit(VOID)
     }
 
     ApplyForExistingWindows();
+    #ifdef _WIN64
+        ExplorerXaml::Stop();
+        StoreXaml::Changed();
+    #endif
 }
 
 BOOL Wh_ModSettingsChanged(BOOL* bReload) 

@@ -322,6 +322,68 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     $name:pt-BR: A área vazia ao lado da dock deixa o clique passar
   $name: Behaviour
   $name:pt-BR: Comportamento
+- windows:
+  - badges: windows
+    $name: Badges on the icons
+    $name:pt-BR: Selos de notificação nos ícones
+    $options:
+    - windows: Follow Windows
+    - show: Show
+    - hide: Hide
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - show: Mostrar
+    - hide: Ocultar
+  - flashing: windows
+    $name: Flash the icon of an app that asks for attention
+    $name:pt-BR: Piscar o ícone do aplicativo que pede atenção
+    $options:
+    - windows: Follow Windows
+    - on: Yes
+    - off: No
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - on: Sim
+    - off: Não
+  - showDesktop: windows
+    $name: Show desktop at the taskbar's corner
+    $name:pt-BR: Mostrar área de trabalho no canto da barra
+    $options:
+    - windows: Follow Windows
+    - show: Show
+    - hide: Hide
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - show: Mostrar
+    - hide: Ocultar
+  - combine: windows
+    $name: Combine the buttons
+    $name:pt-BR: Combinar os botões
+    $options:
+    - windows: Follow Windows
+    - always: Always combine, no labels
+    - full: When the taskbar is full
+    - never: Never combine
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - always: Sempre combinar, sem rótulos
+    - full: Quando a barra estiver cheia
+    - never: Nunca combinar
+  - combineOthers: windows
+    $name: Combine the buttons on the other monitors
+    $name:pt-BR: Combinar os botões nos outros monitores
+    $options:
+    - windows: Follow Windows
+    - always: Always combine, no labels
+    - full: When the taskbar is full
+    - never: Never combine
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - always: Sempre combinar, sem rótulos
+    - full: Quando a barra estiver cheia
+    - never: Nunca combinar
+  $name: Windows' own options
+  $name:pt-BR: Opções do próprio Windows
 - monitors:
   - show: windows
     $name: Where to show the taskbar
@@ -1160,23 +1222,53 @@ void ForgetUserValuesChangedInWindhawk() {
 
 HANDLE g_watchStop, g_watchThread;
 void SettingsChanged();
+// When Windows starts, the mod is there before the taskbar, and the taskbar
+// before its buttons: it is applied again and again until it takes hold.
+std::atomic<bool> g_attached;
+void TryAgain();
+
+void FollowNativeSettings();
 
 DWORD WINAPI WatchUserValues(void*) {
-    HKEY key;
-    if (RegCreateKeyEx(HKEY_CURRENT_USER, VITRA_KEY, 0, nullptr, 0, KEY_NOTIFY | KEY_READ, nullptr, &key, nullptr)) return 0;
-    HANDLE changed = CreateEvent(nullptr, FALSE, FALSE, nullptr), both[] = {g_watchStop, changed};
-    for (;;) {
-        RegNotifyChangeKeyValue(key, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, changed, TRUE);
-        if (WaitForMultipleObjects(2, both, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) break;
-        // Several values usually change together (presets, sliders).
-        if (WaitForSingleObject(g_watchStop, 40) == WAIT_OBJECT_0) break;
-        SettingsChanged();
+    // This user's values, and where Windows keeps the taskbar's settings.
+    constexpr PCWSTR kKeys[] = {VITRA_KEY,
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3"};
+    constexpr int kCount = ARRAYSIZE(kKeys);
+    HKEY keys[kCount]{};
+    HANDLE waits[kCount + 1] = {g_watchStop};
+    auto watch = [&](int i) {
+        if (keys[i]) RegNotifyChangeKeyValue(keys[i], TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, waits[i + 1], TRUE);
+    };
+    for (int i = 0; i < kCount; i++) {
+        waits[i + 1] = CreateEvent(nullptr, FALSE, FALSE, nullptr);
+        if (i) RegOpenKeyEx(HKEY_CURRENT_USER, kKeys[i], 0, KEY_NOTIFY, &keys[i]);
+        else RegCreateKeyEx(HKEY_CURRENT_USER, kKeys[i], 0, nullptr, 0, KEY_NOTIFY | KEY_READ, nullptr, &keys[i], nullptr);
+        watch(i);
     }
-    CloseHandle(changed);
-    RegCloseKey(key);
+    bool followed = false;
+    for (;;) {
+        const DWORD w = WaitForMultipleObjects(kCount + 1, waits, FALSE, g_attached ? (followed ? INFINITE : 3000) : 500);
+        if (w == WAIT_TIMEOUT) {
+            // (Changed while the mod wasn't there: once, with the taskbar ready.)
+            if (g_attached) { followed = true; FollowNativeSettings(); } else TryAgain();
+            continue;
+        }
+        const int i = (int)(w - WAIT_OBJECT_0) - 1;
+        if (i < 0 || i >= kCount) break;
+        watch(i);
+        // Several values usually change together (presets, sliders).
+        if (WaitForSingleObject(g_watchStop, i ? 300 : 40) == WAIT_OBJECT_0) break;
+        if (!i) SettingsChanged();
+        else if (g_attached) FollowNativeSettings();
+    }
+    for (int i = 0; i < kCount; i++) {
+        CloseHandle(waits[i + 1]);
+        if (keys[i]) RegCloseKey(keys[i]);
+    }
     return 0;
 }
-
 
 struct AppRule {
     std::wstring monitor;
@@ -1336,44 +1428,53 @@ bool ChosenNow(PCWSTR name, std::wstring* value) {
     return !value->empty() && *value != L"windows";
 }
 
-int LookUp(const std::wstring& v, std::initializer_list<std::pair<PCWSTR, int>> map) {
-    for (auto& [n, x] : map) if (v == n) return x;
-    return -1;
-}
-
 bool AutoHideOn() {
     APPBARDATA abd{sizeof(abd)};
     return SHAppBarMessage(ABM_GETSTATE, &abd) & ABS_AUTOHIDE;
 }
 
+// This mod's options that are Windows' own: each choice and its value there.
+struct NativeOption {
+    PCWSTR name, key, value;
+    int def;  // Windows' when it isn't written
+    std::vector<std::pair<PCWSTR, int>> choices;
+};
+const std::vector<NativeOption>& NativeOptions() {
+    [[clang::no_destroy]] static const std::vector<NativeOption> all{
+        {L"elements.search", kSearch, L"SearchboxTaskbarMode", 2, {{L"hidden", 0}, {L"icon", 1}, {L"box", 2}, {L"label", 3}}},
+        {L"elements.taskView", kAdvanced, L"ShowTaskViewButton", 1, {{L"show", 1}, {L"hide", 0}}},
+        {L"behavior.alignment", kAdvanced, L"TaskbarAl", 1, {{L"center", 1}, {L"start", 0}, {L"end", 0}}},
+        {L"behavior.position", kAdvanced, L"TaskbarLocation", 3, {{L"left", 0}, {L"top", 1}, {L"right", 2}, {L"bottom", 3}}},
+        {L"monitors.show", kAdvanced, L"MMTaskbarEnabled", 0, {{L"all", 1}, {L"primary", 0}}},
+        {L"monitors.buttons", kAdvanced, L"MMTaskbarMode", 0, {{L"all", 0}, {L"primaryAndCurrent", 1}, {L"current", 2}}},
+        {L"windows.badges", kAdvanced, L"TaskbarBadges", 1, {{L"show", 1}, {L"hide", 0}}},
+        {L"windows.flashing", kAdvanced, L"TaskbarFlashing", 1, {{L"on", 1}, {L"off", 0}}},
+        {L"windows.showDesktop", kAdvanced, L"TaskbarSd", 1, {{L"show", 1}, {L"hide", 0}}},
+        {L"windows.combine", kAdvanced, L"TaskbarGlomLevel", 0, {{L"always", 0}, {L"full", 1}, {L"never", 2}}},
+        {L"windows.combineOthers", kAdvanced, L"MMTaskbarGlomLevel", 0, {{L"always", 0}, {L"full", 1}, {L"never", 2}}},
+    };
+    return all;
+}
+constexpr WCHAR kHiding[] = L"behavior.hiding";
+[[clang::no_destroy]] std::mutex g_nativeMutex;
+
 void ApplyNativeSettings() {
+    std::lock_guard lock(g_nativeMutex);
     bool changed = false;
     std::wstring v;
-    auto put = [&](PCWSTR key, PCWSTR name, int x) {
-        if (x < 0 || ReadDword(key, name, ~0u) == (DWORD)x) return;
-        DWORD d = x;
-        RegSetKeyValue(HKEY_CURRENT_USER, key, name, REG_DWORD, &d, sizeof(d));
-        Log(L"Windows: %s = %d", name, x);
-        changed = true;
-    };
-    if (ChosenNow(L"elements.search", &v))
-        put(kSearch, L"SearchboxTaskbarMode",
-            LookUp(v, {{L"hidden", 0}, {L"icon", 1}, {L"box", 2}, {L"label", 3}}));
-    if (ChosenNow(L"elements.taskView", &v))
-        put(kAdvanced, L"ShowTaskViewButton", v == L"show");
-    if (ChosenNow(L"behavior.alignment", &v))
-        put(kAdvanced, L"TaskbarAl", v == L"center");
-    if (ChosenNow(L"monitors.show", &v))
-        put(kAdvanced, L"MMTaskbarEnabled", v == L"all");
-    if (ChosenNow(L"monitors.buttons", &v))
-        put(kAdvanced, L"MMTaskbarMode",
-            LookUp(v, {{L"all", 0}, {L"primaryAndCurrent", 1}, {L"current", 2}}));
-    if (ChosenNow(L"behavior.position", &v))
-        put(kAdvanced, L"TaskbarLocation",
-            LookUp(v, {{L"left", 0}, {L"top", 1}, {L"right", 2}, {L"bottom", 3}}));
+    for (auto& o : NativeOptions()) {
+        if (!ChosenNow(o.name, &v)) continue;
+        for (auto& [choice, x] : o.choices) {
+            if (v != choice || ReadDword(o.key, o.value, ~0u) == (DWORD)x) continue;
+            DWORD d = x;
+            RegSetKeyValue(HKEY_CURRENT_USER, o.key, o.value, REG_DWORD, &d, sizeof(d));
+            Log(L"Windows: %s = %d", o.value, x);
+            changed = true;
+        }
+    }
     if (changed)
         SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"TraySettings");
-    if (ChosenNow(L"behavior.hiding", &v)) {
+    if (ChosenNow(kHiding, &v)) {
         APPBARDATA abd{sizeof(abd)};
         UINT state = (UINT)SHAppBarMessage(ABM_GETSTATE, &abd);
         UINT want = v == L"always" ? state & ~ABS_AUTOHIDE : state | ABS_AUTOHIDE;
@@ -1382,6 +1483,39 @@ void ApplyNativeSettings() {
             SHAppBarMessage(ABM_SETSTATE, &abd);
         }
     }
+}
+
+// The other way round: changed in Windows' settings, the option chosen here
+// becomes that one, so that the Vitra app shows what is really in effect.
+void FollowNativeSettings() {
+    std::lock_guard lock(g_nativeMutex);
+    auto follow = [](PCWSTR name, auto same) {
+        std::wstring v = StrSetting(name);
+        WCHAR last[64] = L"";
+        Wh_GetStringValue((std::wstring(L"applied.") + name).c_str(), last, ARRAYSIZE(last));
+        // (Chosen here but not written in Windows yet: see ApplyNativeSettings.)
+        if (v.empty() || v == L"windows" || v != last) return;
+        PCWSTR now = same(v);
+        if (!now) return;
+        Wh_SetStringValue((std::wstring(L"applied.") + name).c_str(), now);
+        RegSetKeyValue(HKEY_CURRENT_USER, VITRA_KEY, name, REG_SZ, now, (DWORD)(wcslen(now) + 1) * sizeof(WCHAR));
+        Log(L"Changed in Windows: %s = %s", name, now);
+    };
+    for (auto& o : NativeOptions())
+        follow(o.name, [&](const std::wstring& v) -> PCWSTR {
+            const int real = (int)ReadDword(o.key, o.value, o.def);
+            PCWSTR now = nullptr;
+            for (auto& [choice, x] : o.choices) {
+                if (x != real) continue;
+                if (v == choice) return nullptr;
+                if (!now) now = choice;
+            }
+            return now;
+        });
+    follow(kHiding, [](const std::wstring& v) -> PCWSTR {
+        const bool on = AutoHideOn();
+        return on == (v != L"always") ? nullptr : on ? L"auto" : L"always";
+    });
 }
 
 ////////////////////////////////////////////////////////////////////////////////
@@ -1623,7 +1757,8 @@ struct Bar {
     RECT pill{};       // in window pixels
     RECT region{};
     bool regionSet = false;
-    HMONITOR mon = nullptr;
+    mutable HMONITOR mon = nullptr;  // see ScreenOf
+    int wrong = 0;  // checks in a row that found it out of place
     bool visible = true;
     std::vector<std::pair<const Item*, POINT>> told;  // see TellIcons
 };
@@ -1692,6 +1827,17 @@ int EdgeOf(HWND wnd, HMONITOR* mon) {
     if (r.right - r.left < r.bottom - r.top)
         return (r.left + r.right) / 2 < (s.left + s.right) / 2 ? ABE_LEFT : ABE_RIGHT;
     return (r.top + r.bottom) / 2 < (s.top + s.bottom) / 2 ? ABE_TOP : ABE_BOTTOM;
+}
+
+// The screen of a taskbar. Windows gives the monitors other handles when one is
+// plugged in or out: with the old one a taskbar would look hidden forever.
+RECT ScreenOf(const Bar& b) {
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfo(b.mon, &mi)) {
+        EdgeOf(b.wnd, &b.mon);
+        GetMonitorInfo(b.mon, &mi);
+    }
+    return mi.rcMonitor;
 }
 
 // Measures across the taskbar, from the screen edge, in DIPs.
@@ -2190,9 +2336,7 @@ void SetRegion(Bar& b, RECT r) {
 }
 
 bool WindowHidden(const Bar& b, const RECT& w) {
-    MONITORINFO mi{sizeof(mi)};
-    GetMonitorInfo(b.mon, &mi);
-    const RECT& s = mi.rcMonitor;
+    const RECT s = ScreenOf(b);
     switch (b.edge) {
         case ABE_BOTTOM: return w.bottom > s.bottom + 1;
         case ABE_TOP: return w.top < s.top - 1;
@@ -2244,10 +2388,8 @@ RECT Grow(const Bar& b, RECT r, int extra) {
     switch (b.edge) {
         case ABE_BOTTOM: {
             r.top -= extra;
-            MONITORINFO mi{sizeof(mi)};
-            GetMonitorInfo(b.mon, &mi);
             // Hidden: a background taller than the taskbar must not show.
-            if (r.top + extra >= mi.rcMonitor.bottom - 8 && extra + 2 > b.hiddenPx + 2)
+            if (r.top + extra >= ScreenOf(b).bottom - 8 && extra + 2 > b.hiddenPx + 2)
                 OffsetRect(&r, 0, extra - b.hiddenPx);
             break;
         }
@@ -2333,6 +2475,48 @@ void Regrow(Bar& b, bool restore) {
     g_ownMove = g_regrow = false;
 }
 
+// A taskbar that isn't as it should be (a monitor plugged in or out, another
+// resolution or scale, Explorer moving it in a way not seen here): put right.
+void CheckBar(Bar& b) {
+    RECT w;
+    if (Off() || !GetWindowRect(b.wnd, &w)) return;
+    const RECT s = ScreenOf(b);
+    const double sc = Scale(b);
+    const int thick = Thickness_(b, w.right - w.left, w.bottom - w.top) - b.extra;
+    bool wrong = thick > 0 && thick / sc <= 200 && WantedExtra(thick / sc, sc) != b.extra;
+    if (b.edge == ABE_BOTTOM) {
+        // Neither at the edge nor hidden with its line on the screen.
+        const int line = w.top + b.hiddenPx;
+        wrong |= line < s.bottom - 8 ? std::abs(w.bottom - s.bottom) > 1 : line >= s.bottom;
+    }
+    b.wrong = wrong ? b.wrong + 1 : 0;
+    if (b.wrong >= 2) {
+        b.wrong = 0;
+        Log(L"Taskbar %p out of place (%d,%d of %d; extra %d): put right", b.wnd, w.top, w.bottom, s.bottom, b.extra);
+        const bool hidden = b.edge == ABE_BOTTOM && w.top + b.hiddenPx >= s.bottom - 8;
+        Regrow(b, false);
+        GetWindowRect(b.wnd, &w);
+        if (b.edge == ABE_BOTTOM) {
+            const int cy = w.bottom - w.top;
+            const int top = hidden ? s.bottom - 2 - b.hiddenPx : s.bottom - cy;
+            if (top != w.top) {
+                g_ownMove = true;
+                SetWindowPos(b.wnd, nullptr, w.left, top, w.right - w.left, cy, SWP_NOZORDER | SWP_NOACTIVATE);
+                g_ownMove = false;
+            }
+        }
+        b.regionSet = false;
+        ClipBar(b);
+    }
+    // The region may have been replaced too.
+    RECT box{};
+    if (b.regionSet && (GetWindowRgnBox(b.wnd, &box) == ERROR || !EqualRect(&box, &b.region)) &&
+        !(IsRectEmpty(&box) && IsRectEmpty(&b.region))) {
+        b.regionSet = false;
+        ClipBar(b);
+    }
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // Layout and animation.
 
@@ -2368,7 +2552,7 @@ void TellIcons(Bar& b, std::vector<std::pair<const Item*, POINT>>&& now) {
         for (auto& [item, at] : bar.told) {
             if (n == ARRAYSIZE(g_shared->icons)) break;
             auto& out = g_shared->icons[n++];
-            out.monitor = (DWORD)(UINT_PTR)MonitorFromWindow(bar.wnd, MONITOR_DEFAULTTONEAREST);
+            out.monitor = (DWORD)(UINT_PTR)bar.mon;
             out.x = at.x;
             out.y = at.y;
             wcsncpy_s(out.appId, item ? item->appId.c_str() : L"", _TRUNCATE);
@@ -2788,10 +2972,12 @@ void Sync() {
             b->edge = EdgeOf(h, &b->mon);
             WindhawkUtils::SetWindowSubclassFromAnyThread(h, BarProc, 0);
             Regrow(*b, false);
+            // Keeps looking until its buttons are there, and after they change.
+            if (primary) SetTimer(h, kTimer, 1000, nullptr);
         }
         if (!b->frame.get() || !b->host) Safely(L"Attach taskbar", [&] {
             Detach(*b);
-            Attach(*b);
+            if (Attach(*b) && b->primary) g_attached = true;
         });
         return TRUE;
     }, 0);
@@ -2850,7 +3036,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                     Sync();
                     // States that change without a new layout (app opened,
                     // rules, native alignment).
-                    for (auto& x : g_bars) x.dirty = true;
+                    for (auto& x : g_bars) { x.dirty = true; CheckBar(x); }
                     StartRendering();
                 });
                 return 0;
@@ -2939,6 +3125,7 @@ void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mo
         PostMessage(wnd, WM_TIMER, kHideTimer, 0);
         return;
     }
+    if (MONITORINFO mi{sizeof(mi)}; mon && GetMonitorInfo(mon, &mi)) b->mon = mon;
     Log(L"Slide %p show=%d animate=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
     if (animate) {
         Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);
@@ -3034,6 +3221,12 @@ void SettingsChanged() {
     if (g_unloading || !g_s.ligado) return;
     ApplyNativeSettings();
     SendMessage(h, g_msgApply, 1, 0);
+}
+
+void TryAgain() {
+    // Off: nothing to wait for. (Turned on, the change of the value applies it.)
+    if (!g_s.ligado) g_attached = true;
+    else if (PrimaryBar()) SettingsChanged();
 }
 
 void Wh_ModSettingsChanged() {

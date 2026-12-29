@@ -325,7 +325,7 @@ namespace Vitra
             if (host != null && p.Values.TryGetValue("MuteFlow", out look) && look.Count > 0) { host.Config.SetLook(look); host.ApplyLook(); }
         }
 
-        static bool Personal(string key) { return key.StartsWith("elements.") || key.StartsWith("behavior.") || key.StartsWith("monitors.") || key.StartsWith("advanced.") || key.StartsWith("roles.") || key.StartsWith("comfort.") || key == "cursors.size"; }
+        static bool Personal(string key) { return key.StartsWith("elements.") || key.StartsWith("behavior.") || key.StartsWith("monitors.") || key.StartsWith("windows.") || key.StartsWith("advanced.") || key.StartsWith("roles.") || key.StartsWith("comfort.") || key == "cursors.size"; }
 
         public static void KeepForUndo() { Capture("undo").Write(UndoPath); }
         public static bool CanUndo { get { return File.Exists(UndoPath); } }

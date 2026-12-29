@@ -18,6 +18,34 @@ using MuteFlow;
 namespace Vitra
 {
     /// <summary>The place where everything is set. What it changes applies at once; what changes elsewhere shows here.</summary>
+    /// <summary>
+    /// Windows Terminal's documented way for other apps to add to it: a file in its Fragments folder. Its settings.json
+    /// stays as it is, and deleting the file undoes everything.
+    /// </summary>
+    static class TerminalGlass
+    {
+        static readonly string local = Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+        static readonly string folder = System.IO.Path.Combine(local, @"Microsoft\Windows Terminal\Fragments\Vitra");
+        static readonly string file = System.IO.Path.Combine(folder, "vitra.json");
+        public static bool There { get { return System.IO.File.Exists(System.IO.Path.Combine(local, @"Microsoft\WindowsApps\wt.exe")); } }
+        public static bool On
+        {
+            get { return System.IO.File.Exists(file); }
+            set
+            {
+                try
+                {
+                    if (!value) { System.IO.File.Delete(file); System.IO.Directory.Delete(folder); return; }
+                    System.IO.Directory.CreateDirectory(folder);
+                    // The two profiles every Terminal has: Windows PowerShell and Command Prompt.
+                    var one = "{ \"updates\": \"{ID}\", \"useAcrylic\": true, \"opacity\": 55 }";
+                    System.IO.File.WriteAllText(file, "{\n  \"profiles\": [\n    " + one.Replace("ID", "61c54bbd-c2c6-5271-96e7-009a87ff44bf") + ",\n    " + one.Replace("ID", "0caa0dad-35be-5f56-a8ff-afceeeaa6101") + "\n  ]\n}\n");
+                }
+                catch (Exception ex) { MuteFlow.Log.Error("Terminal", ex); }
+            }
+        }
+    }
+
     public sealed class CentralWindow : Window
     {
         const string Ink = "#F4F7FD", Soft = "#A3ACC2", Faint = "#7D869C";
@@ -372,6 +400,8 @@ namespace Vitra
                     content.Children.Add(Pointers.Page.Try(m, part.Key == "roles"));
                 }
                 if (m.Id == "Animations" || m.Id == "Glass") content.Children.Add(TryBar());
+                if (part.Key == "effect" && m.Id == "Glass" && TerminalGlass.There)
+                    content.Children.Add(Card(Line("Windows Terminal", Lang.T("Windows Terminal's own acrylic, for PowerShell and Command Prompt. It is an extension of the Terminal: your settings there aren't touched, and win over it. Counts for new Terminal windows", "O acrílico do próprio Windows Terminal, para PowerShell e Prompt de Comando. É uma extensão do Terminal: suas configurações de lá não são alteradas e têm prioridade. Vale para novas janelas do Terminal"), Switch(TerminalGlass.On, yes => TerminalGlass.On = yes))));
                 foreach (var f in part.Children.Count > 0 && part.Kind != FieldKind.List ? part.Children : new List<Field> { part }) content.Children.Add(Row(m, f));
                 var one = Push(Lang.T("Reset this group", "Redefinir este grupo"), () => { foreach (var f in part.Children.Count > 0 && part.Kind != FieldKind.List ? part.Children : new List<Field> { part }) if (m.IsChanged(f.Key)) m.Reset(f.Key); Show(0); });
                 one.HorizontalAlignment = HorizontalAlignment.Left; one.Margin = new Thickness(0, 6, 0, 0);
@@ -671,6 +701,7 @@ namespace Vitra
             audio.Children.Add(Push(Lang.T("Customize", "Personalizar"), host.ShowSettings));
             audio.Children.Add(Switch(host.AudioOn, host.SetAudio));
             sp.Children.Add(Card(Line("MuteFlow", Lang.T("Turns audio outputs on and off, for one device or a group", "Liga e desliga saídas de áudio, de um dispositivo ou de um grupo"), audio)));
+            sp.Children.Add(Card(Line("Player", Lang.T("What plays in each app and browser tab and, if you connect it, Spotify's queue, playlists and search. Also opens from the island's player", "O que toca em cada aplicativo e aba do navegador e, se você conectar, a fila, as playlists e a busca do Spotify. Também abre pelo player da ilha"), Push(Lang.T("Open", "Abrir"), host.ShowPlayer))));
             sp.Children.Add(Card(Line(Lang.T("Brightness", "Brilho"), Lang.T("The brightness of each monitor. Click to open the sliders, use the wheel to change them all", "O brilho de cada monitor. Clique para abrir os controles, use a roda do mouse para mudar todos"), Switch(host.BrightnessOn, host.SetBrightness))));
             sp.Children.Add(Card(Line(Lang.T("Brightness above other windows", "Brilho acima das outras janelas"), null, Switch(Store.App("brightness.top") == "1", v => { Store.SetApp("brightness.top", v ? "1" : "0"); host.RestartBrightness(); }))));
             if (BrightnessService.Blocked) sp.Children.Add(Card(Line(Lang.T("External monitors are paused", "Monitores externos em pausa"), Lang.T("Windows stopped during a brightness change. A monitor's driver may be the cause", "O Windows parou durante uma troca de brilho. O driver de um monitor pode ser a causa"), Push(Lang.T("Try again", "Tentar de novo"), () => { BrightnessService.Allow(); host.RestartBrightness(); Go("widgets"); }))));

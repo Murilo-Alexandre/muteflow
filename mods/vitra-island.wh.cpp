@@ -4068,6 +4068,13 @@ struct {
     // Her place on the hidden island's line, away from the screen's edge
     // (pixels at 100%, see kPetLineShiftMin).
     int islandPetLineShift;
+    // How the line opens (see ExpandNow and Island::LineWaitTick): with the
+    // mouse too when the island was minimized by hand, and after how long.
+    bool islandLineHover;
+    int islandLineWait;
+    int islandExpand;
+    // The player's button for Vitra's advanced one (see OpenVitraPlayer).
+    bool islandMediaMore;
     // How fast she asks with her care on (0 calm, 1 normal, 2 attentive;
     // see kPetCareHours).
     int islandPetCarePace;
@@ -50850,6 +50857,24 @@ constexpr UINT kCodeCopiedMs = 1800;
 // goes this long after the mouse left (see Island::CheckAutoHide).
 constexpr UINT_PTR kAutoHideTimerId = 23;
 constexpr UINT kAutoHideCheckMs = 120;
+// The mouse on the line: looked at this often until it has rested there for
+// islandLineWait ms (see Island::LineWaitTick).
+constexpr UINT_PTR kLineWaitTimerId = 0x5649;
+constexpr UINT kLineWaitTickMs = 30;
+constexpr int kLineWaitMin = 0;
+constexpr int kLineWaitMax = 1500;
+constexpr int kLineWaitDefault = 200;
+constexpr int kLineWaitStep = 50;
+// What islandExpand can be: a name for what the options that hide and open
+// the island add up to.
+enum ExpandWay {
+    kExpandClick,
+    kExpandHover,
+    kExpandHoverLeave,
+    kExpandAlways,
+    kExpandClickLeave,
+    kExpandWays
+};
 // How long the minimized line stays before it fades away (islandLineFade,
 // 0 never), and how long it takes.
 constexpr int kLineFadeSeconds[] = {0, 30, 120, 600};
@@ -57460,6 +57485,10 @@ struct NetworkInfo {
     // needs no location access): the cable's glyph only with a cable.
     bool wifiAdapterUp = false;
     bool cableUp = false;
+    // The one Windows is using for the internet (its routing table says; no
+    // address is asked for anything).
+    enum class Way { None, Cable, Wifi, Mobile, Other };
+    Way way = Way::None;
 };
 
 class Island;
@@ -72769,6 +72798,11 @@ enum class IslandPref {
     // Faísca's place on the hidden island (islandPetLineShift,
     // kSliderPetLineShift).
     PetLineShift,
+    // How the line opens (Vitra).
+    LineHover,
+    LineWait,
+    Expand,
+    MediaMore,
 };
 
 struct IslandPrefInfo {
@@ -73523,6 +73557,17 @@ const IslandPrefInfo kIslandPrefs[] = {
      L"Each AI limit shows", L"Cada limite de IA mostra"},
     {IslandPref::PetLineShift, L"islandPetLineShift", 0xE74B,
      L"Her height on the hidden island", L"Altura dela na ilha escondida"},
+    {IslandPref::LineHover, L"islandLineHover", 0xE962,
+     L"The mouse opens the line too when you minimized it yourself",
+     L"O mouse também abre a linha quando você mesmo minimizou"},
+    {IslandPref::LineWait, L"islandLineWait", 0xE916,
+     L"Wait before the mouse opens it",
+     L"Espera para abrir com o mouse"},
+    {IslandPref::Expand, L"islandExpand", 0xE8A7, L"How the island opens",
+     L"Como a ilha se expande"},
+    {IslandPref::MediaMore, L"islandMediaMore", 0xE93C,
+     L"Player: button for the queue, playlists and search",
+     L"Player: botão da fila, playlists e busca"},
 };
 
 // The groups of items on the pill, which can be put in another order in the
@@ -75045,6 +75090,8 @@ enum ChoiceId {
     // islandAiPillShows).
     kChoiceAiPillLimit,
     kChoiceAiPillShows,
+    // How the island opens (see ExpandWay).
+    kChoiceExpand,
     // A notification rule's mode (see NotifyMode): its card's list, no row
     // of its own and nothing kept (the rule keeps it, see g_notifyModeRule).
     kChoiceNotifyMode,
@@ -75114,6 +75161,7 @@ constexpr size_t kSetupItemSets[] = {6, 12, std::size(kSetupItems)};
 
 // The set the pill's items are now (see kSetupItems), or the choice after
 // the sets ("Keep as it is") when they're none of them.
+int ExpandNow();
 int SetupItemSet() {
     for (size_t set = 0; set < std::size(kSetupItemSets); set++) {
         bool same = true;
@@ -75246,6 +75294,8 @@ int ChoiceCount(int id) {
             return kAiPillLimits;
         case kChoiceAiPillShows:
             return kAiPillShowings;
+        case kChoiceExpand:
+            return kExpandWays;
         case kChoiceBrightnessStep:
             return (int)std::size(kBrightnessSteps);
         case kChoiceBannerWidth:
@@ -75583,6 +75633,14 @@ std::wstring ChoiceOption(int id, int index) {
         case kChoiceLineClick:
             return index == 0 ? Tr(L"With the mouse", L"Com o mouse")
                               : Tr(L"With a click", L"Com um clique");
+        case kChoiceExpand:
+            return index == 0   ? Tr(L"With a click", L"Com um clique")
+                   : index == 1 ? Tr(L"With the mouse", L"Ao passar o mouse")
+                   : index == 2 ? Tr(L"With the mouse, closing when it leaves",
+                                     L"Ao passar o mouse, e recolhe ao sair")
+                   : index == 3 ? Tr(L"Always open", L"Sempre expandida")
+                                : Tr(L"With a click, closing when it leaves",
+                                     L"Com um clique, e recolhe ao sair");
         case kChoiceLineFade:
             return index == 0   ? Tr(L"Never", L"Nunca")
                    : index == 1 ? Tr(L"30 s", L"30 s")
@@ -75833,6 +75891,8 @@ int ChoiceValue(int id) {
             return g_settings.islandAiPillLimit;
         case kChoiceAiPillShows:
             return g_settings.islandAiPillShows;
+        case kChoiceExpand:
+            return ExpandNow();
         case kChoiceBrightnessStep:
             return g_settings.islandBrightnessStep;
         case kChoiceBannerWidth:
@@ -76196,7 +76256,9 @@ void SetCustomColor(int color, int value);
 // playing title's width, 12 the pill's height, 13 its corners, 14 the room at
 // its ends, 15 the edge around, 16 the glass's blur, 17 the tray grid's
 // columns, 18 the visualizer's sensitivity, 19 the texts' size).
-constexpr int kIslandSliderCount = 38;
+constexpr int kIslandSliderCount = 39;
+// How long the mouse rests on the line before it opens (islandLineWait, ms).
+constexpr int kSliderLineWait = 38;
 // (An improvement's slider, see m35lib.add_slider.)
 constexpr int kSliderVizGlow = 32;
 // Her bubbles' text size and opacity (islandFaiscaBubbleSize,
@@ -78169,6 +78231,9 @@ class ControlPanel : public Panel {
         // "Add a device".
         BluetoothSettings,
         BluetoothPair,
+        // Under the networks: Windows' network settings and its adapters.
+        NetworkSettings,
+        NetworkAdapters,
         // The profiles (index: the profile's position; on another island
         // than the main one, its count for the main one's settings), the
         // "+" beside their title, and the one being edited.
@@ -78370,6 +78435,11 @@ class ControlPanel : public Panel {
     // A switch's knob, sliding to where it's now (a bit springy).
     float KnobFor(int key, bool on);
     void DrawStatus(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush);
+    void DrawTextButton(ID2D1RenderTarget* target,
+                        ID2D1SolidColorBrush* brush,
+                        const D2D1_RECT_F& button,
+                        Part part,
+                        PCWSTR text);
     void DrawWifi(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush);
     void DrawPassword(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush);
     void DrawHotspot(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush);
@@ -78483,6 +78553,9 @@ class ControlPanel : public Panel {
         return ((slider == 1 || slider == 13) && (bar || notches)) ||
                (slider == 2 && AnimationLevel() >= 2) ||
                (slider == 5 && !g_settings.islandAutoHide) ||
+               (slider == kSliderLineWait &&
+                (g_settings.islandAutoHide ? g_settings.islandLineClick != 0
+                                           : !g_settings.islandLineHover)) ||
                (slider == 6 && !notches) ||
                (slider == 12 && bar) ||
                ((slider == 8 || slider == 9) && bar &&
@@ -78858,6 +78931,10 @@ class ControlPanel : public Panel {
         ULONG64 speed = 0;
     } m_wired;
     D2D1_RECT_F m_wiredRow{};
+    D2D1_RECT_F m_wifiHead{};
+    // The company's rule for the Wi-Fi with a cable in (Windows' "minimize
+    // the number of simultaneous connections"): 3, none with the cable.
+    DWORD m_wifiRule = 0;
     // Under the Bluetooth devices: Windows' Bluetooth settings, and its
     // "Add a device".
     D2D1_RECT_F m_bluetoothSettings{}, m_bluetoothPair{};
@@ -82132,6 +82209,36 @@ MediaPlayerRects MediaPlayerLayout(int style,
 // jump in it, previous / play / next, the volume (the wheel too), and the
 // volume mixer for all the apps on the default output.
 
+// Vitra's app has the advanced player: every app and tab playing and, for
+// whoever connects it, Spotify's queue, playlists and search. Where it is, or
+// empty without the app (the button isn't there then).
+const std::wstring& VitraPlayerPath() {
+    static const std::wstring path = [] {
+        WCHAR text[MAX_PATH] = L"";
+        const DWORD size = ExpandEnvironmentStringsW(
+            L"%LOCALAPPDATA%\\Programs\\Vitra\\Vitra.vbs", text, MAX_PATH);
+        return size && size <= MAX_PATH &&
+                       GetFileAttributesW(text) != INVALID_FILE_ATTRIBUTES
+                   ? std::wstring(text)
+                   : std::wstring();
+    }();
+    return path;
+}
+
+void OpenVitraPlayer() {
+    // (The click is the island's: the app may come to the front with it.)
+    AllowSetForegroundWindow(ASFW_ANY);
+    if (HANDLE show = OpenEventW(EVENT_MODIFY_STATE, FALSE,
+                                 L"Local\\Vitra-show-player")) {
+        SetEvent(show);
+        CloseHandle(show);
+        return;
+    }
+    const std::wstring arguments = L"\"" + VitraPlayerPath() + L"\" --player";
+    ShellExecuteW(nullptr, nullptr, L"wscript.exe", arguments.c_str(), nullptr,
+                  SW_SHOWNORMAL);
+}
+
 class MediaPanel : public Panel {
    public:
     ~MediaPanel() {
@@ -82243,6 +82350,8 @@ class MediaPanel : public Panel {
         Source,
         // The cover: its app to the front.
         Cover,
+        // Vitra's advanced player.
+        More,
         Shuffle,
         Repeat,
     };
@@ -82410,6 +82519,7 @@ class MediaPanel : public Panel {
     double m_volumeShow = 1, m_volumeShowVelocity = 0;
     double m_switchesShow = 1, m_switchesShowVelocity = 0;
     float m_volumeTop = 0;
+    D2D1_RECT_F m_more{};
     D2D1_RECT_F m_volumeClip{}, m_switchesClip{};
     // Which of them are on (bit 1 the volume, bit 2 the switches).
     int PartsOn() const {
@@ -116475,6 +116585,7 @@ DWORD WINAPI ClipboardReadProc(LPVOID parameter) {
 
 class Island final : public DropTarget::Receiver {
    public:
+    void FollowExpand();
     bool Create();
     void Destroy();
     // A Windows banner it moved off screen back, and its banner hooks gone
@@ -117228,6 +117339,15 @@ class Island final : public DropTarget::Receiver {
     // panel, the wait's end (it opens), and the closing timer's tick.
     bool HoverPanel(IslandItem item, const std::wstring& key);
     void HoverOpen();
+    // The mouse resting on the line (see kLineWaitTimerId): opens it, unless
+    // it's only passing by, a button is down or the island has just closed
+    // under it.
+    void LineWaitTick();
+    // Never minimized (kExpandAlways).
+    void OpenForGood();
+    double m_lineSince = 0;
+    POINT m_lineAt{};
+    bool m_lineLeave = false;
     void HoverCloseTick();
     // The panel it opened isn't watched any more: kept (pressed or clicked
     // on its item), or closed.
@@ -121827,6 +121947,12 @@ std::wstring ControlPanel::StatusText() const {
         if (!m_wifiStatus.empty()) {
             return m_wifiStatus;
         }
+        if (m_wifiRule == 3 && m_network.cableUp) {
+            return Tr(L"This computer's policy keeps the Wi-Fi off while the "
+                      L"cable is connected",
+                      L"A política deste computador não permite Wi-Fi com o "
+                      L"cabo conectado");
+        }
         if (m_wifiRefused) {
             return Tr(
                 L"Nearby networks appear once location access is on: "
@@ -121906,6 +122032,14 @@ void ControlPanel::Update() {
     } else if (m_view == View::Wifi) {
         // The network cable: a physical Ethernet adapter, and its link.
         m_wired = {};
+        DWORD size = sizeof(m_wifiRule);
+        if (RegGetValueW(HKEY_LOCAL_MACHINE,
+                         L"SOFTWARE\\Policies\\Microsoft\\Windows\\WcmSvc\\"
+                         L"GroupPolicy",
+                         L"fMinimizeConnections", RRF_RT_REG_DWORD, nullptr,
+                         &m_wifiRule, &size)) {
+            m_wifiRule = 0;
+        }
         PMIB_IF_TABLE2 table = nullptr;
         if (GetIfTable2(&table) == NO_ERROR && table) {
             for (ULONG i = 0; i < table->NumEntries; i++) {
@@ -122303,8 +122437,16 @@ void ControlPanel::Layout() {
                                      ? m_networks.size()
                                      : m_bluetoothDevices.size();
             const float row = std::round(kRowHeight * s);
-            if (m_view == View::Wifi && m_wired.present) {
-                m_wiredRow = {padding, y, width - padding, y + row};
+            m_wifiHead = {};
+            if (m_view == View::Wifi) {
+                if (m_wired.present) {
+                    m_wiredRow = {padding, y, width - padding, y + row};
+                    y += row;
+                }
+                // The Wi-Fi's own line, with its switch.
+                m_wifiHead = {padding, y, width - padding, y + row};
+                m_toggle.top = y + std::round((row - toggleHeight) / 2);
+                m_toggle.bottom = m_toggle.top + toggleHeight;
                 y += row + std::round(4 * s);
             }
             for (size_t i = 0; i < count; i++) {
@@ -122370,8 +122512,9 @@ void ControlPanel::Layout() {
                 y = m_status.bottom;
             }
             // The Bluetooth view's two buttons, under its devices.
+            // (On the networks: Windows' Wi-Fi settings, and the adapters.)
             m_bluetoothSettings = m_bluetoothPair = {};
-            if (m_view == View::Bluetooth && m_bluetoothRadio >= 0) {
+            if (m_view == View::Wifi || m_bluetoothRadio >= 0) {
                 y += std::round(4 * s);
                 const float buttonGap = std::round(6 * s);
                 const float buttonHeight = std::round(34 * s);
@@ -123444,6 +123587,11 @@ constexpr SliderText kSliderTexts[kIslandSliderCount] = {
     {L"Bubble opacity", L"Opacidade do balão", L"%",
      L" Faísca pet bubble thoughts opacity transparent see-through solid "
      L"Bichinho balão pensamentos opacidade transparente sólido"},
+    // 38 (kSliderLineWait)
+    {L"Wait before the mouse opens it", L"Espera para abrir com o mouse",
+     L" ms",
+     L" Line hover open delay wait minimized Linha passar mouse abrir "
+     L"expandir atraso espera minimizada"},
 };
 
 // A choice's name and its words for the search (see SettingName and
@@ -123497,6 +123645,9 @@ constexpr ChoiceText kChoiceTexts[] = {
      L" When hides smart auto-hide maximized window over "
      L"covering Quando esconder automático maximizada "
      L"janela por cima cobrindo"},
+    {kChoiceExpand, L"How the island opens", L"Como a ilha se expande",
+     L" Expand open line hover click always minimized Expandir abrir linha "
+     L"passar mouse clique sempre minimizada recolher"},
     {kChoiceLineClick, L"Opens the line", L"Abre a linha",
      L" Line click open mouse hover pill Linha clique "
      L"abrir mouse pílula"},
@@ -124075,6 +124226,16 @@ std::wstring ControlPanel::SettingDescription(const SettingEntry& entry,
         {SettingKind::Pref, (int)IslandPref::AutoHide,
          L"Shrinks the pill to a thin line on the screen edge when idle",
          L"Reduz a pílula a uma linha fina na borda da tela quando parada"},
+        {SettingKind::Choice, kChoiceExpand,
+         L"What brings the minimized island back, and whether it goes back "
+         L"to its line by itself",
+         L"O que traz de volta a ilha minimizada, e se ela volta sozinha "
+         L"para a linha"},
+        {SettingKind::Size, kSliderLineWait,
+         L"The mouse has to rest on the line this long: passing by doesn't "
+         L"open it",
+         L"O mouse precisa parar na linha por esse tempo: só passar por ela "
+         L"não abre"},
         {SettingKind::Choice, kChoiceLineClick,
          L"With a click, the line only grows under the mouse and opens when "
          L"clicked (the hidden Bar's clock too)",
@@ -127233,6 +127394,8 @@ void ControlPanel::LayoutSettings() {
             {(int)SettingKind::AppPlaces, 0, kSectionPlace},
             {(int)SettingKind::Size, 1, kSectionPlace},
             {(int)SettingKind::Label, 0, kSectionHide},
+            {(int)SettingKind::Choice, kChoiceExpand, kSectionHide},
+            {(int)SettingKind::Size, kSliderLineWait, kSectionHide},
             {(int)SettingKind::Pref, (int)IslandPref::AutoHide, kSectionHide},
             {(int)SettingKind::Pref, (int)IslandPref::BarAutoHide,
              kSectionHide},
@@ -127585,6 +127748,7 @@ void ControlPanel::LayoutSettings() {
             {(int)SettingKind::Size, kSliderMediaPanel, kSectionMedia},
             {(int)SettingKind::Pref, (int)IslandPref::MediaPanelVolume,
              kSectionMedia},
+            {(int)SettingKind::Pref, (int)IslandPref::MediaMore, kSectionMedia},
             {(int)SettingKind::Pref, (int)IslandPref::MediaPanelPillSwitches,
              kSectionMedia},
             {(int)SettingKind::Pref, (int)IslandPref::Visualizer,
@@ -128821,7 +128985,14 @@ ControlPanel::Hit ControlPanel::HitTest(POINT pt) const {
             PointInRect(pt, m_toggle)) {
             return {wifi ? Part::WifiToggle : Part::BluetoothToggle};
         }
-        if (!wifi) {
+        if (wifi) {
+            if (PointInRect(pt, m_bluetoothSettings)) {
+                return {Part::NetworkSettings};
+            }
+            if (PointInRect(pt, m_bluetoothPair)) {
+                return {Part::NetworkAdapters};
+            }
+        } else {
             if (PointInRect(pt, m_bluetoothSettings)) {
                 return {Part::BluetoothSettings};
             }
@@ -129321,7 +129492,9 @@ ControlPanel::Hit ControlPanel::HitTest(POINT pt) const {
         }
         switch (id) {
             case ControlId::Network:
-                return {m_wifiRadio >= 0 && PointInRect(pt, m_networkIcon)
+                // (With the cable in use its icon isn't the Wi-Fi's switch.)
+                return {m_wifiRadio >= 0 && !m_network.cableUp &&
+                                PointInRect(pt, m_networkIcon)
                             ? Part::WifiToggle
                             : Part::Network};
             case ControlId::Bluetooth:
@@ -130218,11 +130391,77 @@ void ControlPanel::DrawHeader(ID2D1RenderTarget* target,
     }
 }
 
+void ControlPanel::DrawTextButton(ID2D1RenderTarget* target,
+                                  ID2D1SolidColorBrush* brush,
+                                  const D2D1_RECT_F& button,
+                                  Part part,
+                                  PCWSTR text) {
+    if (button.right <= button.left) {
+        return;
+    }
+    const float round = (button.bottom - button.top) / 2;
+    const float lit = Hover(button, m_hover.part == part);
+    brush->SetColor(Fg(0.10f + 0.08f * lit));
+    GlassFill(target, {button, round, round}, brush);
+    brush->SetColor(Fg(0.95f));
+    target->DrawText(text, (UINT32)wcslen(text), m_linkFormat.get(), button,
+                     brush);
+}
+
 void ControlPanel::DrawWifi(ID2D1RenderTarget* target,
                             ID2D1SolidColorBrush* brush) {
     const float s = m_scale;
-    DrawHeader(target, brush, L"Wi-Fi", m_wifiRadio);
+    DrawHeader(target, brush, Tr(L"Network", L"Rede"));
     const float icon = std::round(36 * s);
+    // "In use", at the end of the connection Windows is using (only when
+    // there are two to tell apart): what's left of the row's text.
+    const bool two = m_wired.connected && m_network.wifi;
+    const auto inUse = [&](const D2D1_RECT_F& row, float right) {
+        PCWSTR text = Tr(L"In use", L"Em uso");
+        const float height = std::round(20 * s), width = std::round(58 * s);
+        const D2D1_RECT_F chip{right - width,
+                               std::round((row.top + row.bottom - height) / 2),
+                               right,
+                               std::round((row.top + row.bottom + height) / 2)};
+        brush->SetColor(Accent(0.22f));
+        target->FillRoundedRectangle({chip, height / 2, height / 2}, brush);
+        brush->SetColor(Fg(0.95f));
+        target->DrawText(text, (UINT32)wcslen(text), m_smallFormat.get(), chip,
+                         brush);
+        return chip.left - std::round(6 * s);
+    };
+    if (m_wifiHead.bottom > m_wifiHead.top) {
+        const D2D1_RECT_F& row = m_wifiHead;
+        const bool on = m_wifiRadio == 1 || m_network.wifi;
+        brush->SetColor(m_network.wifi ? Accent(1) : Fg(on ? 0.95f : 0.6f));
+        DrawGlyph(target, &kGlyphWifi[3], 1, m_iconFormat.get(),
+                  {row.left, row.top, row.left + icon, row.bottom}, brush);
+        float right = m_wifiRadio >= 0 ? m_toggle.left - std::round(10 * s)
+                                       : row.right - std::round(8 * s);
+        if (two && m_network.way == NetworkInfo::Way::Wifi) {
+            right = inUse(row, right);
+        }
+        std::wstring text = L"Wi-Fi \u00B7 ";
+        text += m_network.wifi
+                    ? (two && m_network.way == NetworkInfo::Way::Cable
+                           ? Tr(L"ready to take over", L"pronto para assumir")
+                           : Tr(L"Connected", L"Conectado"))
+                : m_connecting ? Tr(L"Connecting...", L"Conectando...")
+                : m_wifiRadio == 0 ? Tr(L"Off", L"Desligado")
+                                   : Tr(L"not connected", L"desconectado");
+        brush->SetColor(Fg(on ? 0.95f : 0.6f));
+        target->DrawText(text.c_str(), (UINT32)text.size(),
+                         m_subtitleFormat.get(),
+                         {row.left + icon, row.top, right, row.bottom}, brush);
+        if (m_wifiRadio >= 0) {
+            DrawToggle(target, brush, m_toggle,
+                       KnobFor(1000 + (int)m_view, m_wifiRadio == 1));
+        }
+    }
+    DrawTextButton(target, brush, m_bluetoothSettings, Part::NetworkSettings,
+                   Tr(L"Network settings", L"Config. de rede"));
+    DrawTextButton(target, brush, m_bluetoothPair, Part::NetworkAdapters,
+                   Tr(L"Adapters and more", L"Avançado"));
     // The network cable: connected (and its speed) or not.
     if (m_wiredRow.bottom > m_wiredRow.top) {
         const D2D1_RECT_F& row = m_wiredRow;
@@ -130247,11 +130486,14 @@ void ControlPanel::DrawWifi(ID2D1RenderTarget* target,
             text += std::wstring(L" \u00B7 ") +
                     Tr(L"Connected", L"Conectado") + speed;
         }
+        float right = row.right - std::round(8 * s);
+        if (two && m_network.way == NetworkInfo::Way::Cable) {
+            right = inUse(row, right);
+        }
         brush->SetColor(Fg(m_wired.connected ? 0.95f : 0.6f));
         target->DrawText(text.c_str(), (UINT32)text.size(),
                          m_subtitleFormat.get(),
-                         {row.left + icon, row.top, row.right, row.bottom},
-                         brush);
+                         {row.left + icon, row.top, right, row.bottom}, brush);
     }
     for (size_t i = 0; i < m_networks.size() && i < m_rows.size(); i++) {
         const WifiNetwork& network = m_networks[i];
@@ -130618,6 +130860,7 @@ constexpr IslandSlider kIslandSliders[kIslandSliderCount] = {
      kFaiscaBubbleSizeStep},
     {kFaiscaBubbleOpacityMin, kFaiscaBubbleOpacityMax,
      kFaiscaBubbleOpacityDefault, kFaiscaBubbleOpacityStep},
+    {kLineWaitMin, kLineWaitMax, kLineWaitDefault, kLineWaitStep},
 };
 
 // The apps with a place of their own, and the open ones to add.
@@ -130887,6 +131130,7 @@ constexpr PrefSlider kPrefSliders[] = {
     {kSliderVizBars, IslandPref::VizBars, true},
     {kSliderVizFloor, IslandPref::VizFloor, false},
     {kSliderVizFall, IslandPref::VizFall, false},
+    {kSliderLineWait, IslandPref::LineWait, false},
 };
 
 // The island's own options: its style, its colors, and what it shows.
@@ -134357,6 +134601,7 @@ void ControlPanel::DrawSettingEntry(ID2D1RenderTarget* target,
                                     : id == kChoiceNotchOpen    ? 0xE8A7
                                     : id == kChoiceHideWhen     ? 0xE89F
                                     : id == kChoiceLineClick    ? 0xE962
+                                    : id == kChoiceExpand       ? 0xE8A7
                                     : id == kChoiceLineFade     ? 0xE7B3
                                     : id == kChoiceBarSide      ? 0xE8E4
                                     : id == kChoiceTextFont     ? 0xE8D2
@@ -135128,6 +135373,7 @@ void ControlPanel::DrawSettingEntry(ID2D1RenderTarget* target,
                       : slider == 20 ? 0xECE7
                       : slider == kSliderPetSoundVolume ? 0xE767
                       : slider == kSliderPetBusy ? 0xE9D9
+                      : slider == kSliderLineWait ? 0xE916
                       : slider == kSliderFaiscaBubbleSize ? 0xE8E9
                       : slider == kSliderFaiscaBubbleOpacity ? 0xE790
                       : slider == kSliderPetSize ? 0xE740
@@ -136051,16 +136297,7 @@ void ControlPanel::DrawBluetooth(ID2D1RenderTarget* target,
     // radio on): two buttons under the devices.
     const auto bluetoothButton = [&](const D2D1_RECT_F& button, Part part,
                                      PCWSTR text) {
-        if (button.right <= button.left) {
-            return;
-        }
-        const float round = (button.bottom - button.top) / 2;
-        const float lit = Hover(button, m_hover.part == part);
-        brush->SetColor(Fg(0.10f + 0.08f * lit));
-        GlassFill(target, {button, round, round}, brush);
-        brush->SetColor(Fg(0.95f));
-        target->DrawText(text, (UINT32)wcslen(text), m_linkFormat.get(),
-                         button, brush);
+        DrawTextButton(target, brush, button, part, text);
     };
     bluetoothButton(m_bluetoothSettings, Part::BluetoothSettings,
                     Tr(L"Bluetooth settings", L"Config. do Bluetooth"));
@@ -136169,28 +136406,55 @@ void ControlPanel::DrawControl(ID2D1RenderTarget* target,
     }
     switch (id) {
         case ControlId::Network: {
-            // Wi-Fi with its name, or the cable.
-            WCHAR networkGlyph = kGlyphEthernet;
-            std::wstring networkName = Tr(L"Ethernet", L"Cabo");
-            if (m_network.wifi) {
-                networkGlyph =
-                    m_network.signal >= 0
-                        ? kGlyphWifi[std::clamp(m_network.signal / 25, 0, 3)]
-                        : kGlyphWifi[3];
-                networkName = m_network.wifiName.empty()
-                                  ? L"Wi-Fi"
-                                  : m_network.wifiName;
-            } else if (!m_network.connected) {
-                networkGlyph = kGlyphNoInternet;
-                networkName = Tr(L"Network", L"Rede");
-            }
+            // The connection in use, and under it how the other one is: the
+            // cable and the Wi-Fi are apart, one doesn't hide the other.
+            const bool cable = m_network.cableUp;
+            const bool wifiFirst =
+                m_network.wifi &&
+                (!cable || m_network.way == NetworkInfo::Way::Wifi);
+            const std::wstring wifiName =
+                m_network.wifiName.empty() ? L"Wi-Fi" : m_network.wifiName;
+            const bool joining =
+                m_connecting || (g_island && g_island->IsNetworkConnecting());
+            const std::wstring wifiState =
+                m_network.wifi     ? L"Wi-Fi: " + wifiName
+                : joining          ? std::wstring(Tr(L"Wi-Fi: connecting...",
+                                                     L"Wi-Fi: conectando..."))
+                : m_wifiRadio == 0 ? std::wstring(Tr(L"Wi-Fi off",
+                                                     L"Wi-Fi desligado"))
+                : m_wifiRadio == 1 ? std::wstring(Tr(L"Wi-Fi available",
+                                                     L"Wi-Fi disponível"))
+                                   : std::wstring();
+            WCHAR networkGlyph = kGlyphNoInternet;
+            std::wstring networkName = Tr(L"Network", L"Rede");
             std::wstring networkState =
-                g_island && g_island->IsNetworkConnecting()
-                    ? Tr(L"Connecting...", L"Conectando...")
+                joining               ? Tr(L"Connecting...", L"Conectando...")
                 : m_network.internet  ? Tr(L"Connected", L"Conectado")
                 : m_network.connected ? Tr(L"No internet", L"Sem internet")
                                       : Tr(L"Disconnected", L"Desconectado");
-            if (m_wifiRadio == 0 && !m_network.wifi && !m_network.connected) {
+            if (wifiFirst) {
+                networkGlyph =
+                    kGlyphWifi[m_network.signal >= 0
+                                   ? std::clamp(m_network.signal / 25, 0, 3)
+                                   : 3];
+                networkName = wifiName;
+                if (cable) {
+                    networkState = Tr(L"In use · cable ready",
+                                      L"Em uso · cabo pronto");
+                }
+            } else if (cable || m_network.connected) {
+                networkGlyph = kGlyphEthernet;
+                networkName = !cable && m_network.way == NetworkInfo::Way::Mobile
+                                  ? Tr(L"Mobile data", L"Dados móveis")
+                                  : Tr(L"Ethernet", L"Cabo");
+                if (!m_network.internet && m_network.connected) {
+                    networkName += L" \u00B7 ";
+                    networkName += Tr(L"no internet", L"sem internet");
+                }
+                if (!wifiState.empty()) {
+                    networkState = wifiState;
+                }
+            } else if (m_wifiRadio == 0) {
                 networkGlyph = kGlyphWifi[3];
                 networkName = L"Wi-Fi";
                 networkState = Tr(L"Off", L"Desligado");
@@ -137435,6 +137699,7 @@ void ControlPanel::PickChoice(int id, int index) {
         {kChoiceNotchOpen, IslandPref::NotchOpen},
         {kChoiceHideWhen, IslandPref::HideWhen},
         {kChoiceLineClick, IslandPref::LineClick},
+        {kChoiceExpand, IslandPref::Expand},
         {kChoiceLineFade, IslandPref::LineFade},
         {kChoiceBarSide, IslandPref::BarSide},
         {kChoiceBatteryRing, IslandPref::BatteryRing},
@@ -137819,6 +138084,12 @@ bool ControlPanel::OnMouseUp(POINT pt) {
             return true;
         case Part::BluetoothSettings:
             OpenUri(L"ms-settings:bluetooth");
+            return true;
+        case Part::NetworkSettings:
+            OpenUri(L"ms-settings:network-status");
+            return true;
+        case Part::NetworkAdapters:
+            OpenUri(L"ms-settings:network-advancedsettings");
             return true;
         case Part::BluetoothPair:
             OpenUri(L"ms-settings-connectabledevices:devicediscovery");
@@ -144500,6 +144771,11 @@ void MediaPanel::Layout() {
     m_coverRadius = player.coverRadius;
     y = player.bottom;
     m_playerBottom = y;
+    m_more = {};
+    if (g_settings.islandMediaMore && !VitraPlayerPath().empty()) {
+        m_more = {padding, y, width - padding, y + std::round(30 * s)};
+        y = m_more.bottom + std::round(12 * s);
+    }
     m_volumeTop = y;
     m_playingVolume = m_playingVolumeIcon = {};
     // (While its slider is dragged, the app dragged: the app playing may
@@ -144634,6 +144910,9 @@ MediaPanel::Part MediaPanel::HitTest(POINT pt) const {
     }
     if (m_state.present && PointInRect(pt, m_cover)) {
         return Part::Cover;
+    }
+    if (PointInRect(pt, m_more)) {
+        return Part::More;
     }
     // (A part left out has no place to touch.)
     const bool volume = VolumeLive();
@@ -144903,7 +145182,10 @@ std::wstring MediaPanel::SourceName(int source) const {
 void MediaPanel::PrepareTextCache() {
     const std::wstring title = m_state.present ? m_state.title
         : std::wstring(Tr(L"Nothing playing", L"Nada tocando"));
-    std::vector<std::wstring> texts{title, m_state.artist, AppName(m_state.appId)};
+    const std::wstring more = Tr(L"Queue, playlists and search",
+                                 L"Fila, playlists e busca");
+    std::vector<std::wstring> texts{title, m_state.artist,
+                                    AppName(m_state.appId), more};
     if (!m_sourceChips.empty()) {
         for (int source = -1; source < (int)m_state.sources.size(); source++) {
             texts.push_back(SourceName(source));
@@ -144923,6 +145205,7 @@ void MediaPanel::PrepareTextCache() {
                    m_artistRect.right - m_artistRect.left);
     CacheScrolling(AppName(m_state.appId), m_timeFormat.get(),
                    m_appRect.bottom - m_appRect.top);
+    CacheScrolling(more, m_chipFormat.get(), m_more.bottom - m_more.top);
     if (!m_sourceChips.empty()) {
         const float chipLine = std::round(30 * m_scale);
         for (int source = -1; source < (int)m_state.sources.size(); source++) {
@@ -145856,6 +146139,27 @@ void MediaPanel::Draw(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush) {
     }
     drawPlayerLayer(m_state, coverBitmap, blend, 8 * s * (1 - blend), true);
 
+    if (m_more.right > m_more.left && m_chipFormat) {
+        const float round = (m_more.bottom - m_more.top) / 2;
+        const float lit = Hover(m_more, m_hover == Part::More);
+        brush->SetColor(Fg(0.08f + 0.08f * lit));
+        GlassFill(target, {m_more, round, round}, brush);
+        const WCHAR glyph = 0xE93C;
+        brush->SetColor(Fg(0.85f));
+        const float left = m_more.left + std::round(12 * s);
+        const float size = std::round(16 * s);
+        const float top = (m_more.top + m_more.bottom - size) / 2;
+        DrawGlyph(target, &glyph, 1, m_iconFormat.get(),
+                  {left, top, left + size, top + size}, brush,
+                  D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        DrawScrolling(target, brush,
+                      Tr(L"Queue, playlists and search",
+                         L"Fila, playlists e busca"),
+                      m_chipFormat.get(),
+                      {left + size + std::round(9 * s), m_more.top,
+                       m_more.right - std::round(12 * s), m_more.bottom});
+    }
+
     // The volume part (with the mixer) and the pill's switches ease out, or
     // in, as their options change: clipped to what is shown, fading.
     for (int part = 0; part < 2; part++) {
@@ -146187,6 +146491,9 @@ bool MediaPanel::OnMouseUp(POINT pt) {
             return true;
         case Part::WindowsMixer:
             OpenWindowsMixer();
+            return true;
+        case Part::More:
+            OpenVitraPlayer();
             return true;
         case Part::Cover:
             if (OpenMediaApp(m_state.appId) && g_island) {
@@ -146747,6 +147054,11 @@ constexpr PrefField kPrefFields[] = {
      kAiPillShowings - 1},
     {IslandPref::PetLineShift, &IslandSettings::islandPetLineShift,
      kPetLineShiftDefault, kPetLineShiftMax, kPetLineShiftMin},
+    {IslandPref::LineHover, &IslandSettings::islandLineHover, 0},
+    {IslandPref::LineWait, &IslandSettings::islandLineWait, kLineWaitDefault,
+     kLineWaitMax},
+    {IslandPref::Expand, &IslandSettings::islandExpand, 0, kExpandWays - 1},
+    {IslandPref::MediaMore, &IslandSettings::islandMediaMore, 1},
 };
 static_assert(std::size(kPrefFields) ==
               sizeof(kIslandPrefs) / sizeof(kIslandPrefs[0]));
@@ -146961,6 +147273,33 @@ void SetCustomColor(int color, int value) {
     ShowPrefsChanged();
 }
 
+// The options that islandExpand stands for, for each way.
+struct ExpandPart {
+    IslandPref pref;
+    PCWSTR key;
+    int values[kExpandWays];  // -1: left as it is
+};
+constexpr ExpandPart kExpandParts[] = {
+    {IslandPref::AutoHide, L"islandAutoHide", {0, 0, 1, 0, 1}},
+    {IslandPref::LineClick, L"islandLineClick", {-1, -1, 0, -1, 1}},
+    {IslandPref::LineHover, L"islandLineHover", {0, 1, -1, 0, -1}},
+    {IslandPref::HideWhen, L"islandHideWhen", {-1, -1, 0, -1, 0}},
+    {IslandPref::MinimizeButton, L"islandMinimizeButton", {1, 1, -1, 0, -1}},
+};
+
+int ExpandFrom(bool autoHide, bool lineClick, bool lineHover, bool button) {
+    return autoHide    ? (lineClick ? kExpandClickLeave : kExpandHoverLeave)
+           : !button   ? kExpandAlways
+           : lineHover ? kExpandHover
+                       : kExpandClick;
+}
+
+int ExpandNow() {
+    return ExpandFrom(g_settings.islandAutoHide, g_settings.islandLineClick != 0,
+                      g_settings.islandLineHover,
+                      g_settings.islandMinimizeButton);
+}
+
 // Changed in the island (its thread): kept, and shown right away.
 void SetIslandPref(IslandPref pref, int value) {
     // What every island shares is the main island's, also when changed on
@@ -147122,6 +147461,27 @@ void SetIslandPref(IslandPref pref, int value) {
         default:
             PutIslandPref(pref, value);
             break;
+    }
+    if (pref == IslandPref::Expand) {
+        for (const ExpandPart& part : kExpandParts) {
+            if (const int want = part.values[std::clamp(value, 0, kExpandWays - 1)];
+                want >= 0 && GetIslandPref(part.pref) != want) {
+                StoreProfileInt(part.key, want);
+                PutIslandPref(part.pref, want);
+            }
+        }
+        if (g_island) {
+            ForEachIsland(&Island::FollowExpand);
+        }
+    } else if (const int way = ExpandNow();
+               way != g_settings.islandExpand && !g_applyingProfile) {
+        for (const ExpandPart& part : kExpandParts) {
+            if (part.pref == pref) {
+                g_settings.islandExpand = way;
+                StoreProfileInt(L"islandExpand", way);
+                break;
+            }
+        }
     }
     ShowPrefsChanged();
 }
@@ -152153,13 +152513,7 @@ void Island::CheckAutoHide() {
             // (With a click instead, see islandLineClick and OnClick. Not
             // while it is still closing into the line: the mouse that hid it
             // is on it.)
-            const bool closed =
-                !BarHidesToLine() || std::max(m_hiddenClock, m_barLine) > 0.5;
-            if (m_hover == IslandItem::Line && !g_settings.islandLineClick &&
-                closed) {
-                SetBarHidden(false);
-                return;
-            }
+            // (The mouse on it: see LineWaitTick.)
             if (g_settings.islandHideClock) {
                 const bool covered = m_hiddenClockCovered;
                 if (HiddenClockCovered() != covered) {
@@ -152193,13 +152547,7 @@ void Island::CheckAutoHide() {
         // (Notches hiding together: any one's line brings them all back.)
         // (With a click instead, islandLineClick: it only grows under the
         // mouse, see OnClick.)
-        for (Island* island : set) {
-            if (island->m_hover == IslandItem::Line &&
-                !g_settings.islandLineClick) {
-                SetMinimized(false, false);
-                return;
-            }
-        }
+        // (The mouse on it: see LineWaitTick.)
         // Only the clock (islandHideClock): the line while a window is
         // under it.
         if (g_settings.islandHideClock && m_autoHidden) {
@@ -157293,6 +157641,23 @@ NetworkInfo Island::QueryNetwork() {
         }
     }
     info.wifi = info.wifi || wifiByTable;
+    DWORD index = 0;
+    if (info.connected && GetBestInterface(0x08080808, &index) == NO_ERROR) {
+        MIB_IF_ROW2 row{};
+        row.InterfaceIndex = index;
+        if (GetIfEntry2(&row) == NO_ERROR) {
+            // (A virtual switch over the cable, Hyper-V's, is a cable too.)
+            info.way = row.Type == IF_TYPE_IEEE80211 ? NetworkInfo::Way::Wifi
+                       : row.Type == 243 || row.Type == 244
+                           ? NetworkInfo::Way::Mobile
+                       : row.Type == IF_TYPE_ETHERNET_CSMACD
+                           ? (row.InterfaceAndOperStatusFlags.HardwareInterface ||
+                                      info.cableUp
+                                  ? NetworkInfo::Way::Cable
+                                  : NetworkInfo::Way::Other)
+                           : NetworkInfo::Way::Other;
+        }
+    }
     return info;
 }
 
@@ -157335,7 +157700,9 @@ std::wstring Island::NetworkGlyph() {
     } else {
         m_netConnectingSince = 0;
     }
-    m_netWifi = info.wifi || (info.wifiConnecting && !info.connected);
+    // (The cable and the Wi-Fi both connected: the one in use.)
+    m_netWifi = (info.wifi && info.way != NetworkInfo::Way::Cable) ||
+                (info.wifiConnecting && !info.connected);
     m_netBars = info.signal >= 0 ? std::clamp(info.signal / 25, 0, 3) : 3;
     m_netState = state;
     switch (state) {
@@ -167644,6 +168011,13 @@ void Island::SetMinimized(bool minimized, bool keep) {
         g_minimizingNotches = false;
     }
     m_minimized = minimized;
+    // Closed with the mouse on it: it has to leave before it opens it again.
+    {
+        POINT cursor;
+        const RECT pill = PillOnScreen();
+        m_lineLeave = minimized && GetCursorPos(&cursor) &&
+                      PtInRect(&pill, cursor);
+    }
     // (Minimized by the shortcut while pinned: the pin goes.)
     if (minimized && m_pinned) {
         m_pinned = false;
@@ -175289,6 +175663,61 @@ void Island::HoverOpen() {
     }
 }
 
+void Island::LineWaitTick() {
+    const bool closed =
+        !m_bar || !BarHidesToLine() || std::max(m_hiddenClock, m_barLine) > 0.5;
+    const bool opens =
+        m_bar ? m_barHidden && BarHiddenShows() && !g_settings.islandLineClick
+              : m_minimized && (g_settings.islandAutoHide
+                                    ? !g_settings.islandLineClick
+                                    : g_settings.islandLineHover);
+    if (m_hover != IslandItem::Line || !opens) {
+        KillTimer(m_hwnd, kLineWaitTimerId);
+        m_lineSince = 0;
+        return;
+    }
+    POINT cursor;
+    GetCursorPos(&cursor);
+    const int still = std::max(2, (int)std::lround(4 * m_dpiScale));
+    const bool moved = std::abs(cursor.x - m_lineAt.x) > still ||
+                       std::abs(cursor.y - m_lineAt.y) > still;
+    m_lineAt = cursor;
+    const double now = NowSeconds();
+    if (m_lineSince <= 0 || moved || m_lineLeave || !closed ||
+        GetAsyncKeyState(VK_LBUTTON) < 0 || GetAsyncKeyState(VK_RBUTTON) < 0) {
+        m_lineSince = now;
+        // (With no wait, passing by is enough.)
+        if (g_settings.islandLineWait > 0 || m_lineLeave || !closed) {
+            return;
+        }
+    }
+    if ((now - m_lineSince) * 1000 < g_settings.islandLineWait) {
+        return;
+    }
+    KillTimer(m_hwnd, kLineWaitTimerId);
+    m_lineSince = 0;
+    if (m_bar) {
+        SetBarHidden(false);
+    } else {
+        // (Hidden by itself: the next time it's shown it stays as chosen.)
+        SetMinimized(false, !g_settings.islandAutoHide);
+    }
+}
+
+// Another way to open it chosen (see ExpandWay).
+void Island::FollowExpand() {
+    if (g_settings.islandExpand == kExpandAlways) {
+        OpenForGood();
+    }
+    UpdateAutoHide();
+}
+
+void Island::OpenForGood() {
+    if (m_minimized && !m_bar) {
+        SetMinimized(false);
+    }
+}
+
 // While the panel the mouse opened is open: pressed in, it stays like one
 // clicked open (it has the focus then, and closes as those do); with the
 // option turned off, or the mouse off the pill and the panel a moment, it
@@ -176376,6 +176805,7 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                 {kActivityDwellTimerId, &Island::ActivityDwell, false},
                 {kActivityTickTimerId, &Island::ActivityTick, false},
                 {kHoverOpenTimerId, &Island::HoverOpen, false},
+                {kLineWaitTimerId, &Island::LineWaitTick, false},
                 {kHoverCloseTimerId, &Island::HoverCloseTick, false},
                 {kOrderKeysTimerId, &Island::CheckOrderKeys, false}};
             if (wParam == kDesktopClickTimerId) {
@@ -177031,6 +177461,11 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                 // Resting on an item that only opens a panel: it opens
                 // after a moment (see HoverOpen).
                 KillTimer(m_hwnd, kHoverOpenTimerId);
+                if (hover == IslandItem::Line) {
+                    m_lineSince = 0;
+                    SetTimer(m_hwnd, kLineWaitTimerId, kLineWaitTickMs,
+                             nullptr);
+                }
                 // (And a card, on a live one: the wait starts again.)
                 KillTimer(m_hwnd, kActivityDwellTimerId);
                 m_cardDwell = false;
@@ -177092,6 +177527,9 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
             }
             KillTimer(m_hwnd, kTipTimerId);
             KillTimer(m_hwnd, kHoverOpenTimerId);
+            KillTimer(m_hwnd, kLineWaitTimerId);
+            m_lineSince = 0;
+            m_lineLeave = false;
             KillTimer(m_hwnd, kActivityDwellTimerId);
             m_cardDwell = false;
             m_pendingTipKey.clear();
@@ -178406,7 +178844,7 @@ bool VitraRead(HKEY key, bool* restart) {
     for (const auto& [name, amount] : amounts) {
         *amount = Wh_GetIntSetting(L"vitraGlass.%s", name) / 100.0f;
     }
-    bool enabled = true, changed = false;
+    bool enabled = true, changed = false, way = false, parts = false;
     for (DWORD i = 0;; i++) {
         WCHAR name[128], text[64];
         DWORD nameSize = ARRAYSIZE(name), textSize = sizeof(text) - sizeof(WCHAR), type = 0;
@@ -178440,8 +178878,27 @@ bool VitraRead(HKEY key, bool* restart) {
                 Wh_SetIntValue(name, value);
                 changed = true;
                 *restart = *restart || wcscmp(name, L"islandBar") == 0;
+                way = way || wcscmp(name, L"islandExpand") == 0;
+                for (const ExpandPart& part : kExpandParts) {
+                    parts = parts || wcscmp(name, part.key) == 0;
+                }
             }
         }
+    }
+    // How the island opens: the options it stands for, or the other way round.
+    if (way) {
+        const int chosen = std::clamp(Wh_GetIntValue(L"islandExpand", 0), 0, kExpandWays - 1);
+        for (const ExpandPart& part : kExpandParts) {
+            if (part.values[chosen] >= 0) {
+                Wh_SetIntValue(part.key, part.values[chosen]);
+                VitraShare(part.key, part.values[chosen]);
+            }
+        }
+    } else if (parts) {
+        const int now = ExpandFrom(Wh_GetIntValue(L"islandAutoHide", 0), Wh_GetIntValue(L"islandLineClick", 0),
+                                   Wh_GetIntValue(L"islandLineHover", 0), Wh_GetIntValue(L"islandMinimizeButton", 1));
+        Wh_SetIntValue(L"islandExpand", now);
+        VitraShare(L"islandExpand", now);
     }
     for (const auto& [name, amount] : amounts) {
         *amount = std::clamp(*amount, 0.0f, 3.0f);

@@ -32,6 +32,7 @@ namespace MuteFlow
             {
                 if (args.Length > 0 && args[0] == "--probe") return RunUi(true, false);
                 if (args.Length > 0 && args[0] == "--startup") return RunUi(false, false);
+                if (args.Length > 0 && args[0] == "--player") return RunUi(false, false, true);
                 if (args.Length > 0) return Cli.Run(args);
                 return RunUi(false, true);
             }
@@ -42,13 +43,14 @@ namespace MuteFlow
             }
         }
 
-        static int RunUi(bool probe, bool central)
+        static int RunUi(bool probe, bool central, bool player = false)
         {
             bool created;
             using (var mutex = new Mutex(true, probe ? @"Local\MuteFlow-probe" : @"Local\MuteFlow-7E1C2B54", out created))
             {
                 var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-show-center");
-                if (!created) { if (central) show.Set(); return 0; } // already running
+                var showPlayer = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-show-player"); // the island sets it too
+                if (!created) { if (central) show.Set(); if (player) showPlayer.Set(); return 0; } // already running
 
                 Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline),
                     new FrameworkPropertyMetadata((int?)Display.RefreshRate()));
@@ -64,7 +66,9 @@ namespace MuteFlow
                     app.Startup += delegate
                     {
                         host.Start();
+                        ThreadPool.RegisterWaitForSingleObject(showPlayer, (o, late) => app.Dispatcher.BeginInvoke(new Action(host.ShowPlayer)), null, -1, false);
                         if (central) host.ShowCentral();
+                        else if (player) host.ShowPlayer();
                         else if (!probe && !host.Needed) { app.Shutdown(); return; }
                         ThreadPool.RegisterWaitForSingleObject(show, (o, late) => app.Dispatcher.BeginInvoke(new Action(() => host.ShowCentral())), null, -1, false);
                     };

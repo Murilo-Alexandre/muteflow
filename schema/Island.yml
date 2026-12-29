@@ -41,6 +41,7 @@
     $name: "Island tint (%)"
     $name:pt-BR: "Tom da ilha (%)"
     $range: 0 200 5
+    $range: 0 200 5
     $description: "From 0 to 200. Less is clearer, more is easier to read"
     $description:pt-BR: "De 0 a 200. Menos fica mais claro, mais facilita a leitura"
   - glass.panelTint: 100
@@ -122,6 +123,25 @@
   $name: "Style"
   $name:pt-BR: "Estilo"
 - Hide:
+  - islandExpand: 0
+    $name: "How the island opens"
+    $name:pt-BR: "Como a ilha se expande"
+    $options:
+    - 0: "With a click"
+    - 1: "With the mouse"
+    - 2: "With the mouse, closing when it leaves"
+    - 3: "Always open"
+    - 4: "With a click, closing when it leaves"
+    $options:pt-BR:
+    - 0: "Com um clique"
+    - 1: "Ao passar o mouse"
+    - 2: "Ao passar o mouse, e recolhe ao sair"
+    - 3: "Sempre expandida"
+    - 4: "Com um clique, e recolhe ao sair"
+  - islandLineWait: 200
+    $name: "Wait before the mouse opens it"
+    $name:pt-BR: "Espera para abrir com o mouse"
+    $range: 0 1500 50
   - islandAutoHide: false
     $name: "Hide as its line until the mouse reaches it"
     $name:pt-BR: "Esconder na linha até o mouse chegar nela"

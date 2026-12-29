@@ -126,12 +126,23 @@ namespace MuteFlow
             if (central == null)
             {
                 central = new Vitra.CentralWindow(this);
-                central.Closed += delegate { central = null; if (!Needed) Quit(); };
+                central.Closed += delegate { central = null; if (!Needed && player == null) Quit(); };
                 central.Show();
             }
             if (page != null) central.Go(page);
             if (central.WindowState == WindowState.Minimized) central.WindowState = WindowState.Normal;
             central.Activate();
+        }
+
+        Vitra.Music.PlayerWindow player;
+
+        /// <summary>The island's advanced player: a second time, it closes.</summary>
+        public void ShowPlayer()
+        {
+            if (player != null) { player.Close(); return; }
+            player = new Vitra.Music.PlayerWindow(this);
+            player.Closed += delegate { player = null; if (!Needed && central == null) Quit(); };
+            player.Show(); player.Activate();
         }
 
         public static string NewId() { return "w" + Guid.NewGuid().ToString("N").Substring(0, 8); }

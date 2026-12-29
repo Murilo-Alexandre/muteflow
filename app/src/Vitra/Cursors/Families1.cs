@@ -20,8 +20,14 @@ namespace Vitra.Pointers
             a.Shadow(g, 1, w); a.Line(g, a.Edge, w); a.Fill(g, a.Main);
             a.Inner(g, Art.Light(a.Main, 0.5), 2.2, 0.5, 0.6, 1.2);
         }
-        static readonly Geometry shape = Art.Poly(new[] { 4.6, 5, 6, 5 }, 5, 4, 52, 30, 28, 36, 10.5, 56);
-        public override void Arrow(Art a) { Body(a, shape, false); }
+        // Drawn by hand: a blade without a stem, its sides a little bent, its corners round.
+        static readonly Geometry shape = Art.G("M10,7 C6,4 4,7 5,13 L8,49 C8.5,56 14,58 18,52 L29,37 Q31,34 35,34 L51,31 C58,30 59,25 53,21 Z");
+        public override void Arrow(Art a)
+        {
+            a.Shadow(shape, 1, 4.6); a.Fill(shape, a.Main);
+            a.Line(Art.G("M11,12 L47,25.5"), Art.A(Art.Light(a.Main, 1), 0.12), 1.3);
+            a.Line(shape, a.Edge, 4.6);
+        }
         public override void Busy(Art a)
         {
             for (int i = 0; i < 3; i++)
