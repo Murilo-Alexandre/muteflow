@@ -5554,9 +5554,10 @@ struct Watcher : IVisualTreeServiceCallback2
     HRESULT STDMETHODCALLTYPE OnVisualTreeChange(ParentChildRelation relation, VisualElement element, VisualMutationType type) override
     {
         // The command bar's own panel has no name on newer versions.
-        static thread_local InstanceHandle bar;
+        static thread_local InstanceHandle bar, gallery;
         if (type == Add && element.Type && wcsstr(element.Type, L"FileExplorerExtensions.CommandBarControl")) bar = element.Handle;
-        const bool inBar = type == Add && ((bar && relation.Parent == bar) || (element.Type && !wcscmp(element.Type, L"Microsoft.UI.Xaml.Controls.CommandBar")));
+        if (type == Add && element.Type && !wcscmp(element.Type, L"FileExplorerExtensions.GalleryViewControl")) gallery = element.Handle;
+        const bool inBar = type == Add && ((bar && relation.Parent == bar) || (gallery && relation.Parent == gallery) || (element.Type && !wcscmp(element.Type, L"Microsoft.UI.Xaml.Controls.CommandBar")));
         if (type == Add && !g_stopping && (inBar || (element.Name && Opaque(element.Name))))
             try { Clear(element.Handle); } catch (...) { Note(L"%08X", (unsigned)winrt::to_hresult()); }
         if (g_hooks) g_hooks->UnregisterInstance(element.Handle);
@@ -5587,8 +5588,10 @@ struct Tap : IObjectWithSite
         // Asked from the window's own thread, it can wait for itself.
         if (HANDLE thread = CreateThread(nullptr, 0, [](LPVOID) -> DWORD {
                 winrt::com_ptr<IVisualTreeService3> tree;
-                if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void())))
-                    Note(L"Watching File Explorer: %08X", (unsigned)tree->AdviseVisualTreeChange(&g_watcher));
+                if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void()))) {
+                    [[maybe_unused]] const HRESULT hr = tree->AdviseVisualTreeChange(&g_watcher);
+                    Note(L"Watching File Explorer: %08X", (unsigned)hr);
+                }
                 return 0;
             }, nullptr, 0, nullptr))
             CloseHandle(thread);
@@ -5686,7 +5689,8 @@ void Closed(HWND window)
     for (auto& part : parts)
         try { if (auto element = part.thread == GetCurrentThreadId() ? part.element.get() : nullptr) element.UnregisterPropertyChangedCallback(BackgroundOf(element), part.watch); } catch (...) {}
     winrt::com_ptr<IVisualTreeService3> tree;
-    if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void()))) Note(L"closed: %08X", (unsigned)tree->UnadviseVisualTreeChange(&g_watcher));
+    if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void()))) tree->UnadviseVisualTreeChange(&g_watcher);
+    Note(L"closed");
     g_hooks = nullptr;
     g_diagnostics = nullptr;
     g_started = false;

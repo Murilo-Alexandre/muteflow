@@ -8,6 +8,31 @@
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         explorer.exe
+// @include         chrome.exe
+// @include         msedge.exe
+// @include         msedgewebview2.exe
+// @include         brave.exe
+// @include         opera.exe
+// @include         vivaldi.exe
+// @include         thorium.exe
+// @include         chromium.exe
+// @include         claude.exe
+// @include         ChatGPT.exe
+// @include         Codex.exe
+// @include         Spotify.exe
+// @include         Discord.exe
+// @include         slack.exe
+// @include         Code.exe
+// @include         VSCodium.exe
+// @include         Cursor.exe
+// @include         ms-teams.exe
+// @include         WhatsApp.exe
+// @include         GitHubDesktop.exe
+// @include         Notion.exe
+// @include         Figma.exe
+// @include         obsidian.exe
+// @include         steamwebhelper.exe
+// @include         Docker Desktop.exe
 // @architecture    x86-64
 // @compilerOptions -lcomctl32 -lole32 -loleaut32 -lruntimeobject -lshlwapi -lshell32 -lgdi32 -ldwmapi -lshcore -luuid
 // @license         GPL-3.0
@@ -3003,6 +3028,40 @@ void ReapplyAll() {
     StartRendering();
 }
 
+// Maximized windows leave 2 px for a taskbar that hides by itself, for it to
+// paint: nothing paints them here, and the desktop would show as a line. So
+// the taskbar isn't registered as such: they use the whole screen, and it is
+// still above them, unseen, feeling the mouse. It hides as before.
+bool HiddenBarAt(HWND wnd, UINT message, UINT edge, BOOL on) {
+    APPBARDATA data{sizeof(data), wnd};
+    data.uEdge = edge;
+    MONITORINFO mi{sizeof(mi)};
+    GetMonitorInfo(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &mi);
+    data.rc = mi.rcMonitor;
+    data.lParam = on;
+    return SHAppBarMessage(message, &data) == (message == ABM_GETAUTOHIDEBAREX ? (UINT_PTR)wnd : TRUE);
+}
+
+bool g_registering;
+void RegisterHiddenBar(const Bar& b, bool on) {
+    g_registering = true;
+    for (UINT edge = ABE_LEFT; edge <= ABE_BOTTOM; edge++)
+        if (on ? edge == (UINT)b.edge && AutoHideOn() : HiddenBarAt(b.wnd, ABM_GETAUTOHIDEBAREX, edge, FALSE))
+            HiddenBarAt(b.wnd, ABM_SETAUTOHIDEBAREX, edge, on);
+    g_registering = false;
+}
+
+// The taskbar registering itself again.
+bool RegistersHiddenBar(const COPYDATASTRUCT* data) {
+    // SHAppBarMessage's own format: APPBARDATA with 32-bit handles, then the message.
+    constexpr DWORD kWindowAt = 4, kOnAt = 32, kMessageAt = 40;
+    if (g_registering || !data || data->dwData != 0 || data->cbData < kMessageAt + sizeof(DWORD) || !data->lpData) return false;
+    auto at = [&](DWORD place) { return *(const DWORD*)((const BYTE*)data->lpData + place); };
+    const DWORD message = at(kMessageAt);
+    return (message == ABM_SETAUTOHIDEBAR || message == ABM_SETAUTOHIDEBAREX) && at(kOnAt) &&
+           FindBar((HWND)(LONG_PTR)(LONG)at(kWindowAt));
+}
+
 LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
     if (msg == g_msgApply) {
         Safely(L"Apply", [&] {
@@ -3024,6 +3083,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             Detach(b);
             Regrow(b, true);
             SetWindowRgn(b.wnd, nullptr, TRUE);
+            RegisterHiddenBar(b, true);
         }
         g_bars.clear();
         g_icons.clear();
@@ -3032,6 +3092,9 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
     }
     Bar* b = Off() ? nullptr : FindBar(wnd);
     switch (msg) {
+        case WM_COPYDATA:
+            if (!Off() && RegistersHiddenBar((COPYDATASTRUCT*)lp)) return TRUE;
+            break;
         case WM_TIMER:
             if (wp == kHoverTimer) {
                 if (b) StartRendering(); else KillTimer(wnd, wp);
@@ -3042,7 +3105,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                     Sync();
                     // States that change without a new layout (app opened,
                     // rules, native alignment).
-                    for (auto& x : g_bars) { x.dirty = true; CheckBar(x); }
+                    for (auto& x : g_bars) { x.dirty = true; CheckBar(x); RegisterHiddenBar(x, false); }
                     StartRendering();
                     static bool hiding = AutoHideOn();
                     if (hiding != AutoHideOn()) {
@@ -3200,7 +3263,37 @@ HWND PrimaryBar() {
     return nullptr;
 }
 
+// In the browsers and the apps made with Chromium. When no taskbar is registered
+// as hidden (see RegisterHiddenBar) they look at the taskbar's state instead, and
+// leave its 2 px all the same. The answer is changed only then, so with the dock
+// off or removed nothing changes.
+bool g_guest;
+decltype(&SHAppBarMessage) SHAppBarMessage_Original;
+UINT_PTR WINAPI SHAppBarMessage_Hook(DWORD message, PAPPBARDATA data) {
+    UINT_PTR answer = SHAppBarMessage_Original(message, data);
+    if (message != ABM_GETSTATE || !(answer & ABS_AUTOHIDE)) return answer;
+    MONITORINFO mi{sizeof(mi)};
+    if (!GetMonitorInfo(MonitorFromWindow(FindWindow(L"Shell_TrayWnd", nullptr), MONITOR_DEFAULTTOPRIMARY), &mi)) return answer;
+    for (UINT edge = ABE_LEFT; edge <= ABE_BOTTOM; edge++) {
+        APPBARDATA ask{sizeof(ask)};
+        ask.uEdge = edge;
+        ask.rc = mi.rcMonitor;
+        if (SHAppBarMessage_Original(ABM_GETAUTOHIDEBAREX, &ask)) return answer;
+    }
+    return answer & ~ABS_AUTOHIDE;
+}
+
 BOOL Wh_ModInit() {
+    WCHAR path[MAX_PATH]{};
+    GetModuleFileName(nullptr, path, MAX_PATH);
+    PCWSTR name = wcsrchr(path, L'\\');
+    if (_wcsicmp(name ? name + 1 : path, L"explorer.exe")) {
+        g_guest = true;
+        // Only the process with the windows.
+        if (wcsstr(GetCommandLine(), L"--type=")) return FALSE;
+        WindhawkUtils::SetFunctionHook(SHAppBarMessage, SHAppBarMessage_Hook, &SHAppBarMessage_Original);
+        return TRUE;
+    }
     LoadSettings();
     if (!HookSymbolsAll()) {
         Log(L"Taskbar symbols not found: the mod won't be applied");
@@ -3211,6 +3304,7 @@ BOOL Wh_ModInit() {
 }
 
 void Wh_ModAfterInit() {
+    if (g_guest) return;
     if (HWND h = PrimaryBar()) {
         WindhawkUtils::SetWindowSubclassFromAnyThread(h, BarProc, 0);
         if (!Off()) {
@@ -3241,11 +3335,13 @@ void TryAgain() {
 }
 
 void Wh_ModSettingsChanged() {
+    if (g_guest) return;
     ForgetUserValuesChangedInWindhawk();
     SettingsChanged();
 }
 
 void Wh_ModUninit() {
+    if (g_guest) return;
     SetEvent(g_watchStop);
     // The thread may be waiting for the taskbar, which is not blocked here.
     WaitForSingleObject(g_watchThread, INFINITE);
