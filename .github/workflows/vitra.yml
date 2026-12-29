@@ -17,6 +17,13 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # What people send without code: says in plain words what is missing.
+  files:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - run: python3 tools/check-community.py
+
   mods:
     runs-on: windows-2025
     strategy:
@@ -57,7 +64,7 @@ jobs:
           if-no-files-found: error
 
   test:
-    needs: mods
+    needs: [files, mods]
     runs-on: windows-2025
     timeout-minutes: 45
     strategy:

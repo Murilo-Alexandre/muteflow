@@ -1,0 +1,15 @@
+name: Idea · Ideia
+description: Something that Vitra could do. · Algo que o Vitra poderia fazer.
+labels: [idea]
+body:
+  - type: textarea
+    id: need
+    attributes:
+      label: What would you like to do? · O que você gostaria de fazer?
+      description: The need comes first, the solution after. · Primeiro a necessidade, depois a solução.
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How do you imagine it? · Como você imagina?
+      description: Drawings and examples help. · Desenhos e exemplos ajudam.

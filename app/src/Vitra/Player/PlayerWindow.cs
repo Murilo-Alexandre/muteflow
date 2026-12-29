@@ -49,7 +49,7 @@ namespace Vitra.Music
             Left = SystemParameters.WorkArea.Left + (SystemParameters.WorkArea.Width - Width) / 2; Top = SystemParameters.WorkArea.Top + 54;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             Icon = CentralWindow.LogoImage(64); Identity.Window(this);
-            pinned = Store.App("player.pinned") == "1";
+            pinned = Store.App("player.pinned") != "0";
             SourceInitialized += delegate { Backdrop(); };
             KeyDown += (s, e) => { if (e.Key == Key.Escape) Close(); };
             Deactivated += delegate { if (!pinned && !closing && !busy) Close(); };

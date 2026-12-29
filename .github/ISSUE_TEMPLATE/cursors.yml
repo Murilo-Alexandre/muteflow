@@ -1,0 +1,38 @@
+name: Send cursors · Enviar cursores
+description: Your collection, for everyone who uses Vitra. No code needed. · Sua coleção, para todos que usam o Vitra. Sem código.
+title: "Cursors: "
+labels: [cursors]
+body:
+  - type: markdown
+    attributes:
+      value: "How to make the pictures: [guide](https://github.com/Murilo-Alexandre/vitra/blob/main/docs/cursors.md) · Como fazer as imagens: [guia](https://github.com/Murilo-Alexandre/vitra/blob/main/docs/cursors.pt-BR.md)"
+  - type: input
+    id: name
+    attributes: { label: Name of the collection · Nome da coleção }
+    validations: { required: true }
+  - type: input
+    id: author
+    attributes: { label: "Name to show as the author · Nome a mostrar como autor" }
+    validations: { required: true }
+  - type: textarea
+    id: files
+    attributes:
+      label: Drag the .zip here · Arraste o .zip para cá
+      description: Arrow and Hand at least. A picture of the collection helps. · Pelo menos Arrow e Hand. Uma imagem da coleção ajuda.
+    validations: { required: true }
+  - type: dropdown
+    id: license
+    attributes:
+      label: License · Licença
+      options: [CC0-1.0, CC-BY-4.0, CC-BY-SA-4.0, MIT, GPL-3.0]
+    validations: { required: true }
+  - type: checkboxes
+    id: mine
+    attributes:
+      label: Origin · Origem
+      options:
+        - label: I drew it, or its license allows this and I say below where it came from. It has no characters or logos of others. · Eu desenhei, ou a licença permite e digo abaixo de onde veio. Não tem personagens nem logotipos de terceiros.
+          required: true
+  - type: input
+    id: source
+    attributes: { label: "Where it came from, if it isn't yours · De onde veio, se não for seu" }

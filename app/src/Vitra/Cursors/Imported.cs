@@ -96,15 +96,17 @@ namespace Vitra.Pointers
         static int Common(int a, int b) { while (b != 0) { int t = a % b; a = b; b = t; } return a; }
     }
 
-    /// <summary>A collection made of the user's own files, kept in this computer only.</summary>
+    /// <summary>A collection made of files: the user's own, kept in this computer only, or one that the community gave to Vitra (community/cursors).</summary>
     public sealed class Imported : Family
     {
         readonly Dictionary<Role, Loaded> all = new Dictionary<Role, Loaded>();
         public readonly string Folder;
 
-        Imported(string folder)
+        public bool Mine { get { return Group == "mine"; } }
+
+        Imported(string folder, bool mine = true)
         {
-            Folder = folder; Exact = true; Group = "mine"; Key = "my-" + Path.GetFileName(folder); string name = Path.Combine(folder, "name.txt");
+            Folder = folder; Exact = true; Group = mine ? "mine" : "community"; Key = (mine ? "my-" : "by-") + Path.GetFileName(folder); string name = Path.Combine(folder, "name.txt");
             string text = File.Exists(name) ? File.ReadAllText(name).Trim() : Path.GetFileName(folder); Name = new Words(text, text);
             Main = Art.Rgb(0x6FA8FF); Edge = Art.Rgb(0x1B2540); Glow = Art.Rgb(0xFFFFFF); Left = "ripple"; Right = "ring"; Trail = "ribbon"; Still = 0;
             var stamp = new StringBuilder();
@@ -114,6 +116,22 @@ namespace Vitra.Pointers
                 try { all[r] = Loaded.Read(f.Name, File.ReadAllBytes(f.FullName), r); stamp.Append(f.Name).Append(f.Length).Append(f.LastWriteTimeUtc.Ticks); } catch (Exception ex) { MuteFlow.Log.Error("Imported cursor", ex); }
             }
             Stamp = stamp.ToString(); int n = all.Count; Hint = new Words("Imported by you. States: " + n + " of 17", "Importada por você. Estados: " + n + " de 17");
+            if (mine) return;
+            var about = About(folder); Name = new Words(about["name"], about.ContainsKey("name:pt-BR") ? about["name:pt-BR"] : about["name"]);
+            Hint = new Words("By " + about["author"] + ". States: " + n + " of 17", "Por " + about["author"] + ". Estados: " + n + " de 17");
+        }
+
+        /// <summary>about.txt of a collection of the community: name, name:pt-BR, author, license, source.</summary>
+        public static Dictionary<string, string> About(string folder)
+        {
+            return File.ReadAllLines(Path.Combine(folder, "about.txt"), Encoding.UTF8).Select(l => l.Split(new[] { '=' }, 2)).Where(p => p.Length == 2 && !p[0].StartsWith(";") && p[1].Trim().Length > 0).GroupBy(p => p[0].Trim()).ToDictionary(g => g.Key, g => g.Last()[1].Trim());
+        }
+
+        public static List<Family> Community(string at = null)
+        {
+            var l = new List<Family>(); at = at ?? Path.Combine(Store.Home, "cursors"); if (!Directory.Exists(at)) return l;
+            foreach (var d in Directory.GetDirectories(at).OrderBy(d => d)) try { var f = new Imported(d, false); if (f.all.Count > 0) l.Add(f); } catch (Exception ex) { MuteFlow.Log.Error("Community cursors", ex); }
+            return l;
         }
 
         public override bool Has(Role r) { return all.ContainsKey(r); }
@@ -232,7 +250,7 @@ namespace Vitra.Pointers
 
         public static void Remove(Family f)
         {
-            var mine = f as Imported; if (mine == null) return; Collection.All.Remove(f);
+            var mine = f as Imported; if (mine == null || !mine.Mine) return; Collection.All.Remove(f);
             string root = Path.GetFullPath(Home) + "\\", full = Path.GetFullPath(mine.Folder); if (full.StartsWith(root, StringComparison.OrdinalIgnoreCase) && Directory.Exists(full)) Directory.Delete(full, true);
         }
     }

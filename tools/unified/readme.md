@@ -5,7 +5,7 @@
 One mod with four parts that work on their own. Turn each one on or off under
 **Parts of Vitra** in the settings; a part that is off loads nothing.
 
-![The dock](https://raw.githubusercontent.com/Murilo-Alexandre/vitra/main/docs/dock.png)
+![The dock](https://raw.githubusercontent.com/Murilo-Alexandre/vitra/main/docs/media/dock.gif)
 
 | Part | What it does |
 |---|---|

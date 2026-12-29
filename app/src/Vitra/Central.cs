@@ -402,7 +402,7 @@ namespace Vitra
                     if (part.Key == "cursors") { 
                         var bring = Push(Lang.T("Choose files…", "Escolher arquivos…"), () => { if (BringCursors(m)) { Touched(); Show(0); } }, true); bring.Margin = new Thickness(0); bring.VerticalAlignment = VerticalAlignment.Center;
                         content.Children.Add(Card(Line(Lang.T("Import cursors", "Importar cursores"), Lang.T("Use here the packs that you downloaded: .cur, .ani, .png, or the whole .zip. They stay only in this computer", "Use aqui os pacotes que você baixou: .cur, .ani, .png ou o .zip inteiro. Eles ficam só neste computador"), bring)));
-                        content.Children.Add(Pointers.Page.Gallery(m, Heading, f => !(f is Pointers.Imported) ? null : Remove(m, f, () => { Touched(); Show(0); }), () => { Touched(); Show(sv.VerticalOffset); })); }
+                        content.Children.Add(Pointers.Page.Gallery(m, Heading, f => f.Group != "mine" ? null : Remove(m, f, () => { Touched(); Show(0); }), () => { Touched(); Show(sv.VerticalOffset); })); }
                     content.Children.Add(Heading(Lang.T("Try them here", "Experimente aqui"), Lang.T("Move over each one, and click with both buttons.", "Passe por cima de cada um e clique com os dois botões.")));
                     content.Children.Add(Pointers.Page.Try(m, part.Key == "roles"));
                 }

@@ -45,5 +45,13 @@ Check 'pictures: cursor and pointer, by the tip' ("$($items[0].Role) $($items[1]
 Check 'a name never leaves the folder' ([IO.Path]::GetFullPath($g.Folder).StartsWith([IO.Path]::GetFullPath($env:VITRA_MYCURSORS)))
 Check 'they are there next time' ([Vitra.Pointers.Imported]::Load().Count -eq 2)
 [Vitra.Pointers.Imported]::Remove($f); Check 'deleting takes only that one' (-not (Test-Path $f.Folder) -and (Test-Path $g.Folder) -and [Vitra.Pointers.Collection]::All.Count -eq $n0 + 1)
+# A collection of the community: the same files, named after each state, and about.txt.
+$c = "$dir\community\cursors\test-pack"; New-Item -ItemType Directory $c | Out-Null; Copy-Item "$dir\pack\a1.cur" "$c\Arrow.cur"; Copy-Item "$dir\pack\zz9.cur" "$c\Hand.cur"
+Set-Content "$c\about.txt" 'name=Test pack', 'name:pt-BR=Pacote de teste', 'author=Somebody', 'license=CC0-1.0' -Encoding UTF8
+$l = [Vitra.Pointers.Imported]::Community("$dir\community\cursors")
+Check 'a collection of the community' ($l.Count -eq 1 -and $l[0].Key -eq 'by-test-pack' -and $l[0].Name.En -eq 'Test pack' -and $l[0].Group -eq 'community' -and $l[0].Has($R::Hand))
+[Vitra.Pointers.Imported]::Remove($l[0]); Check 'which nobody deletes from the app' (Test-Path $c)
+python "$PSScriptRoot\..\..\tools\check-community.py" $dir | Out-Null; Check 'its files are checked' ($LASTEXITCODE -eq 0)
+Copy-Item "$dir\x-cursor.png" "$c\Wait.png"; $said = python "$PSScriptRoot\..\..\tools\check-community.py" $dir; Check 'and what is wrong is said' ($LASTEXITCODE -eq 1 -and "$said" -match '100 x 90')
 Remove-Item $dir -Recurse -Force
 "failures: $bad"; exit $bad

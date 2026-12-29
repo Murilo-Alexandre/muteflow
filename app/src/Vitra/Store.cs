@@ -283,6 +283,7 @@ namespace Vitra
         public static void KeepBefore()
         {
             foreach (var o in Before) Get(o[0]).Hold(o[1], o[2]);
+            if (App("player.pinned") == null) SetApp("player.pinned", "0");
             if (!MuteFlow.Config.Exists) { var c = MuteFlow.Config.Load(); c.Style = "clean"; c.Save(); }
         }
 

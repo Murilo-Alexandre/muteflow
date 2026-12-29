@@ -32,10 +32,10 @@ try {
     $an.SetList($an.Find('exceptions'), $list2); Check 'exceptions' ($an.List($an.Find('exceptions'))[0][''] -eq 'game.exe')
     $full = $S::Capture('full'); $full.Write($file)
     $presets = @($S::Profiles($true))
-    $S::Apply($presets[3], $null); Check 'a preset is applied' ($dock.Get('icons.size') -eq '20')
+    $S::Apply(($presets | Where-Object { $_.Path -like '*discreet*' }), $null); Check 'a preset is applied' ($dock.Get('icons.size') -eq '20')
     Check 'a preset leaves the rules alone' ($glass.List($glass.Find('rules')).Count -eq 2)
     $S::Undo($null); Check 'undo' ((Text ($S::Capture('x'))) -eq (Text $full))
-    $S::Apply($presets[5], $null); Check 'the native preset turns the dock off' (-not $dock.Enabled)
+    $S::Apply(($presets | Where-Object { $_.Path -like '*6-windows*' }), $null); Check 'the native preset turns the dock off' (-not $dock.Enabled)
     $S::Apply($P::Read($file), $null); Check 'a saved profile puts everything back' ((Text ($S::Capture('x'))) -eq (Text $full))
 } finally {
     $S::Apply($before, $null); Remove-Item $file -ErrorAction SilentlyContinue

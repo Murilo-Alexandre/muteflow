@@ -292,7 +292,11 @@ namespace Vitra.Pointers
             new Haunted(), new Racing(), new Cup(), new Dinos(), new Reef(), new Dungeon(), new Grimoire(), new Snacks(), new Seaside(),
             new Glitch(), new Notebook(), new Carved(), new Marble(), new Sticker(), new Jelly(), new Spectrum(),
         };
-        static Collection() { try { All.AddRange(Imported.Load()); } catch (Exception ex) { MuteFlow.Log.Error("Imported cursors", ex); } }
+        static Collection()
+        {
+            All.AddRange(Imported.Community());
+            try { All.AddRange(Imported.Load()); } catch (Exception ex) { MuteFlow.Log.Error("Imported cursors", ex); }
+        }
         public static Family Find(string key) { return All.FirstOrDefault(f => f.Key == key); }
     }
 }

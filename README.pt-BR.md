@@ -1,96 +1,111 @@
-<p align="center"><img src="assets/vitra.svg" width="96" alt="Vitra"></p>
-<h1 align="center">Vitra</h1>
-<p align="center"><b>Windows, reimagined.</b><br><a href="README.md">English</a></p>
+<p align="center"><a href="https://github.com/Murilo-Alexandre/vitra/releases/latest"><img src="docs/media/banner.png" alt="Vitra: Windows, reimagined."></a></p>
 
-Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no topo da tela, animações de janelas, vidro nas janelas e widgets flutuantes. Um aplicativo configura todas. Use uma, algumas ou todas.
+<p align="center">
+  <a href="https://github.com/Murilo-Alexandre/vitra/releases/latest"><img src="https://img.shields.io/github/v/release/Murilo-Alexandre/vitra?label=vers%C3%A3o&color=5b6bff" alt="Versão"></a>
+  <a href="https://github.com/Murilo-Alexandre/vitra/actions/workflows/vitra.yml"><img src="https://img.shields.io/github/actions/workflow/status/Murilo-Alexandre/vitra/vitra.yml?branch=main&label=testes" alt="Testes"></a>
+  <img src="https://img.shields.io/badge/Windows-11-2bd6ff" alt="Windows 11">
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/Murilo-Alexandre/vitra?label=licen%C3%A7a&color=b14a9b" alt="Licença: GPL-3.0"></a>
+</p>
 
-![A central](docs/center.png)
+<p align="center"><a href="README.md">English</a> · <b>Português</b></p>
+
+<p align="center">Uma dock de vidro líquido, uma ilha viva no topo da tela, janelas animadas, cursores com personalidade e pequenos widgets.<br>Gratuito, de código aberto, e cada parte pode ser desligada sozinha.</p>
+
+<h3 align="center"><a href="https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe">⬇ Baixar o Vitra para Windows 11</a></h3>
+
+<p align="center"><a href="#instalar">Instalar</a> · <a href="docs/guide.pt-BR.md">Guia</a> · <a href="CONTRIBUTING.pt-BR.md">Contribuir</a> · <a href="ROADMAP.md">Roadmap</a> · <a href="https://github.com/Murilo-Alexandre/vitra/discussions">Discussões</a></p>
+
+## Veja
+
+### Dock
+A sua própria barra de tarefas, flutuando em vidro. Uma onda sobe sob o mouse e leva os ícones junto.
+
+<p align="center"><img src="docs/media/dock.gif" width="660" alt="A onda da dock acompanhando o mouse"></p>
+
+### Ilha dinâmica
+Relógio, central de controle, brilho de cada monitor, volume, mixer, música, notificações e ícones da bandeja. Descansa como uma linha fina na borda, abre com o mouse e pode ficar em todos os monitores.
+
+<p align="center"><img src="docs/media/island.gif" width="720" alt="A ilha abrindo, e a central de controle"></p>
+
+### Cursores
+41 coleções desenhadas para os 17 estados do cursor do Windows, com efeitos de clique e rastros. Você também pode importar os seus: `.cur`, `.ani`, `.png` ou `.zip`.
+
+<p align="center"><img src="docs/media/cursors.gif" width="720" alt="Doze das coleções de cursores, em movimento"></p>
+
+### Janelas que se movem, janelas de vidro
+<!--windows-->
+Quatorze estilos de animação para abrir, fechar, minimizar e restaurar, como o gênio, um respingo de tinta e poeira. Desfoque, acrílico ou Mica em todas as janelas ou por aplicativo, inclusive no Explorador de Arquivos.
+
+<p align="center"><img src="docs/media/animations-page.png" width="720" alt="A página de animações"></p>
+
+### Tudo em um só lugar
+Chaves, opções, visuais prontos e perfis, em português e inglês. As mudanças valem na hora.
+
+<p align="center"><img src="docs/media/center.png" width="720" alt="A Central Vitra"></p>
+
+| Parte | O que faz |
+|---|---|
+| **Dock** | A barra de tarefas como dock flutuante: vidro, ampliação e uma onda líquida |
+| **Ilha** | Relógio, central de controle, mídia, notificações, bandeja e rede no topo da tela |
+| **Animações de janelas** | Abrir, fechar, minimizar, restaurar, maximizar e alternar |
+| **Vidro das janelas** | Desfoque, acrílico, Mica ou cor, com regras por aplicativo |
+| **Cursores** | Coleções, efeitos de clique e rastros |
+| **MuteFlow** | Botão flutuante que liga e desliga saídas de áudio |
+| **Tocador** | O que toca agora, em qualquer aplicativo. Com a sua conta do Spotify: fila, playlists e busca |
+| **Brilho** | Controle flutuante do brilho de cada monitor |
+| **Bloco de Notas como lembrete** | Um alfinete na barra de título deixa o Bloco de Notas acima de tudo, como um post-it |
 
 ## Instalar
-### [⬇ Baixar o Vitra-Setup.exe](https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe)
+1. Baixe o **[Vitra-Setup.exe](https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe)** e abra.
+2. Clique em **Instalar**. Pronto.
 
-Abra e escolha o que ligar. É só isso: todas as partes já vêm prontas, e o [Windhawk](https://windhawk.net), o motor gratuito que faz a dock, a ilha e os efeitos das janelas funcionarem, é instalado da página oficial se você ainda não o tiver. Precisa do Windows 11 de 64 bits (Intel ou AMD).
+O instalador traz tudo. Se você não tem o [Windhawk](https://windhawk.net), o motor gratuito que faz a dock, a ilha e os efeitos das janelas funcionarem, ele é obtido da publicação oficial. Se outro mod já faz o que uma parte do Vitra faz, o instalador oferece pausá-lo, e o religa se você desinstalar.
 
-- **"O Windows protegeu o computador"**: o instalador ainda não tem certificado de editor. Clique em *Mais informações* e em *Executar assim mesmo*.
-- **Com o Controle Inteligente de Aplicativos ligado**, o Windows não abre o `.exe`. Cole isto no PowerShell: faz a mesma instalação, confere a assinatura do pacote e não desliga proteção nenhuma:
+**Requisitos:** Windows 11 de 64 bits, Intel ou AMD.
 
-```powershell
-irm https://github.com/Murilo-Alexandre/vitra/releases/latest/download/install.ps1 | iex
-```
+<details>
+<summary><b>Apareceu "O Windows protegeu o computador", ou o instalador não abre?</b></summary>
 
-**As atualizações** chegam sozinhas, ou quando você pedir, em *Central Vitra › Atualizações*. Suas opções, perfis e cursores importados continuam. **Para remover**: *Configurações do Windows › Aplicativos › Vitra*. A barra de tarefas, as janelas, os cursores e o som voltam a ser os do Windows.
+O instalador ainda não é assinado com um certificado de editor: eles são pagos, ou cedidos a projetos de código aberto depois de uma análise, que está [no roadmap](ROADMAP.md). Até lá:
 
-| Parte | O que é | Onde roda |
-|---|---|---|
-| **Vitra Dock** | A própria barra de tarefas como dock flutuante: desfoque, ampliação e uma onda de vidro líquido que sobe com os ícones | Mod do Windhawk |
-| **Vitra Ilha** | Relógio, central de controle, brilho de cada monitor, volume, mixer, mídia, notificações, ícones da bandeja, Wi-Fi e Ethernet lado a lado. Recolhe para uma linha fina e pode abrir com o mouse | Mod do Windhawk |
-| **Vitra Animações** | Abrir, fechar, minimizar, restaurar, maximizar e alternar janelas, com 14 estilos | Mod do Windhawk |
-| **Vitra Vidro** | Desfoque, acrílico, Mica ou cor sólida, para todas as janelas ou por aplicativo. Também dentro do Explorador de Arquivos, das Configurações, da Calculadora e do Terminal | Mod do Windhawk |
-| **Cursores Vitra** | 41 coleções desenhadas para todos os estados do cursor do Windows, com reação ao clique, efeitos e rastros | Aplicativo |
-| **MuteFlow** | Botão flutuante que permite ou bloqueia saídas de áudio, como em *Configurações › Som* | Aplicativo |
-| **Player** | O que toca agora, em qualquer aplicativo. Com uma conta do Spotify: fila, playlists, busca, músicas recentes e aparelhos | Aplicativo |
-| **Brilho** | Controle flutuante do brilho de cada monitor | Aplicativo |
-| **A central** | Todas as opções, presets, perfis e as configurações do Windows relacionadas, em português e inglês | Aplicativo |
+- O **SmartScreen** avisa sobre programas novos. Clique em *Mais informações* e em *Executar assim mesmo*.
+- O **Controle Inteligente de Aplicativos**, quando ligado, não abre programas sem assinatura. Deixe-o ligado e cole isto no PowerShell. Faz a mesma instalação e antes confere a assinatura do pacote:
 
-## Compilar
-Precisa do Windows 11, do [Windhawk](https://windhawk.net) 1.7 ou mais novo (o compilador dele gera os mods), do Git Bash e do Python com PyYAML. O aplicativo usa o compilador C# que vem com o Windows.
+  ```powershell
+  irm https://github.com/Murilo-Alexandre/vitra/releases/latest/download/install.ps1 | iex
+  ```
 
-```powershell
-.\app\build.ps1                          # o aplicativo, em app\bin
-bash tools/build-mod.sh vitra-dock 64    # cada mod: a dock só em 64 bits, os outros com "both"
-```
+O Vitra nunca desliga nem contorna uma proteção do Windows. Cada versão traz o SHA-256 dos arquivos e o [atestado do GitHub](https://docs.github.com/actions/security-for-github-actions/using-artifact-attestations) de que eles foram gerados a partir deste código, pelo GitHub: `gh attestation verify Vitra-Setup.exe -R Murilo-Alexandre/vitra`.
+</details>
 
-Quem faz a versão pública é o [GitHub Actions](.github/workflows/vitra.yml): ele compila tudo, instala, atualiza, quebra e remove o Vitra em Windows limpos, assina o pacote e publica. Para uma versão nova, mude o `VERSION`, escreva as novidades em `notes\<versão>.pt-BR.md` e `notes\<versão>.en.md`, faça o commit e rode `tools\release.ps1`.
+**Atualizar:** as versões novas chegam sozinhas. Em *Central Vitra › Atualizações* você vê as novidades, verifica na hora ou desliga isso. Suas opções, perfis e cursores importados continuam, e se uma versão não funcionar a anterior volta.
 
-## Como as atualizações funcionam
-- Uma tarefa agendada olha a versão mais recente a cada seis horas, por um instante, e baixa o que for novo. Nada fica aberto para isso, e nada sobre você ou seu computador é enviado.
-- O pacote é descrito por um arquivo assinado com a chave do Vitra (RSA 3072). Uma segunda tarefa, que os usuários podem iniciar mas não alterar, confere a assinatura, o SHA-256 e se a versão é mais nova, e só então instala.
-- Cada versão tem a própria pasta em `C:\Program Files\Vitra`. Se a nova não abrir, ou se o Explorer fechar logo depois dela, a anterior volta, também depois de uma queda de energia.
+**Desinstalar:** *Configurações do Windows › Aplicativos › Vitra*. A barra de tarefas, as janelas, os cursores e o som voltam a ser os do Windows. Você escolhe se quer guardar suas configurações.
 
-## Opções
-Os mods podem ser configurados no Windhawk ou na central. A central grava em `HKCU\Software\Vitra`, que tem prioridade sobre o Windhawk e vale na hora, sem administrador. Redefinir uma opção na central volta ao padrão dela.
+## Leve, seguro e reversível
+- **Leve.** Os efeitos só desenham enquanto algo se move, e pausam em tela cheia. Com música tocando, a ilha mediu 0,08% de um núcleo e 77 MB em um notebook ([resultados](docs/RESULTADOS.pt-BR.md)).
+- **Privado.** Sem conta, sem anúncios, sem telemetria. Acessa a internet para procurar atualizações e para o que você mesmo ligar, como o clima ou o Spotify.
+- **Seguro.** Só instala atualizações com a assinatura do próprio Vitra, conferida por uma tarefa que programas comuns não podem alterar. Nenhum arquivo do sistema é modificado.
+- **Reversível.** Cada parte tem uma chave, e desinstalar devolve tudo.
 
-Um perfil (`.vitra`) é um arquivo de texto com o que difere do padrão. Ele guarda suas regras e exceções, mas nenhum dispositivo: dê uma olhada antes de compartilhar.
+Leia [como as atualizações funcionam](docs/guide.pt-BR.md#como-as-atualizações-funcionam) e a [política de segurança](SECURITY.md).
 
-## Cursores
-![Alguns estados de cada coleção](docs/cursors.png)
+## Participe
+Não é preciso programar.
 
-São 41 coleções. Todas são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala.
+- **Desenhe cursores.** Duas imagens bastam para começar. [Como enviar uma coleção](docs/cursors.pt-BR.md).
+- **Compartilhe um visual.** Um visual pronto é um pequeno arquivo de texto. [Como fazer](docs/themes.md).
+- **Conte o que quebrou ou o que falta.** [Abra uma issue](https://github.com/Murilo-Alexandre/vitra/issues/new/choose) ou converse nas [Discussões](https://github.com/Murilo-Alexandre/vitra/discussions). Pode escrever em português.
+- **Escreva código.** [Compilar, testar e se localizar](docs/developing.md), ou [criar um widget](docs/widgets.md).
 
-- **15 temáticas**, em que cada estado é outro personagem ou objeto do mesmo mundo: heróis, faroeste, torneio de lutas, reinos em guerra, insetos, piratas, assombração, corrida, futebol, dinossauros, recife, uma masmorra e um grimório em pixels, lanches e praia. São mundos originais do Vitra, sem ligação com jogos, filmes ou marcas.
-- **26 estilos**, com o mesmo traço em todos os estados: vidro líquido, falha digital, rabisco de caderno, madeira, mármore e ouro, adesivo holográfico, gelatina, RGB, neon, cromo, gelo, origami, uma manopla, um fantasma, um gato e outros.
-- **As suas**: *Importar cursores* aceita `.cur`, `.ani`, `.png` ou o `.zip` de um pacote que você baixou, e descobre para que serve cada arquivo pelo nome ou pelo `.inf`. Eles ficam só no seu computador.
+Tudo passa por revisão antes de entrar. Comece pelo [guia de contribuição](CONTRIBUTING.pt-BR.md).
 
-- Escolha uma coleção para tudo, uma para cada estado, ou mantenha os cursores do Windows. Tamanho (de 14 a 128 pixels), cores, animação, efeitos do clique esquerdo e do direito, rastro e intensidade são opções separadas.
-- São instalados como qualquer esquema de cursores do Windows. O que havia antes fica guardado e volta quando você desliga a parte ou remove o aplicativo.
-- Os efeitos são desenhados em uma janela que não recebe cliques nem foco. O aplicativo só escuta o mouse, sem interceptá-lo, e dorme quando nada se move. Eles pausam em tela cheia e nos aplicativos que você listar.
-- Os cursores funcionam sem o aplicativo aberto; os efeitos precisam dele.
+## Créditos
+O Vitra foi criado e é mantido por **[Murilo Alexandre](https://github.com/Murilo-Alexandre)**.
 
-## Ilha
-- O visual de vidro é o padrão. O preset *Original* traz de volta a ilha preta e o player simples.
-- A ordem, a visibilidade e o comportamento de cada item da pílula ficam nas opções da ilha.
-- O botão direito em um item, na pílula ou na central de controle, abre a página dele nas Configurações do Windows: Wi-Fi, Ethernet, hotspot móvel, Bluetooth, som, tela, bateria, notificações, relógio e acessibilidade.
+Ele se apoia no trabalho de outras pessoas: a ilha é uma versão modificada do *Mac Island & Dock*, de caliberda. As animações derivam do *Windows Animations*, de ReDrag, e o vidro do *Translucent Windows*, de Undisputed00x. A dock usa código do *Windows 11 Taskbar Styler*, de m417z. Tudo roda no *Windhawk*, da Ramen Software. A lista completa, com as licenças, está em [CREDITS](CREDITS.md).
 
-## Player
-Tocar, pausar, pular, avançar e volume funcionam com qualquer aplicativo que informe ao Windows o que está tocando, navegadores incluídos, sem conta.
+Boa parte do código foi escrita com um assistente de IA (Claude, da Anthropic), com direção, revisão e testes do Murilo em um computador real.
 
-O player da própria ilha tem páginas para a fila, as playlists, a busca, as músicas recentes e os aparelhos. O aplicativo do Vitra precisa estar instalado: ele conversa com o Spotify e guarda o acesso, criptografado para o seu usuário do Windows, e a ilha só pede as linhas a ele.
-
-Fila, playlists, busca e aparelhos usam a API oficial do Spotify e são opcionais. Precisam de uma conta Premium e de um Client ID seu, criado de graça no [painel de desenvolvedor do Spotify](https://developer.spotify.com/dashboard). A entrada acontece no seu navegador: o aplicativo nunca vê sua senha. A API permite acrescentar à fila e avançar até uma das músicas dela, mas não reordenar nem remover. Incluir músicas em playlists pede mais uma permissão, que o Spotify pergunta uma única vez no navegador. O YouTube não tem API oficial para a fila nem para a reprodução, então fica com os controles comuns.
-
-## Compatibilidade
-- Desligue o *Mouse Cursor Themes*, ou outro mod que troque os cursores, enquanto os do Vitra estiverem ligados.
-- Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* ou *Taskbar Dock Animation*.
-- Os temas do Taskbar Styler funcionam com o fundo da dock em *Deixar com o Windows ou com um tema do Taskbar Styler*.
-- Com o *Windows 11 File Explorer Styler* carregado, o Vitra Vidro não mexe no Explorador de Arquivos: só um dos dois pode mudar as barras dele.
-- O vidro dentro do Explorador precisa do modo escuro. Configurações e Calculadora mostram uma cor lisa enquanto a janela está inativa, como o Windows faz.
-- Chrome, Edge e outros aplicativos Chromium pintam o próprio fundo opaco, então não há desfoque atrás das páginas.
-- No Windows Terminal, a chave em *Vidro* acrescenta um fragmento de configuração com acrílico para o PowerShell e o Prompt de Comando. A linha de abas continua opaca.
-- Com o Smart App Control ativo, o Windows recusa programas sem assinatura. Por isso o aplicativo é uma biblioteca carregada pelo PowerShell do Windows, e nenhuma proteção precisa ser desligada.
-
-Mais sobre o widget de áudio em [docs/MUTEFLOW.pt-BR.md](docs/MUTEFLOW.pt-BR.md).
-
-## Licenças
-O repositório usa a [GPL-3.0](LICENSE). `mods/vitra-animations.wh.cpp` e `mods/vitra-glass.wh.cpp` usam a licença MIT, como está no início deles. Os trabalhos em que o Vitra se apoia estão em [CREDITS.md](CREDITS.md).
-
-Partes do código foram escritas com a ajuda de um assistente de IA e testadas em um computador real.
+## Licença
+[GPL-3.0](LICENSE). Os mods de animações e de vidro estão sob a licença MIT, como nos cabeçalhos deles. O Vitra não tem vínculo com a Microsoft, a Apple ou o Spotify.

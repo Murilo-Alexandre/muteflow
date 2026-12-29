@@ -71,7 +71,8 @@ namespace Vitra.Pointers
         {
             var all = new StackPanel();
             Action<string, string, IEnumerable<Family>> part = (name, sub, list) => { var l = list.ToList(); if (l.Count == 0) return; all.Children.Add(heading(name + "  ·  " + l.Count, sub)); all.Children.Add(Cards(m, l, more, done)); };
-            part(Lang.T("Imported by you", "Importadas por você"), null, Collection.All.Where(f => f is Imported));
+            part(Lang.T("Imported by you", "Importadas por você"), null, Collection.All.Where(f => f.Group == "mine"));
+            part(Lang.T("From the community", "Da comunidade"), Lang.T("Made by people like you, and reviewed. Yours can be here too: see CONTRIBUTING, on GitHub.", "Feitas por gente como você, e revisadas. A sua também pode estar aqui: veja o guia de contribuição, no GitHub."), Collection.All.Where(f => f.Group == "community"));
             part(Lang.T("Themes", "Temáticas"), Lang.T("Each state is another character or object of the same world.", "Cada estado é outro personagem ou objeto do mesmo mundo."), Collection.All.Where(f => f.Group == "theme"));
             part(Lang.T("Styles", "Estilos"), Lang.T("The same drawing in every state, in glass, wood, neon, pixels…", "O mesmo traço em todos os estados: vidro, madeira, neon, pixels…"), Collection.All.Where(f => f.Group != "theme" && !(f is Imported)));
             return all;

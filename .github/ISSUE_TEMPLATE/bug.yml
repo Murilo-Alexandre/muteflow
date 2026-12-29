@@ -1,0 +1,34 @@
+name: Something is wrong · Algo deu errado
+description: Tell what happened, in English or Portuguese. · Conte o que aconteceu, em português ou inglês.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Take names, addresses and networks out of pictures and logs. · Tire nomes, endereços e redes das imagens e dos registros.
+  - type: dropdown
+    id: part
+    attributes:
+      label: Part · Parte
+      options: [Dock, Island · Ilha, Window animations · Animações, Window glass · Vidro, Cursors · Cursores, Widgets, Player · Tocador, Center · Central, Installer or updates · Instalador ou atualizações, I don't know · Não sei]
+    validations: { required: true }
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect? · O que aconteceu, e o que você esperava?
+    validations: { required: true }
+  - type: textarea
+    id: how
+    attributes:
+      label: How to make it happen again · Como fazer acontecer de novo
+      placeholder: "1. … 2. …"
+  - type: input
+    id: version
+    attributes:
+      label: Version of Vitra and of Windows · Versão do Vitra e do Windows
+      description: "Vitra: center › About. Windows: Win + R, winver. · Vitra: Central › Sobre. Windows: Win + R, winver."
+      placeholder: Vitra 3.0.2, Windows 11 24H2 (26100.1)
+    validations: { required: true }
+  - type: textarea
+    id: more
+    attributes:
+      label: Pictures, monitors and scale, other mods · Imagens, monitores e escala, outros mods

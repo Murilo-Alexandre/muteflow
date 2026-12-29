@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Question or conversation · Dúvida ou conversa
+    url: https://github.com/Murilo-Alexandre/vitra/discussions
+    about: Ask, show your desktop, talk about ideas. · Pergunte, mostre sua área de trabalho, converse sobre ideias.
+  - name: Security · Segurança
+    url: https://github.com/Murilo-Alexandre/vitra/security/advisories/new
+    about: A private report, please. · Um relato privado, por favor.

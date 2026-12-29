@@ -1,4 +1,5 @@
 # Credits
+Vitra was created and is maintained by **Murilo Alexandre** ([Murilo-Alexandre](https://github.com/Murilo-Alexandre)), with an AI assistant (Claude, by Anthropic) writing much of the code under the creator's direction. It builds upon the works below; their notices are kept in the source files, and they belong to their authors.
 
 | Work | Author | License | Used for |
 |---|---|---|---|

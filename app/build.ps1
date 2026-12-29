@@ -25,6 +25,9 @@ $common = @('/nologo', '/optimize+', '/codepage:65001', '/warn:4', '/nowarn:0108
 if ($LASTEXITCODE -ne 0) { throw "csc: $LASTEXITCODE" }
 Copy-Item "$root\launcher\*" $bin -Force
 Copy-Item "$root\presets\*.vitra" "$bin\presets" -Force
+if (Test-Path "$bin\cursors") { Remove-Item "$bin\cursors" -Recurse -Force }
+New-Item -ItemType Directory "$bin\cursors" | Out-Null
+Get-ChildItem "$repo\community\cursors" -Directory | Copy-Item -Destination "$bin\cursors" -Recurse
 
 # The options that the center shows are the ones in each mod.
 $utf8 = New-Object Text.UTF8Encoding $false

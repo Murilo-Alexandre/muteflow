@@ -212,7 +212,7 @@ namespace MuteFlow
                 var w = new Vitra.CentralWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
                 w.Show();
                 Directory.CreateDirectory(dir);
-                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "Cursors", "widgets", "windows", "about" })
+                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "Cursors", "widgets", "windows", "updates", "about" })
                 {
                     w.Go(page);
                     var until = DateTime.Now.AddMilliseconds(420);
