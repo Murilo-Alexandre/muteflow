@@ -5,7 +5,7 @@
 name: Vitra
 on:
   push:
-    branches: [main]
+    branches: [main, 'release/**']
     tags: ['v*']
     paths-ignore: ['**.md', 'docs/**', 'assets/**']
   pull_request:
@@ -17,8 +17,28 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # Exactly this code may have passed everything already, in its branch before coming to main. Then its files, the very ones that
+  # were tried, are the ones published. Only pushes to this repository count, and only runs where nothing failed.
+  tested:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read }
+    outputs: { run: '${{ steps.look.outputs.run }}' }
+    steps:
+      - id: look
+        if: github.event_name == 'push'
+        env: { GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}' }
+        run: |
+          tree=$(gh api "repos/$R/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          gh api "repos/$R/actions/workflows/vitra.yml/runs?event=push&status=success&per_page=30" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' | while read -r id sha; do
+            [ "$(gh api "repos/$R/commits/$sha" --jq .commit.tree.sha)" = "$tree" ] || continue
+            [ "$(gh api "repos/$R/actions/runs/$id/artifacts?name=release" --jq '[.artifacts[] | select(.expired | not)] | length')" = 1 ] || continue
+            echo "Passed in run $id"; echo "run=$id" >> "$GITHUB_OUTPUT"; break
+          done
+
   # What people send without code, and what should never be public: says in plain words what is wrong.
   files:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,6 +46,8 @@ jobs:
       - run: python3 tools/check-private.py
 
   app:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -41,6 +63,8 @@ jobs:
           exit $bad
 
   mods:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: windows-2025
     strategy:
       fail-fast: false
@@ -86,7 +110,7 @@ jobs:
     timeout-minutes: 45
     strategy:
       fail-fast: false
-      matrix: { which: [clean, over] }
+      matrix: { which: [clean, over, old, beta] }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -95,15 +119,17 @@ jobs:
       - name: Install, update, refuse, go back, leave
         shell: powershell
         run: tools\test-setup.ps1 -Disposable -Which ${{ matrix.which }}
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with: { name: 'screen-${{ matrix.which }}', path: build/setup-test/shots/*.png, retention-days: 7 }
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+  # The files that people will get, signed. Everything from here on tries these very files, and they are the ones published.
+  # Only where the key is: somebody else's pull request is tested above, with a key made for the test.
+  package:
+    if: github.event_name != 'pull_request'
+    needs: [files, app, mods]
     runs-on: windows-2025
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -116,18 +142,46 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $v = (Get-Content VERSION -Raw).Trim()
-          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, and VERSION says $v" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, and VERSION says $v" }
           tools\package.ps1 -Out release
-      - name: The installer that will be published, installed and removed
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'; $v = (Get-Content VERSION -Raw).Trim()
-          $p = Start-Process release\Vitra-Setup.exe '/S' -PassThru -Wait
-          if ($p.ExitCode -or (Get-ItemProperty HKLM:\SOFTWARE\Vitra).Version -ne $v) { Get-Content "$env:LOCALAPPDATA\MuteFlow\MuteFlow.log" -Tail 30; throw 'It was not installed' }
-          & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "$env:ProgramFiles\Vitra\Vitra.ps1" --uninstall --quiet
-          if ($LASTEXITCODE -or (Test-Path "$env:ProgramFiles\Vitra")) { throw 'It was not removed' }
-          Get-ChildItem release | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content "$env:RUNNER_TEMP\SHA256SUMS.txt" -Encoding ascii
-          Move-Item "$env:RUNNER_TEMP\SHA256SUMS.txt" release
+          $sums = Get-ChildItem release | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
+          $sums | Set-Content release\SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: release, path: release, if-no-files-found: error, retention-days: 14 }
+
+  # A Windows 11, Home and Pro, installed from Microsoft's image for each case, used with the mouse. Without all of them, nothing is published.
+  # (3.0.3 alone came out without them, by the maintainer's decision: its notes say what was pending.)
+  windows11:
+    needs: package
+    if: github.ref != 'refs/tags/v3.0.3'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { edition: [Home, Pro], scenario: [clean, unused, mods, incomplete] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: release, path: release }
+      - uses: ./.github/actions/windows11
+        with: { edition: '${{ matrix.edition }}', scenario: '${{ matrix.scenario }}', setup: release/Vitra-Setup.exe, feed: release, name: 'windows11-${{ matrix.edition }}-${{ matrix.scenario }}' }
+
+  release:
+    needs: [tested, test, windows11]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && (needs.tested.outputs.run != '' || (needs.test.result == 'success' && (needs.windows11.result == 'success' || (github.ref == 'refs/tags/v3.0.3' && needs.windows11.result == 'skipped'))))
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: read
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: release, path: release, run-id: '${{ needs.tested.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
+      - run: cd release; tr -d '\r' < SHA256SUMS.txt | sha256sum -c
+      # The version that the tag says.
+      - run: v=$(tr -d '\r\n' < VERSION); [ "$GITHUB_REF_NAME" = "v$v" ] || exit 1; grep -q "\"$(tr -d '\r\n' < VERSION)\"" release/vitra-update.json
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
@@ -135,7 +189,6 @@ jobs:
             release/*.zip
       # First as a draft with every file, and only then public: nobody finds it halfway.
       - name: Publish
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -143,3 +196,23 @@ jobs:
           { cat "notes/$v.pt-BR.md"; echo; cat notes/install.pt-BR.md; echo; echo '---'; echo; cat "notes/$v.en.md"; echo; cat notes/install.en.md; } > notes.md
           gh release create "v$v" --draft --verify-tag --title "Vitra $v" --notes-file notes.md release/*
           gh release edit "v$v" --draft=false --latest
+
+  # What anybody downloads now: the same bytes, installed again in a new Windows 11; and a 3.0.2 that updates by itself from GitHub.
+  published:
+    needs: [tested, release]
+    if: always() && needs.release.result == 'success' && github.ref != 'refs/tags/v3.0.3'
+    permissions: { contents: read, actions: read }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { edition: [Home, Pro], scenario: [clean, incomplete] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: release, path: release, run-id: '${{ needs.tested.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
+      - run: |
+          curl -sSfL --retry 5 -o Vitra-Setup.exe https://github.com/${{ github.repository }}/releases/latest/download/Vitra-Setup.exe
+          sha256sum Vitra-Setup.exe release/Vitra-Setup.exe; cmp Vitra-Setup.exe release/Vitra-Setup.exe
+      - uses: ./.github/actions/windows11
+        with: { edition: '${{ matrix.edition }}', scenario: '${{ matrix.scenario }}', setup: Vitra-Setup.exe, name: 'published-${{ matrix.edition }}-${{ matrix.scenario }}' }

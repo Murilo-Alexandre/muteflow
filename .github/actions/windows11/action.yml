@@ -1,0 +1,29 @@
+name: Vitra in a Windows 11 that was just installed
+description: Windows 11 Home or Pro from Microsoft's image, tools/vm/run.py in it, and its pictures as an artifact
+inputs:
+  edition: { description: Home or Pro, required: true }
+  scenario: { description: 'clean, unused, mods or incomplete', required: true }
+  setup: { description: Vitra-Setup.exe, required: true }
+  feed: { description: The folder with the signed files, default: '' }
+  name: { description: Of the artifact, required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+        sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils qemu-system-modules-opengl ovmf swtpm swtpm-tools genisoimage wimtools aria2 cabextract >/dev/null
+        df -h / /mnt; ls -l /dev/kvm; sudo mkdir -p /mnt/vm; sudo chmod 777 /mnt/vm
+    - shell: bash
+      env: { EDITION: '${{ inputs.edition }}' }
+      run: |
+        work=$([ $(df --output=avail /mnt | tail -1) -gt $(df --output=avail / | tail -1) ] && echo /mnt/vm || echo "$PWD/vm-work"); echo "WORK=$work" >> "$GITHUB_ENV"
+        timeout 1200 bash tools/vm/image.sh "$EDITION" "$work/image"; rm -f "$work/image/windows.esd"
+        timeout -s INT 2400 python3 -u tools/vm/run.py install --edition "$EDITION" --iso "$work/image/windows.iso" --base "$work/base" --out vm-out --work "$work/install"
+        rm -rf "$work/image" "$work/install"
+    - shell: bash
+      run: timeout -s INT 2700 python3 -u tools/vm/run.py '${{ inputs.scenario }}' --setup '${{ inputs.setup }}' --version "$(tr -d '\r\n' < VERSION)" --base "$WORK/base" --out vm-out --work "$WORK/try" ${{ inputs.feed && format('--feed {0}', inputs.feed) }}
+    - if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with: { name: '${{ inputs.name }}', path: vm-out, retention-days: 14 }

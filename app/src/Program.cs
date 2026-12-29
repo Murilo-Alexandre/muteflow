@@ -26,6 +26,8 @@ namespace MuteFlow
         static int Main(string[] args)
         {
             AppDomain.CurrentDomain.UnhandledException += (s, e) => Log.Error("Unhandled", e.ExceptionObject as Exception);
+            // PowerShell doesn't say for which .NET it was made, and WPF would keep to the main monitor's scale.
+            AppContext.SetSwitch("Switch.System.Windows.DoNotScaleForDpiChanges", false);
             try
             {
                 if (args.Length > 0 && args[0] == "--setup") return Vitra.Setup.Machine.Run(args);

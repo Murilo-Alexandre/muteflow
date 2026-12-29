@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Vidro
 // @description     Real blur, acrylic, mica and tint for app windows, with rules per app
 // @description:pt-BR Desfoque real, acrílico, mica e tom nas janelas dos aplicativos, com regras por aplicativo
-// @version         1.0.2
+// @version         1.0.3
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         *
@@ -357,7 +357,7 @@ static auto DrawTextWithGlow = (pDrawTextWithGlow)GetProcAddress(GetModuleHandle
 // Detects system dark/light theme mode
 typedef BOOL(WINAPI* pShouldSystemUseDarkMode)();
 static auto ShouldSystemUseDarkMode = (pShouldSystemUseDarkMode)GetProcAddress(GetModuleHandle(L"uxtheme.dll"), MAKEINTRESOURCEA(138));
-BOOL g_IsSysThemeDarkMode = ShouldSystemUseDarkMode();
+BOOL g_IsSysThemeDarkMode = FALSE; // LoadLooks
 
 // Redirect per ruled program the system colors to hardcoded default ones 
 // when custom system colors are applied in global settings.
@@ -7251,7 +7251,8 @@ Loaded LoadLooks()
     if (!g_userKey)
         if (RegCreateKeyExW(HKEY_CURRENT_USER, VITRA_KEY, 0, nullptr, 0, KEY_READ | KEY_NOTIFY, nullptr, &g_userKey, nullptr))
             RegOpenKeyExW(HKEY_CURRENT_USER, VITRA_KEY, 0, KEY_READ | KEY_NOTIFY, &g_userKey);
-    g_IsSysThemeDarkMode = !RegFlag(L"SystemUsesLightTheme", TRUE) || !RegFlag(L"AppsUseLightTheme", TRUE);
+    // The apps' mode, and not the taskbar's: with a dark taskbar and light apps, the texts would be white on white.
+    g_IsSysThemeDarkMode = !RegFlag(L"AppsUseLightTheme", TRUE);
     const CurrentProcessInfo proc = GetCurrentProcessInfo();
     auto type = EffectType(CfgStr(L"effect.type"));
     std::wstring coverage = CfgStr(L"effect.coverage"), color = CfgStr(RegFlag(L"AppsUseLightTheme", TRUE) ? L"effect.colorLight" : L"effect.colorDark");
@@ -7294,7 +7295,7 @@ Loaded LoadLooks()
     g_corners = corners == L"round" ? DWMWCP_ROUND : corners == L"small" ? DWMWCP_ROUNDSMALL : corners == L"square" ? DWMWCP_DONOTROUND : 0;
     g_borderMode = border == L"none" ? 1 : border == L"accent" ? 2 : border == L"custom" ? 3 : 0;
     g_borderColor = CfgColor(CfgStr(L"frame.borderColor"));
-    g_settings.FlyoutsEffects = type != Settings::Default && CfgInt(L"menus.enabled");
+    g_settings.FlyoutsEffects = g_IsSysThemeDarkMode && type != Settings::Default && CfgInt(L"menus.enabled");
     g_settings.BgType = type;
     g_settings.AccentBlurBehindClr = g_active.tint;
 
@@ -7312,6 +7313,13 @@ Loaded LoadLooks()
     bool draws = g_IsSysThemeDarkMode && type != Settings::Default && coverage != L"frame" && (g_ExplorerGlass || !g_InsideExplorerProc) &&
                  (g_ExplorerGlass || render == L"all" || (render == L"auto" && KnownClassicApp(proc.fileName)));
     g_settings.WholeWindow = coverage == L"window" || (coverage == L"auto" && (draws || KnownModernApp(proc.fileName)));
+    // With light apps, the black texts that Windows paints have no opacity, and under the accent they are lost in the white. The title
+    // bar and the frame take the system's own material, which doesn't touch what is inside.
+    if (!g_IsSysThemeDarkMode && !g_settings.WholeWindow) {
+        for (Look* look : {&g_active, &g_inactive})
+            look->type = look->type == Settings::AccentBlurBehind ? Settings::AcrylicSystemBackdrop : look->type == Settings::Solid ? Settings::Default : look->type;
+        g_settings.BgType = g_active.type;
+    }
     return {draws ? L"1" : L"0", CfgInt(L"controls.accent"), CfgInt(L"controls.systemColors")};
 }
 

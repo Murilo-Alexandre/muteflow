@@ -43,10 +43,14 @@ python tools\check-private.py                  # nothing private in the files
 
 `tools\test-setup.ps1` installs, updates, breaks and removes Vitra. **It changes the whole computer: run it only in a disposable Windows**, as the pull request's checks do.
 
+`tools\check-working.ps1` uses an installed Vitra with the mouse and measures the screen: dock, island, control center, glass, animations, cursor, widget, MuteFlow and the center. `app\tests\window.ps1` does the same for the center's window. Both move the mouse.
+
+`tools/vm/run.py` (Linux with KVM) installs a Windows 11 from Microsoft's image, opens `Vitra-Setup.exe` in it as a person would, runs the two above and restarts. It does so in Windows 11 Home and Pro, in four cases: nothing else installed, Windhawk never used, Windhawk with another mod, and a 3.0.2 whose mods don't load.
+
 Say in the pull request what you saw working, in which version of Windows, scale and number of monitors.
 
 ## A cursor collection in code
 Each one is a class in `app/src/Vitra/Cursors`, derived from `Family` (a style) or `Cast` (a theme). It draws on a canvas of 64 x 64, whatever the final size, and `a.T` goes from 0 to 1 in a loop. Override `Body`, `Arrow` and `Busy` to begin, and add it to `Collection` in `Families3.cs`. `Vitra.ps1 --cursors out` draws every state of all of them.
 
 ## Making a release
-For the maintainer. Change `VERSION`, write `notes\<version>.en.md` and `notes\<version>.pt-BR.md`, update `CHANGELOG.md`, bring it all to `main` by a pull request, and run `tools\release.ps1` there. [GitHub Actions](../.github/workflows/vitra.yml) builds everything, tests the installer in clean Windows machines, signs, attests and publishes. Installed copies find the new version by themselves.
+For the maintainer. Change `VERSION`, write `notes\<version>.en.md` and `notes\<version>.pt-BR.md`, update `CHANGELOG.md`, bring it all to `main` by a pull request, and run `tools\release.ps1` there. [GitHub Actions](../.github/workflows/vitra.yml) builds everything, signs the files, tries those very files in new copies of Windows 11, attests and publishes them, and then downloads them and tries them again. **If a part doesn't work, nothing is published.** Installed copies find the new version by themselves.

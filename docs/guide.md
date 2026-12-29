@@ -40,6 +40,9 @@ The island's own player has pages for the queue, playlists, search, recent songs
 
 The queue, playlists, search and devices use Spotify's official Web API and are optional. They need a Premium account and a Client ID of your own, made for free in [Spotify's developer dashboard](https://developer.spotify.com/dashboard). The sign-in happens in your browser: the app never sees your password. The API can add to the queue and skip ahead to one of its songs, but not reorder or remove from it. Adding to playlists needs one more permission, which Spotify asks for once in the browser. YouTube has no official API for its queue or playback, so it only gets the common controls.
 
+## If a part stops
+Vitra checks by itself that each part is working, and tries to put right the one that stopped. If it can't, the center shows which one, why, and the *Repair* button. It installs only Vitra's files again: your options, and your other Windhawk mods, stay as they are.
+
 ## Compatibility
 - Turn off *Mouse Cursor Themes*, or any other mod that changes the cursors, while Vitra's are on.
 - Do not enable the original version of a part and Vitra's at once: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* or *Taskbar Dock Animation*.

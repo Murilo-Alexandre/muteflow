@@ -40,6 +40,9 @@ O player da própria ilha tem páginas para a fila, as playlists, a busca, as m�
 
 Fila, playlists, busca e aparelhos usam a API oficial do Spotify e são opcionais. Precisam de uma conta Premium e de um Client ID seu, criado de graça no [painel de desenvolvedor do Spotify](https://developer.spotify.com/dashboard). A entrada acontece no seu navegador: o aplicativo nunca vê sua senha. A API permite acrescentar à fila e avançar até uma das músicas dela, mas não reordenar nem remover. Incluir músicas em playlists pede mais uma permissão, que o Spotify pergunta uma única vez no navegador. O YouTube não tem API oficial para a fila nem para a reprodução, então fica com os controles comuns.
 
+## Se uma parte parar
+O Vitra confere sozinho se cada parte está funcionando e tenta consertar a que parou. Se não conseguir, a Central mostra qual é, o motivo e o botão *Reparar*. Ele instala de novo só os arquivos do Vitra: suas opções e os seus outros mods do Windhawk ficam como estão.
+
 ## Compatibilidade
 - Desligue o *Mouse Cursor Themes*, ou outro mod que troque os cursores, enquanto os do Vitra estiverem ligados.
 - Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* ou *Taskbar Dock Animation*.

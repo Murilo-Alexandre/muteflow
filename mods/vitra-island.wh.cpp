@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.0.2
+// @version         1.0.3
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe
@@ -58676,6 +58676,12 @@ class GlassLayer {
         // With the light: the soft edge of small glass.
         winrt::Windows::UI::Composition::CompositionLinearGradientBrush
             softRimBrush{nullptr};
+        winrt::Windows::UI::Composition::ShapeVisual softRim{nullptr};
+        winrt::Windows::UI::Composition::CompositionSpriteShape softRimShape{
+            nullptr};
+        // A dark hairline around it, that defines it over a light wallpaper.
+        winrt::Windows::UI::Composition::CompositionSpriteShape hairShape{
+            nullptr};
         winrt::Windows::UI::Composition::CompositionSpriteShape rimShape{
             nullptr};
         // The blur it shows (see Backdrop).
@@ -59051,11 +59057,11 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
             float offset;
             int alpha;
         };
-        static constexpr RimStop kRimLight[] = {{0.0f, 0xCC}, {0.28f, 0x33},
-                                                {0.55f, 0x1A}, {0.82f, 0x38},
+        static constexpr RimStop kRimLight[] = {{0.0f, 0xCC}, {0.28f, 0x4C},
+                                                {0.55f, 0x40}, {0.82f, 0x48},
                                                 {1.0f, 0x80}};
         static constexpr RimStop kRimPlain[] = {
-            {0.0f, 0x80}, {0.35f, 0x1F}, {0.7f, 0x0F}, {1.0f, 0x48}};
+            {0.0f, 0x80}, {0.35f, 0x4C}, {0.7f, 0x40}, {1.0f, 0x50}};
         const RimStop* rim = m_light ? kRimLight : kRimPlain;
         const size_t rimStops =
             m_light ? std::size(kRimLight) : std::size(kRimPlain);
@@ -59086,26 +59092,27 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
                 winrt::Windows::UI::Color{0x17, 255, 255, 255}));
             v.band = compositor.CreateShapeVisual();
             v.band.Shapes().Append(v.bandShape);
-            // The soft edge of small glass (the island's, a chip's): light
-            // at the top and bottom, darker in between.
-            struct SoftStop {
-                float offset;
-                int alpha;
-                int gray;
-            };
-            static constexpr SoftStop kSoft[] = {
-                {0.0f, 0x70, 212}, {0.1f, 0x4F, 64},  {0.25f, 0x61, 64},
-                {0.5f, 0x70, 33},  {0.75f, 0x8F, 64}, {0.9f, 0x8F, 64},
-                {1.0f, 0x70, 194}};
+            // The soft edge of small glass (the island's, a chip's): a light
+            // line all around, a touch stronger at the top and bottom. A
+            // pill's round ends are all of its sides, so it can't get dark
+            // there: they would vanish over a dark wallpaper.
             v.softRimBrush = compositor.CreateLinearGradientBrush();
             v.softRimBrush.MappingMode(
                 Composition::CompositionMappingMode::Absolute);
-            for (const SoftStop& stop : kSoft) {
-                addStop(v.softRimBrush, stop.offset, stop.alpha, stop.gray,
-                        stop.gray, stop.gray);
-            }
+            addStop(v.softRimBrush, 0, 0x62, 255, 255, 255);
+            addStop(v.softRimBrush, 0.5f, 0x4C, 255, 255, 255);
+            addStop(v.softRimBrush, 1, 0x58, 255, 255, 255);
+            v.hairShape = compositor.CreateSpriteShape();
+            v.hairShape.StrokeBrush(compositor.CreateColorBrush(
+                winrt::Windows::UI::Color{0x14, 0, 0, 0}));
+            v.softRimShape = compositor.CreateSpriteShape();
+            v.softRimShape.StrokeBrush(v.softRimBrush);
+            v.softRim = compositor.CreateShapeVisual();
+            v.softRim.Shapes().Append(v.hairShape);
+            v.softRim.Shapes().Append(v.softRimShape);
             visuals.push_back(v.bounce.as<Composition::Visual>());
             visuals.push_back(v.band.as<Composition::Visual>());
+            visuals.push_back(v.softRim.as<Composition::Visual>());
         }
         visuals.push_back(v.rim.as<Composition::Visual>());
         for (const Composition::Visual& visual : visuals) {
@@ -59121,9 +59128,21 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
     if (m_light) {
         v.bounce.Size(whole);
         v.band.Size(whole);
+        v.softRim.Size(whole);
     }
     v.container.Opacity(std::clamp(shape.opacity, 0.0f, 1.0f));
-    v.rim.Opacity(std::clamp(EdgeAmount() * g_vitraGlass.edge, 0.0f, 1.0f));
+    // From the soft edge of small glass to the bevel of a panel little by
+    // little: while the island opens, its edge neither jumps nor goes away.
+    const float edgeShown =
+        std::clamp(EdgeAmount() * g_vitraGlass.edge, 0.0f, 1.0f);
+    float bevel = 1;
+    if (m_light) {
+        const float side = std::min(shape.rect.right - shape.rect.left,
+                                    shape.rect.bottom - shape.rect.top);
+        bevel = std::clamp((side / m_scale - 80) / 100, 0.0f, 1.0f);
+        v.softRim.Opacity(edgeShown * (1 - bevel));
+    }
+    v.rim.Opacity(edgeShown * bevel);
     if (const Composition::CompositionBrush backdrop = Backdrop(parts);
         backdrop != v.backdropBrush) {
         v.backdrop.Brush(backdrop);
@@ -59133,10 +59152,30 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
     if (v.hasShape && SameGlassShape(shape, v.made)) {
         return;
     }
-    // Its place changed: cut again.
-    const D2D1_RECT_F& rect = shape.rect;
+    // Its place changed: cut again. At rest its edges are on whole pixels: a
+    // glass with an odd width, in the middle of the screen, had its sides'
+    // line across two, fainter than the top's. Little by little as it slows
+    // down, so that it doesn't end in a jump.
+    D2D1_RECT_F rect = shape.rect;
+    if (m_light && shape.shoulder < 0) {
+        float moved = 0;
+        if (v.hasShape) {
+            const D2D1_RECT_F& last = v.made.rect;
+            moved = std::max({std::abs(rect.left - last.left),
+                              std::abs(rect.right - last.right),
+                              std::abs(rect.top - last.top),
+                              std::abs(rect.bottom - last.bottom)});
+        }
+        const float still = std::clamp(1.0f - moved * 2, 0.0f, 1.0f);
+        for (float* side : {&rect.left, &rect.right, &rect.top, &rect.bottom}) {
+            *side += (std::floor(*side + 0.5f) - *side) * still;
+        }
+    }
     Composition::CompositionGeometry fill{nullptr};
     Composition::CompositionGeometry edge{nullptr};
+    Composition::CompositionGeometry hair{nullptr};
+    // The line's own width: all of it inside the glass, at any scale.
+    const float stroke = m_light ? std::max(1.0f, m_scale) : 1.0f;
     if (shape.shoulder >= 0) {
         const auto body =
             NotchGeometry(parts.factory.get(), rect, shape.radius,
@@ -59160,13 +59199,19 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
         const float radius = std::max(0.0f, shape.radius);
         rounded.CornerRadius({radius, radius});
         fill = rounded;
-        const float inset = std::max(0.0f, shape.radius - 0.5f);
-        auto line = compositor.CreateRoundedRectangleGeometry();
-        line.Offset({rect.left + 0.5f, rect.top + 0.5f});
-        line.Size({std::max(0.0f, rect.right - rect.left - 1),
-                   std::max(0.0f, rect.bottom - rect.top - 1)});
-        line.CornerRadius({inset, inset});
-        edge = line;
+        // (`in` inside the shape's edge, or outside it when negative; the
+        // corners keep the same center, so the line is even around them.)
+        auto along = [&](float in) {
+            auto line = compositor.CreateRoundedRectangleGeometry();
+            line.Offset({rect.left + in, rect.top + in});
+            line.Size({std::max(0.0f, rect.right - rect.left - in * 2),
+                       std::max(0.0f, rect.bottom - rect.top - in * 2)});
+            const float r = std::max(0.0f, radius - in);
+            line.CornerRadius({r, r});
+            return line;
+        };
+        edge = along(stroke / 2);
+        hair = along(-stroke / 2);
     }
     for (const Composition::SpriteVisual& sprite :
          {v.backdrop, v.tint, v.sheen}) {
@@ -59195,12 +59240,14 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
         const float minSide = std::min(width, height);
         const float big =
             std::clamp((minSide - 40 * s) / (160 * s), 0.0f, 1.0f);
-        const bool smallGlass = minSide < 120 * s;
         v.softRimBrush.StartPoint({0, rect.top});
         v.softRimBrush.EndPoint({0, rect.bottom});
-        v.rimShape.StrokeBrush(smallGlass ? v.softRimBrush : v.rimBrush);
-        v.rimShape.StrokeThickness(
-            std::max(1.0f, (smallGlass ? 1.0f : 1.1f) * s));
+        v.rimShape.StrokeThickness(stroke);
+        v.softRimShape.Geometry(edge);
+        v.softRimShape.StrokeThickness(stroke);
+        // (A notch has none: it goes on into the screen's edge.)
+        v.hairShape.Geometry(hair);
+        v.hairShape.StrokeThickness(hair ? stroke : 0);
         v.sheen.Opacity(std::clamp((0.35f + 0.65f * big) * g_vitraGlass.shine, 0.0f, 1.0f));
         v.bounce.Opacity(std::clamp(big * g_vitraGlass.shine, 0.0f, 1.0f));
         // The thickness band, 3.5px wide, 1.2px inside the edge (round shapes

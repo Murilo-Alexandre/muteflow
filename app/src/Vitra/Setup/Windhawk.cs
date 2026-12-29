@@ -70,28 +70,105 @@ namespace Vitra.Setup
             return on;
         }
 
-        public static void Ensure(Manifest info)
+        public static void Ensure(string url, string sha256)
         {
             if (Ready) return;
-            bool had = Folder != null;
+            Directory.CreateDirectory(Path.Combine(Where.Data, "work"));
+            bool had = Folder != null; var icon = File.Exists(Icon);
             Progress.Say(12, "Downloading Windhawk, from its official page", "Baixando o Windhawk, da página oficial");
             string exe = Path.Combine(Where.Data, @"work\windhawk_setup.exe");
             ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12;
-            try { using (var w = new WebClient()) { w.Headers["User-Agent"] = "Vitra"; w.DownloadFile(info.WindhawkUrl, exe); } }
+            try { using (var w = new WebClient()) { w.Headers["User-Agent"] = "Vitra"; w.DownloadFile(url, exe); } }
             catch (WebException ex) { MuteFlow.Log.Error("Windhawk", ex); throw new SetupException("Windhawk couldn't be downloaded. Check the internet connection and try again.", "Não foi possível baixar o Windhawk. Confira a internet e tente de novo."); }
-            Package.Check(exe, info.WindhawkSha256);
+            Package.Check(exe, sha256);
             Progress.Say(25, "Installing Windhawk", "Instalando o Windhawk");
             using (var p = Process.Start(new ProcessStartInfo(exe, "/S /STANDARD") { UseShellExecute = false }))
                 if (!p.WaitForExit(10 * 60000)) throw new SetupException("Windhawk's installer took too long.", "O instalador do Windhawk demorou demais.");
             for (int i = 0; i < 60 && !Ready; i++) Thread.Sleep(1000);
             if (!Ready) throw new SetupException("Windhawk couldn't be installed.", "Não foi possível instalar o Windhawk.");
-            if (!had) using (var m = Machine()) using (var k = m.CreateSubKey(Where.Key)) { k.SetValue("InstalledWindhawk", 1, RegistryValueKind.DWord); Quiet(); }
+            if (!had) using (var m = Machine()) using (var k = m.CreateSubKey(Where.Key)) { k.SetValue("InstalledWindhawk", 1, RegistryValueKind.DWord); Quiet(); if (!icon) Setup.Files.Drop(Icon); CloseWindow(15); }
         }
+
+        static string Icon { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonDesktopDirectory), "Windhawk.lnk"); } }
+
+        /// <summary>Its installer opens Windhawk's own window at the end. For who only wanted Vitra, it is closed; the engine goes on.</summary>
+        static void CloseWindow(int seconds)
+        {
+            string ui = Path.Combine(Folder, "UI") + "\\"; int quiet = 0; bool seen = false;
+            for (int i = 0; i < seconds * 2 && quiet < 6; i++)
+            {
+                bool now = false;
+                foreach (var p in Process.GetProcesses())
+                    using (p)
+                        try { if (p.MainModule.FileName.StartsWith(ui, StringComparison.OrdinalIgnoreCase)) { now = seen = true; p.Kill(); } }
+                        catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { } catch (NotSupportedException) { }
+                quiet = seen && !now ? quiet + 1 : 0;
+                Thread.Sleep(500);
+            }
+        }
+
+        /// <summary>3.0.2 left Windhawk's icon on the desktop of who never had it.</summary>
+        public static void Tidy() { if (Ours) Setup.Files.Drop(Icon); }
 
         /// <summary>Who didn't have it only wanted Vitra: it stays behind, without an icon by the clock. It is still in the Start menu.</summary>
         static void Quiet() { using (var m = Machine()) using (var k = m.CreateSubKey(@"SOFTWARE\Windhawk\Settings")) k.SetValue("HideTrayIcon", 1, RegistryValueKind.DWord); }
 
         public static bool Ours { get { return Convert.ToInt32(Where.Value("InstalledWindhawk") ?? 0) != 0 && Folder != null && Installed().All(x => x.StartsWith("local@vitra-")); } }
+
+        /// <summary>The mods of Vitra that are on, and those of them that Explorer really has. Null: no Explorer to look at.</summary>
+        public static List<string> Loaded()
+        {
+            List<string> got = null;
+            foreach (var p in Process.GetProcessesByName("explorer"))
+                using (p)
+                    try
+                    {
+                        var names = p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName).ToList();
+                        got = (got ?? new List<string>()).Union(Setup.Mods.Ids.Where(id => names.Any(n => n.StartsWith(id + "_", StringComparison.OrdinalIgnoreCase)))).ToList();
+                    }
+                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (InvalidOperationException) { } // it closed meanwhile
+            return got;
+        }
+
+        public static List<string> On()
+        {
+            using (var m = Machine()) return Setup.Mods.Ids.Where(id => { using (var k = m.OpenSubKey(Mods + "\\" + id)) return k != null && Convert.ToInt32(k.GetValue("Disabled", 0)) == 0; }).ToList();
+        }
+
+        /// <summary>Waits until Explorer has every mod that is on. What is still missing after that.</summary>
+        public static List<string> Missing(int seconds)
+        {
+            for (int i = 0; ; i++)
+            {
+                var got = Loaded(); if (got == null) return new List<string>();
+                var missing = On().Except(got).ToList();
+                if (missing.Count == 0 || i >= seconds) return missing;
+                Thread.Sleep(1000);
+            }
+        }
+
+        public static bool SafeMode
+        {
+            get { using (var m = Machine()) using (var k = m.OpenSubKey(@"SOFTWARE\Windhawk\Settings")) return k != null && Convert.ToInt32(k.GetValue("SafeMode", 0)) != 0; }
+            set { using (var m = Machine()) using (var k = m.CreateSubKey(@"SOFTWARE\Windhawk\Settings")) k.SetValue("SafeMode", value ? 1 : 0, RegistryValueKind.DWord); }
+        }
+
+        public static bool Running
+        {
+            get { try { using (var s = new System.Management.ManagementObject("Win32_Service.Name='Windhawk'")) { s.Get(); return (string)s["State"] == "Running"; } } catch (System.Management.ManagementException) { return false; } }
+        }
+
+        /// <summary>The engine may be stopped, or not have seen the mods: once more from the start.</summary>
+        public static void Restart()
+        {
+            MuteFlow.Log.Info("Setup: Windhawk starts again");
+            foreach (var verb in new[] { "stop", "start" })
+            {
+                using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), verb + " Windhawk") { UseShellExecute = false, CreateNoWindow = true })) p.WaitForExit(20000);
+                Thread.Sleep(verb == "stop" ? 4000 : 1000);
+            }
+        }
 
         public static void Remove()
         {
@@ -109,6 +186,9 @@ namespace Vitra.Setup
 
         static string Dll(string bits, string name) { return Path.Combine(Windhawk.Files, @"Engine\Mods\" + bits, name); }
         static string Source(string id) { return Path.Combine(Windhawk.Files, @"ModsSource\" + id + ".wh.cpp"); }
+
+        /// <summary>Its file is where Windhawk looks for it.</summary>
+        public static bool There(string id) { using (var m = Windhawk.Machine()) using (var k = m.OpenSubKey(Windhawk.Mods + "\\" + id)) { var f = k == null ? null : k.GetValue("LibraryFileName") as string; return f != null && File.Exists(Dll("64", f)); } }
 
         /// <summary>Puts in the mods that changed. The others, and every option and what was turned off, stay as they are.</summary>
         public static void Apply(string home)

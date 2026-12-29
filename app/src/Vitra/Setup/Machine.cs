@@ -70,7 +70,7 @@ namespace Vitra.Setup
                         string from = Arg(a, "--package");
                         Func<string, Stream> open = embedded ?? (n => File.OpenRead(Path.Combine(from ?? Where.Inbox, n)));
                         if (verb == "install") Install(open, a.Contains("--pause-others"));
-                        else if (verb == "update") { if (File.Exists(Path.Combine(Where.Inbox, Package.Info))) Update(open); }
+                        else if (verb == "update") { if (File.Exists(Path.Combine(Where.Inbox, Package.Info))) Update(open); else Repair(); }
                         else if (verb == "uninstall") Uninstall(a.Contains("--keep"), a.Contains("--windhawk"));
                         else throw new ArgumentException(verb);
                     });
@@ -108,17 +108,46 @@ namespace Vitra.Setup
         {
             Progress.Say(2, "Checking the package", "Conferindo o pacote");
             if (Environment.OSVersion.Version.Build < 22000) throw new SetupException("Vitra needs Windows 11.", "O Vitra precisa do Windows 11.");
-            string cpu = Environment.GetEnvironmentVariable("PROCESSOR_ARCHITECTURE");
-            if (cpu != "AMD64") throw new SetupException("Vitra needs a 64-bit Intel or AMD processor.", "O Vitra precisa de um processador Intel ou AMD de 64 bits.");
+            if (!Pc()) throw new SetupException("Vitra needs a 64-bit Intel or AMD processor.", "O Vitra precisa de um processador Intel ou AMD de 64 bits.");
             var p = Package.Take(open); var had = Where.Installed;
             if (had != null && p.Manifest.Version < had) throw new SetupException("A newer Vitra (" + had + ") is already installed.", "Já existe um Vitra mais novo instalado (" + had + ").");
             bool fresh = had == null;
             try
             {
-                Windhawk.Ensure(p.Manifest);
+                Windhawk.Ensure(p.Manifest.WindhawkUrl, p.Manifest.WindhawkSha256);
                 Deploy(p, pauseOthers);
             }
             catch (Exception) { if (fresh && Where.CurrentName == null) { Forget(); } throw; }
+        }
+
+        [System.Runtime.InteropServices.DllImport("kernel32.dll")] static extern bool IsWow64Process2(IntPtr process, out ushort mine, out ushort native);
+        /// <summary>The processor itself: on ARM, Windows tells an Intel program that it is on Intel.</summary>
+        static bool Pc() { ushort mine, native; return IsWow64Process2(Process.GetCurrentProcess().Handle, out mine, out native) && native == 0x8664; }
+
+        /// <summary>The installed version put right: the engine there and running, every mod with its files, and all of them in Explorer.</summary>
+        static void Repair()
+        {
+            string name = Where.CurrentName; if (name == null || Where.Installed == null) return;
+            string home = Path.Combine(Where.Versions, name), ask = Path.Combine(Where.Inbox, Health.Ask); bool asked = File.Exists(ask); Files.Drop(ask);
+            if (!asked && !Health.Broken) { Progress.Say(100, "Nothing to repair", "Nada a reparar", "done"); return; }
+            if (Windhawk.SafeMode) Windhawk.SafeMode = false;
+            Progress.Say(10, "Looking at each part", "Conferindo cada parte");
+            var w = Json.Map(File.ReadAllText(Path.Combine(home, "windhawk.json")));
+            Windhawk.Ensure((string)w["url"], (string)w["sha256"]);
+            Progress.Say(50, "Putting the mods right", "Consertando os mods");
+            Mods.Apply(home);
+            Progress.Say(60, "Starting the engine again", "Reiniciando o motor");
+            if (!Windhawk.Running || Windhawk.Missing(15).Count > 0) Windhawk.Restart();
+            Progress.Say(80, "Checking that every part is working", "Conferindo se cada parte está funcionando");
+            var missing = Windhawk.Missing(45); Note(missing); Mods.CleanAll();
+            if (missing.Count > 0 || !Windhawk.Running) throw new SetupException("Windows still doesn't start it. Restart the computer; if it goes on, an antivirus may be blocking it.", "O Windows ainda não a inicia. Reinicie o computador; se continuar, um antivírus pode estar bloqueando.");
+            Progress.Say(100, "Every part is working", "Todas as partes estão funcionando", "done");
+        }
+
+        static void Note(List<string> missing)
+        {
+            if (missing.Count > 0) MuteFlow.Log.Info("Setup: not in Explorer: " + string.Join(", ", missing));
+            using (var m = Windhawk.Machine()) using (var k = m.CreateSubKey(Where.Key)) if (missing.Count > 0) k.SetValue("NotLoaded", missing.ToArray()); else k.DeleteValue("NotLoaded", false);
         }
 
         static void Update(Func<string, Stream> open)
@@ -183,7 +212,7 @@ namespace Vitra.Setup
             string home = Store.Home;
             Store.Load();
             if (Store.Modules.Any(m => !m.BuiltIn && m.Groups.Count == 0)) throw new InvalidDataException("schema");
-            var shell = Explorers();
+            var shell = Explorers(); var worked = Windhawk.Loaded() ?? new List<string>();
             Progress.Say(60, "Setting up the dock, the island, the animations and the glass", "Preparando a dock, a ilha, as animações e o vidro");
             Kept(false);
             Mods.Apply(home);
@@ -198,6 +227,12 @@ namespace Vitra.Setup
                 var now = Explorers(); closed = shell.Except(now).Any();
                 if (closed && (now.Count == 0 ? i >= 3 : now.Except(shell).Any())) throw new InvalidOperationException("Explorer closed after the new mods");
             }
+            // In Windhawk's list isn't enough: they have to be in Explorer.
+            Progress.Say(92, "Checking that every part is working", "Conferindo se cada parte está funcionando");
+            var missing = Windhawk.Missing(20);
+            if (missing.Count > 0) { Windhawk.Restart(); missing = Windhawk.Missing(30); }
+            if (missing.Intersect(worked).Any()) throw new InvalidOperationException("Worked before and doesn't now: " + string.Join(", ", missing.Intersect(worked)));
+            Note(missing); Windhawk.Tidy();
         }
 
         static List<int> Explorers() { return Process.GetProcessesByName("explorer").Select(x => { using (x) return x.Id; }).ToList(); }
@@ -249,7 +284,7 @@ namespace Vitra.Setup
             using (var m = Windhawk.Machine())
             {
                 m.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Vitra", false);
-                using (var k = m.OpenSubKey(Where.Key, true)) if (k != null) foreach (var n in new[] { "Version", "Root", "FailedVersion", "Paused" }) k.DeleteValue(n, false);
+                using (var k = m.OpenSubKey(Where.Key, true)) if (k != null) foreach (var n in new[] { "Version", "Root", "FailedVersion", "Paused", "NotLoaded" }) k.DeleteValue(n, false);
             }
         }
 

@@ -1,7 +1,7 @@
 # The installer from end to end: clean, over an older version, updating, refusing, going back and leaving.
 # ONLY FOR A DISPOSABLE WINDOWS (GitHub Actions, a virtual machine): it installs and removes Vitra and Windhawk.
-# Two halves, each in a Windows of its own: -Which clean, and -Which over. The mods must be built. Packages are made here with a key of its own, never with the real one.
-param([switch]$Disposable, [ValidateSet('clean', 'over')][string]$Which = 'clean')
+# Each in a Windows of its own: -Which clean, -Which over, and over other versions of Windhawk, -Which old and -Which beta. The mods must be built. Packages are made here with a key of its own, never with the real one.
+param([switch]$Disposable, [ValidateSet('clean', 'over', 'old', 'beta')][string]$Which = 'clean')
 $ErrorActionPreference = 'Stop'
 if (-not $Disposable -or -not ($env:CI -or (Get-CimInstance Win32_ComputerSystem).Model -match 'Virtual')) { throw 'Only in a disposable Windows, with -Disposable.' }
 $repo = Split-Path $PSScriptRoot; $t = "$repo\build\setup-test"; New-Item -ItemType Directory -Force $t | Out-Null
@@ -22,14 +22,55 @@ function Whole($v) {
     Check 'the four mods are in Windhawk, with their files' (-not ($ids | Where-Object { -not (Dll $_) -or -not (Test-Path "$files\64\$(Dll $_)") }))
     Check 'nothing left half done' (-not (Test-Path "$root\data\journal.json") -and -not (Test-Path "$root\data\work"))
 }
+function Working($name) {
+    # Listed in Windhawk isn't enough: in Explorer, and on the screen.
+    for ($i = 0; $i -lt 60; $i++) {
+        $have = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | ForEach-Object ModuleName | Sort-Object -Unique)
+        $lack = @($ids | Where-Object { $id = $_; (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
+        if (-not $lack -and [Screen]::Islands() -gt 0) { break }; Start-Sleep 1
+    }
+    Check "the mods that are on are in Explorer $lack" (-not $lack -and $have -like 'windhawk.dll')
+    Check 'they need nothing that a clean Windows lacks' (-not (Get-ChildItem $files -Recurse -Filter *.whl -ErrorAction SilentlyContinue) -or $Which -ne 'clean')
+    Check 'the island is on the screen' ([Screen]::Islands() -gt 0)
+    if ($name) { [Screen]::Shot("$t\shots\$Which-$name") }
+}
+Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @'
+using System; using System.Drawing; using System.IO; using System.Text; using System.Threading; using System.Runtime.InteropServices; using System.Windows.Forms;
+public static class Screen {
+  delegate bool E(IntPtr h, IntPtr l); [StructLayout(LayoutKind.Sequential)] struct R { public int L, T, Rr, B; }
+  [DllImport("user32.dll")] static extern bool EnumWindows(E e, IntPtr l); [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h); [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr h, out R r);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n); [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e);
+  [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e);
+  public static int Islands() { int n = 0; EnumWindows((h, l) => { var s = new StringBuilder(99); GetClassName(h, s, 99); R r; if (s.ToString() == "VitraIslandIsland" && IsWindowVisible(h) && GetWindowRect(h, out r) && r.Rr > r.L) n++; return true; }, IntPtr.Zero); return n; }
+  static void Save(string f) { var b = SystemInformation.VirtualScreen; using (var i = new Bitmap(b.Width, b.Height)) { using (var g = Graphics.FromImage(i)) g.CopyFromScreen(b.Location, Point.Empty, b.Size); i.Save(f); } }
+  // The desktop alone; then with the mouse on the island, and on the dock.
+  public static void Shot(string name) {
+    Directory.CreateDirectory(Path.GetDirectoryName(name)); foreach (var up in new uint[] { 0, 2 }) { keybd_event(0x5B, 0, up, IntPtr.Zero); keybd_event(0x4D, 0, up, IntPtr.Zero); }
+    Thread.Sleep(2500); Save(name + "-1.png");
+    for (int y = 3000; y >= 0; y -= 300) { mouse_event(0x8001, 32768, y, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(1500); Save(name + "-2-island.png");
+    for (int y = 60000; y <= 64000; y += 500) { mouse_event(0x8001, 32000, y, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(900); Save(name + "-3-dock.png");
+  }
+}
+'@
 trap { "`nSTOPPED: $_"; $_.ScriptStackTrace; Logs; exit 1 }
 
 Part 'Packages'
 & "$PSScriptRoot\new-key.ps1" -Private "$t\private.xml" -Public "$t\public.xml"
 $env:VITRA_SIGNING_KEY = [IO.File]::ReadAllText("$t\private.xml")
-foreach ($v in @(if ($Which -eq 'clean') { '9.0.0' } else { '9.0.0', '9.0.1', '9.0.2', '9.0.3' })) { & "$PSScriptRoot\package.ps1" -Test -PublicKey "$t\public.xml" -Version $v -Out "$t\$v" -Broken:($v -eq '9.0.2') | Select-Object -Last 5 }
+foreach ($v in @(if ($Which -ne 'over') { '9.0.0' } else { '9.0.0', '9.0.1', '9.0.2', '9.0.3' })) { & "$PSScriptRoot\package.ps1" -Test -PublicKey "$t\public.xml" -Version $v -Out "$t\$v" -Broken:($v -eq '9.0.2') | Select-Object -Last 5 }
 
-if ($Which -eq 'clean') {
+if ($Which -in 'old', 'beta') {
+Part "Over another Windhawk: $Which"
+$tag = @{ old = 'v1.6.1'; beta = '2.0.0-beta.1' }[$Which]
+Invoke-WebRequest "https://github.com/ramensoftware/windhawk/releases/download/$tag/windhawk_setup.exe" -OutFile "$t\windhawk_setup.exe" -UseBasicParsing
+Start-Process "$t\windhawk_setup.exe" '/S', '/STANDARD' -Wait; Start-Sleep 5
+"  info  Windhawk $((Get-Item "$env:ProgramFiles\Windhawk\windhawk.exe").VersionInfo.FileVersion)"
+Check 'the installer ends well' ((Setup "$t\9.0.0\Vitra-Setup.exe" '/S') -eq 0)
+"  info  then $((Get-Item "$env:ProgramFiles\Windhawk\windhawk.exe").VersionInfo.FileVersion)"
+Whole '9.0.0'; Working 'installed'
+Check 'the uninstaller ends well' ((App '--uninstall', '--quiet') -eq 0)
+}
+elseif ($Which -eq 'clean') {
 Part 'A clean Windows, without Windhawk'
 Check 'Windhawk is not here' (-not (Test-Path "$env:ProgramFiles\Windhawk\windhawk.exe"))
 Check 'the installer ends well' ((Setup "$t\9.0.0\Vitra-Setup.exe" '/S') -eq 0)
@@ -43,8 +84,7 @@ $acl = (Get-Acl $root).Access | Where-Object { $_.IdentityReference -match 'User
 Check 'only an administrator writes in its folder' (-not $acl)
 Start-Sleep 5
 Check 'the app is open' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
-$loaded = Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -like 'local@vitra*' } | ForEach-Object ModuleName | Sort-Object -Unique
-"  info  loaded in Explorer: $(if ($loaded) { $loaded -join ', ' } else { 'none (or no Explorer here)' })"
+Working 'installed'
 Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1)
 
 Part 'Leaving, with nothing left'
@@ -78,7 +118,7 @@ function Mine($when) {
 }
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$t\9.0.0\install.ps1" -Quiet -From "file:///$($t.Replace('\', '/'))/9.0.0/"
 Check 'install.ps1 ends well' ($LASTEXITCODE -eq 0)
-Whole '9.0.0'; Mine 'installed over 3.0.1'
+Whole '9.0.0'; Working 'installed'; Mine 'installed over 3.0.1'
 Check 'the icon of the user''s Windhawk is left alone' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -ne 1)
 Check 'what the user never touched looks as before' ((Val 'HKCU:\Software\Vitra\Cursors' 'enabled') -eq '0' -and (Val 'HKCU:\Software\Vitra\Island' 'islandAllMonitors') -eq '0')
 Check 'the copy in the user''s folder is gone' (-not (Test-Path "$env:LOCALAPPDATA\Programs\Vitra"))
@@ -129,7 +169,7 @@ App '--check-updates', '--now' | Out-Null
 for ($i = 0; $i -lt 60 -and (Test-Path "$root\data\journal.json"); $i++) { Start-Sleep 1 }; Start-Sleep 2
 Whole '9.0.1'; Check 'the mods are the ones from before' ((Dll 'local@vitra-island') -eq $dll -and (Val "$wh\local@vitra-glass" 'Disabled') -eq 1)
 Feed "$t\9.0.3"
-Check 'and then it updates' ((App '--check-updates', '--now') -eq 0); Whole '9.0.3'; Mine 'updated again'
+Check 'and then it updates' ((App '--check-updates', '--now') -eq 0); Whole '9.0.3'; Working 'updated'; Mine 'updated again'
 Check 'the older installer is refused' ((Setup "$t\9.0.0\Vitra-Setup.exe" '/S') -ne 0 -and (Version) -eq '9.0.3')
 Check 'the same version repairs' ((Setup "$t\9.0.3\Vitra-Setup.exe" '/S') -eq 0); Whole '9.0.3'
 
