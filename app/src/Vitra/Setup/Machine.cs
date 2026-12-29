@@ -183,7 +183,7 @@ namespace Vitra.Setup
             string home = Store.Home;
             Store.Load();
             if (Store.Modules.Any(m => !m.BuiltIn && m.Groups.Count == 0)) throw new InvalidDataException("schema");
-            var shell = Explorers();
+            var shell = Explorers(); var worked = Windhawk.Loaded() ?? new List<string>();
             Progress.Say(60, "Setting up the dock, the island, the animations and the glass", "Preparando a dock, a ilha, as animações e o vidro");
             Kept(false);
             Mods.Apply(home);
@@ -198,6 +198,13 @@ namespace Vitra.Setup
                 var now = Explorers(); closed = shell.Except(now).Any();
                 if (closed && (now.Count == 0 ? i >= 3 : now.Except(shell).Any())) throw new InvalidOperationException("Explorer closed after the new mods");
             }
+            // In Windhawk's list isn't enough: they have to be in Explorer.
+            Progress.Say(92, "Checking that every part is working", "Conferindo se cada parte está funcionando");
+            var missing = Windhawk.Missing(20);
+            if (missing.Count > 0) { Windhawk.Restart(); missing = Windhawk.Missing(30); }
+            if (missing.Count > 0) MuteFlow.Log.Info("Setup: not in Explorer: " + string.Join(", ", missing));
+            if (missing.Intersect(worked).Any()) throw new InvalidOperationException("Worked before and doesn't now: " + string.Join(", ", missing.Intersect(worked)));
+            using (var m = Windhawk.Machine()) using (var k = m.CreateSubKey(Where.Key)) if (missing.Count > 0) k.SetValue("NotLoaded", missing.ToArray()); else k.DeleteValue("NotLoaded", false);
         }
 
         static List<int> Explorers() { return Process.GetProcessesByName("explorer").Select(x => { using (x) return x.Id; }).ToList(); }
@@ -249,7 +256,7 @@ namespace Vitra.Setup
             using (var m = Windhawk.Machine())
             {
                 m.DeleteSubKeyTree(@"SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Vitra", false);
-                using (var k = m.OpenSubKey(Where.Key, true)) if (k != null) foreach (var n in new[] { "Version", "Root", "FailedVersion", "Paused" }) k.DeleteValue(n, false);
+                using (var k = m.OpenSubKey(Where.Key, true)) if (k != null) foreach (var n in new[] { "Version", "Root", "FailedVersion", "Paused", "NotLoaded" }) k.DeleteValue(n, false);
             }
         }
 

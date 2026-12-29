@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Vidro
 // @description     Real blur, acrylic, mica and tint for app windows, with rules per app
 // @description:pt-BR Desfoque real, acrílico, mica e tom nas janelas dos aplicativos, com regras por aplicativo
-// @version         1.0.2
+// @version         1.0.3
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         *

@@ -93,6 +93,50 @@ namespace Vitra.Setup
 
         public static bool Ours { get { return Convert.ToInt32(Where.Value("InstalledWindhawk") ?? 0) != 0 && Folder != null && Installed().All(x => x.StartsWith("local@vitra-")); } }
 
+        /// <summary>The mods of Vitra that are on, and those of them that Explorer really has. Null: no Explorer to look at.</summary>
+        public static List<string> Loaded()
+        {
+            List<string> got = null;
+            foreach (var p in Process.GetProcessesByName("explorer"))
+                using (p)
+                    try
+                    {
+                        var names = p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName).ToList();
+                        got = (got ?? new List<string>()).Union(Setup.Mods.Ids.Where(id => names.Any(n => n.StartsWith(id + "_", StringComparison.OrdinalIgnoreCase)))).ToList();
+                    }
+                    catch (System.ComponentModel.Win32Exception) { }
+                    catch (InvalidOperationException) { } // it closed meanwhile
+            return got;
+        }
+
+        public static List<string> On()
+        {
+            using (var m = Machine()) return Setup.Mods.Ids.Where(id => { using (var k = m.OpenSubKey(Mods + "\\" + id)) return k != null && Convert.ToInt32(k.GetValue("Disabled", 0)) == 0; }).ToList();
+        }
+
+        /// <summary>Waits until Explorer has every mod that is on. What is still missing after that.</summary>
+        public static List<string> Missing(int seconds)
+        {
+            for (int i = 0; ; i++)
+            {
+                var got = Loaded(); if (got == null) return new List<string>();
+                var missing = On().Except(got).ToList();
+                if (missing.Count == 0 || i >= seconds) return missing;
+                Thread.Sleep(1000);
+            }
+        }
+
+        /// <summary>The engine may be stopped, or not have seen the mods: once more from the start.</summary>
+        public static void Restart()
+        {
+            MuteFlow.Log.Info("Setup: Windhawk starts again");
+            foreach (var verb in new[] { "stop", "start" })
+            {
+                using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Environment.SystemDirectory, "sc.exe"), verb + " Windhawk") { UseShellExecute = false, CreateNoWindow = true })) p.WaitForExit(20000);
+                Thread.Sleep(verb == "stop" ? 4000 : 1000);
+            }
+        }
+
         public static void Remove()
         {
             string exe = Path.Combine(Folder, "uninstall.exe");

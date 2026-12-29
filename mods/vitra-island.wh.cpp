@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.0.2
+// @version         1.0.3
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe

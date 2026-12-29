@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Animações
 // @description     Fluid open, close, minimize, restore, maximize and switch animations, each with its own style, in as many apps as possible
 // @description:pt-BR Animações fluidas de abrir, fechar, minimizar, restaurar, maximizar e alternar janelas, cada uma com o próprio estilo, no maior número possível de aplicativos
-// @version         1.0.2
+// @version         1.0.3
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         *
