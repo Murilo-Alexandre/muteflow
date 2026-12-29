@@ -3,7 +3,7 @@ param([string]$Dll = "$PSScriptRoot\..\bin\Vitra.dll")
 $a = [Reflection.Assembly]::LoadFrom((Resolve-Path $Dll)); Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 $script:bad = 0
 function Check($what, $ok) { if ($ok) { "ok   $what" } else { $script:bad++; "FAIL $what" } }
-$app = New-Object Windows.Application
+$app = New-Object Windows.Application; $app.ShutdownMode = "OnExplicitShutdown"
 $cfg = New-Object MuteFlow.Config; $w = New-Object MuteFlow.WidgetConfig; $w.Id = 'wtest'; $w.Name = 'Test'; $w.HasPosition = $true; $w.X = 300; $w.Y = 300
 $hub = New-Object MuteFlow.AudioHub
 $apphost = New-Object MuteFlow.AppHost $app, $cfg, $hub
