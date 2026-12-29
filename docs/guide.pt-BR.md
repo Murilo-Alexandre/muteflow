@@ -15,7 +15,7 @@ Os mods podem ser configurados no Windhawk ou na central. A central grava em `HK
 Um perfil (`.vitra`) é um arquivo de texto com o que difere do padrão. Ele guarda suas regras e exceções, mas nenhum dispositivo: dê uma olhada antes de compartilhar.
 
 ## Cursores
-![Alguns estados de cada coleção](cursors.png)
+![Alguns estados de cada coleção](media/cursors-states.png)
 
 São 41 coleções. Todas são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala.
 

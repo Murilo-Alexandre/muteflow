@@ -1,8 +1,38 @@
+# What is built
 bin/
-dist/
 build/
+dist/
 out/
-tests/out/
-*.tmp
+release/
 __pycache__/
+*.pyc
+
+# Working files and pictures of tests
+*.tmp
+*.log
+*.bak
 /updates/
+/scratch/
+
+# Never here: keys, credentials, and what is somebody's own
+*.pem
+*.pfx
+*.p12
+*.key
+*.snk
+*.dpapi
+*signing-key*
+private*.xml
+.env
+.env.*
+*.reg
+
+# Editors and systems
+.vs/
+.vscode/
+.idea/
+.claude/
+CLAUDE.local.md
+Thumbs.db
+desktop.ini
+.DS_Store

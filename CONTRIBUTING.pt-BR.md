@@ -15,7 +15,7 @@ Obrigado por estar aqui. O Vitra cresce com cursores, visuais, traduções, idei
 
 ## Como uma contribuição entra
 1. Para algo maior que um pequeno conserto, abra uma issue antes, para ninguém trabalhar em dobro.
-2. Faça um fork, crie um branch e abra um pull request para `main`. Um assunto em cada um.
+2. Faça um fork, crie um branch a partir de `main` (`feature/…` ou `fix/…`) e abra um pull request para `main`. Um assunto em cada um.
 3. As verificações rodam sozinhas: os arquivos enviados, a compilação e o instalador em um Windows limpo.
 4. O Murilo revisa. Nada entra sem revisão. Pode levar alguns dias: isso é feito no tempo livre.
 5. Seu nome vai nas notas da versão, e no aplicativo quando for uma coleção.
