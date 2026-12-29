@@ -42,7 +42,8 @@ Check 'Explorer has the four mods' $all "it has: $((Modules) -match 'vitra|windh
 Check 'the island is there' (Wait 30 { [V]::Find('VitraIslandIsland', '').Count -gt 0 })
 Check 'the widget is there' (Wait 40 { [V]::Find('', 'MuteFlow').Count -gt 0 })
 Check 'the app is running' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
-Check 'the arrow is Vitra''s' ((Wait 20 { [V]::Diff([V]::Arrow($null), [V]::Arrow("$env:WINDIR\Cursors\aero_arrow.cur")) -gt 2 }))
+$arrow = { [Environment]::ExpandEnvironmentVariables((Get-ItemProperty 'HKCU:\Control Panel\Cursors').Arrow) }
+Check 'the arrow is Vitra''s' (Wait 20 { $f = & $arrow; $f -like '*\Vitra\Cursors\*' -and (Test-Path $f) -and [V]::Diff([V]::Arrow($null), [V]::Arrow($f)) -lt 2 -and [V]::Diff([V]::Arrow($null), [V]::Arrow("$env:WINDIR\Cursors\aero_arrow.cur")) -gt 2 }) "$(& $arrow)"
 Check 'Windhawk''s window isn''t open' (-not (Get-Process | Where-Object { $_.Path -like "*\Windhawk\UI\*" }))
 if (-not ($had = Get-ItemProperty HKLM:\SOFTWARE\Vitra).NotLoaded) { "  ok    nothing reported as missing" } else { Check 'nothing reported as missing' $false "$($had.NotLoaded)" }
 if ($Quick) { [V]::To($mid, $scr.Height / 2); Start-Sleep 2; Shot 'after-restart' }

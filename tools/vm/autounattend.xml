@@ -22,7 +22,8 @@
         <InstallFrom><MetaData wcm:action="add"><Key>/IMAGE/INDEX</Key><Value>1</Value></MetaData></InstallFrom>
         <InstallTo><DiskID>0</DiskID><PartitionID>3</PartitionID></InstallTo>
       </OSImage></ImageInstall>
-      <UserData><AcceptEula>true</AcceptEula></UserData>
+      <!-- Microsoft's public key to install this edition: it chooses the edition, and activates nothing. -->
+      <UserData><ProductKey><Key>PRODUCT-KEY</Key><WillShowUI>OnError</WillShowUI></ProductKey><AcceptEula>true</AcceptEula></UserData>
     </component>
   </settings>
   <settings pass="oobeSystem">

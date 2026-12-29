@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Vitra-Setup.exe in a Windows 11 that was just installed, used as a person uses it.
 
-Installs Windows 11 from Microsoft's own image (Enterprise evaluation) in a virtual machine with secure boot and TPM,
+Installs Windows 11 Home or Pro from Microsoft's own image (image.sh) in a virtual machine with secure boot and TPM,
 changes nothing in it, opens the installer, presses Install, says yes to Windows' question, and then tries each part
 with the mouse, restarts and looks again (tools/check-working.ps1). For Linux with KVM, as in GitHub Actions.
 
-    run.py <scenario> --setup Vitra-Setup.exe [--feed folder] [--out folder]
+    run.py install --edition Home --iso windows.iso --base folder       only Windows; the others start from a copy of it
+    run.py <scenario> --base folder --setup Vitra-Setup.exe [--feed folder] [--out folder]
 
     clean       nothing else in it
     unused      Windhawk installed, and never used
@@ -16,9 +17,10 @@ with the mouse, restarts and looks again (tools/check-working.ps1). For Linux wi
 import argparse, http.server, json, os, pathlib, queue, shutil, socket, subprocess, sys, threading, time, urllib.request
 
 HERE = pathlib.Path(__file__).resolve().parent; REPO = HERE.parent.parent
-ISO = 'https://software-static.download.prss.microsoft.com/dbazure/888969d5-f34g-4e03-ac9d-1f9786c66749/26200.6584.250915-1905.25h2_ge_release_svc_refresh_CLIENTENTERPRISEEVAL_OEMRET_x64FRE_en-us.iso'
+# Microsoft's public keys to install each edition. They activate nothing.
+KEYS = {'Home': 'YTMG3-N6DKC-DKB77-7M9GH-8HVX7', 'Pro': 'VK7JG-NPHTM-C97JM-9MPGT-3V66T'}
 WIDTH, HEIGHT = 1600, 900
-p = argparse.ArgumentParser(); p.add_argument('scenario', choices=['clean', 'unused', 'mods', 'incomplete']); p.add_argument('--setup', required=True); p.add_argument('--feed'); p.add_argument('--out', default='vm-out'); p.add_argument('--work', default='vm-work'); p.add_argument('--version', required=True)
+p = argparse.ArgumentParser(); p.add_argument('scenario', choices=['install', 'clean', 'unused', 'mods', 'incomplete']); p.add_argument('--setup'); p.add_argument('--edition', choices=list(KEYS), default='Home'); p.add_argument('--iso'); p.add_argument('--base', required=True); p.add_argument('--memory', default='8G'); p.add_argument('--cpu', default='host'); p.add_argument('--port', type=int, default=8000); p.add_argument('--feed'); p.add_argument('--out', default='vm-out'); p.add_argument('--work', default='vm-work'); p.add_argument('--version')
 A = p.parse_args(); OUT = pathlib.Path(A.out).resolve(); WORK = pathlib.Path(A.work).resolve()
 for d in (OUT, WORK, WORK / 'files'): d.mkdir(parents=True, exist_ok=True)
 T0 = time.time(); bad = []
@@ -35,7 +37,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         self.send_response(code); self.send_header('Content-Length', str(len(data))); self.send_header('Content-Type', 'application/octet-stream'); self.end_headers(); self.wfile.write(data)
     def do_GET(self):
         path = self.path.strip('/').split('/')
-        if path == ['agent.ps1']: return self.answer(200, (HERE / 'agent.ps1').read_bytes())
+        if path == ['agent.ps1']: return self.answer(200, (HERE / 'agent.ps1').read_bytes().replace(b':8000', b':%d' % A.port))
         if path[0] == 'hello': hello[path[1]] += 1; return self.answer(200)
         if path[0] == 'job':
             try: return self.answer(200, jobs[path[1]].get_nowait().encode())
@@ -50,7 +52,7 @@ class Web(http.server.BaseHTTPRequestHandler):
         if path[0] == 'done': done[path[1]].put(data.decode('utf-8', 'replace'))
         elif path[0] == 'shot': (OUT / os.path.basename(path[1])).write_bytes(data)
         self.answer(200)
-server = http.server.ThreadingHTTPServer(('127.0.0.1', 8000), Web); threading.Thread(target=server.serve_forever, daemon=True).start()
+server = http.server.ThreadingHTTPServer(('127.0.0.1', A.port), Web); threading.Thread(target=server.serve_forever, daemon=True).start()
 
 def start(script, who='person'): jobs[who].put(script)
 def end(who='person', wait=300):
@@ -84,32 +86,36 @@ def boot(first=False):
     global machine, vm
     tpm = WORK / 'tpm'; tpm.mkdir(exist_ok=True)
     subprocess.Popen(['swtpm', 'socket', '--tpm2', '--tpmstate', f'dir={tpm}', '--ctrl', f'type=unixio,path={WORK}/tpm.sock', '--terminate'])
-    cmd = ['qemu-system-x86_64', '-enable-kvm', '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on', '-cpu', 'host,hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time', '-smp', '4,cores=4', '-m', '10G',
+    cmd = ['qemu-system-x86_64', '-enable-kvm', '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on', '-cpu', A.cpu + ',hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time', '-smp', '4,cores=4', '-m', A.memory,
            '-drive', 'if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd', '-drive', f'if=pflash,format=raw,unit=1,file={WORK}/vars.fd',
            '-chardev', f'socket,id=tpm,path={WORK}/tpm.sock', '-tpmdev', 'emulator,id=tpm0,chardev=tpm', '-device', 'tpm-crb,tpmdev=tpm0',
-           '-drive', f'file={WORK}/disk.qcow2,if=none,id=d,cache=unsafe,discard=unmap', '-device', 'ide-hd,drive=d,bus=ide.0,bootindex=1',
+           '-drive', f'file={WORK}/disk.qcow2,if=none,id=d,cache=unsafe,discard=unmap', '-device', 'ide-hd,drive=d,bus=ide.0,bootindex=0',
            '-netdev', 'user,id=n', '-device', 'e1000e,netdev=n', '-device', f'VGA,edid=on,xres={WIDTH},yres={HEIGHT},vgamem_mb=64', '-device', 'qemu-xhci', '-device', 'usb-tablet',
            '-audiodev', 'none,id=a', '-device', 'ich9-intel-hda', '-device', 'hda-output,audiodev=a', '-rtc', 'base=localtime', '-display', 'none', '-qmp', f'unix:{WORK}/qmp.sock,server,nowait', '-boot', 'menu=off']
-    if first: cmd += ['-drive', f'file={WORK}/windows.iso,if=none,id=c,media=cdrom,readonly=on', '-device', 'ide-cd,drive=c,bus=ide.1,bootindex=0', '-drive', f'file={WORK}/answers.iso,if=none,id=u,media=cdrom,readonly=on', '-device', 'ide-cd,drive=u,bus=ide.2']
+    if first: cmd += ['-drive', f'file={pathlib.Path(A.iso).resolve()},if=none,id=c,media=cdrom,readonly=on', '-device', 'ide-cd,drive=c,bus=ide.1,bootindex=1', '-drive', f'file={WORK}/answers.iso,if=none,id=u,media=cdrom,readonly=on', '-device', 'ide-cd,drive=u,bus=ide.2']
     machine = subprocess.Popen(cmd); vm = Qmp(f'{WORK}/qmp.sock')
 
 def arrived(n, wait, tag):
-    last = 0
-    for i in range(wait):
+    # Never waits for a machine that stopped: without using the disk for some minutes, it isn't getting anywhere.
+    last = 0; t0 = moved = time.time(); before = 0; n_shot = 0
+    while time.time() - t0 < wait:
         if hello['person'] >= n and hello['admin'] >= n: return
         if machine.poll() is not None: raise SystemExit('The machine stopped')
-        if time.time() - last > 120: last = time.time(); screen(tag)
+        if time.time() - last > 30:
+            last = time.time(); used = sum(b['stats']['wr_bytes'] + b['stats']['rd_bytes'] for b in vm('query-blockstats')); n_shot += 1
+            if used - before > 8e6: moved = time.time()
+            before = used
+            if n_shot % 4 == 1: say(f'    {tag}: {used / 1e9:.1f} GB read and written, {hello}'); screen(f'{tag}-{int(time.time() - t0):04}')
+            if time.time() - moved > 300: screen(f'{tag}-stopped'); raise SystemExit(f'{tag}: Windows stopped getting anywhere; the picture shows where')
         time.sleep(1)
     screen(tag); raise SystemExit(f'{tag}: Windows did not get there')
 
 def install_windows():
-    say('Windows 11, from Microsoft')
-    if not (WORK / 'windows.iso').exists(): subprocess.run(['curl', '-sSfL', '--retry', '3', '-o', WORK / 'windows.iso', ISO], check=True)
-    (WORK / 'answers').mkdir(exist_ok=True); shutil.copy(HERE / 'autounattend.xml', WORK / 'answers'); subprocess.run(['genisoimage', '-quiet', '-J', '-r', '-o', WORK / 'answers.iso', WORK / 'answers'], check=True)
+    (WORK / 'answers').mkdir(exist_ok=True); (WORK / 'answers' / 'autounattend.xml').write_text((HERE / 'autounattend.xml').read_text(encoding='utf-8').replace('PRODUCT-KEY', KEYS[A.edition]).replace(':8000', f':{A.port}'), encoding='utf-8')
+    subprocess.run(['genisoimage', '-quiet', '-J', '-r', '-o', WORK / 'answers.iso', WORK / 'answers'], check=True)
     shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.ms.fd', WORK / 'vars.fd'); subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', WORK / 'disk.qcow2', '64G'], check=True)
-    say('Installing it'); boot(True)
-    for _ in range(12): time.sleep(1); vm.keys('ret')   # "Press any key to boot from CD"
-    arrived(1, 2400, 'installing'); say('Windows is installed'); time.sleep(40)
+    say(f'Installing Windows 11 {A.edition}'); boot(True)
+    arrived(1, 2100, 'installing'); say('Windows is installed'); time.sleep(40)
 
 def restart():
     n = hello['person'] + 1; start('shutdown.exe /r /t 1', 'admin'); arrived(n, 600, 'restarting'); time.sleep(5)
@@ -117,9 +123,9 @@ def restart():
         while not q.empty(): q.get()
 
 # ---------------------------------------------------------------- steps
-def fetch(*names): return "$ProgressPreference = 'SilentlyContinue'; New-Item -ItemType Directory -Force C:\\test | Out-Null; " + ' '.join(f"Invoke-WebRequest http://10.0.2.2:8000/files/{n} -OutFile C:\\test\\{n} -UseBasicParsing;" for n in names) + '\n'
+def fetch(*names): return "$ProgressPreference = 'SilentlyContinue'; New-Item -ItemType Directory -Force C:\\test | Out-Null; " + ' '.join(f"Invoke-WebRequest http://10.0.2.2:{A.port}/files/{n} -OutFile C:\\test\\{n} -UseBasicParsing;" for n in names) + '\n'
 def put(path, name=None): shutil.copy(path, WORK / 'files' / (name or os.path.basename(path)))
-SEND = "\nGet-ChildItem C:\\test\\shots -ErrorAction SilentlyContinue | ForEach-Object { Invoke-WebRequest \"http://10.0.2.2:8000/shot/$TAG-$($_.Name)\" -Method Post -InFile $_.FullName -UseBasicParsing | Out-Null }; Remove-Item C:\\test\\shots -Recurse -ErrorAction SilentlyContinue; exit $code"
+SEND = f"\nGet-ChildItem C:\\test\\shots -ErrorAction SilentlyContinue | ForEach-Object {{ Invoke-WebRequest \"http://10.0.2.2:{A.port}/shot/$TAG-$($_.Name)\" -Method Post -InFile $_.FullName -UseBasicParsing | Out-Null }}; Remove-Item C:\\test\\shots -Recurse -ErrorAction SilentlyContinue; exit $code"
 def working(tag, quick=False):
     put(REPO / 'tools' / 'check-working.ps1'); say(f'-- each part, seen and used ({tag})')
     code, text = run(fetch('check-working.ps1') + f"& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File C:\\test\\check-working.ps1 -Shots C:\\test\\shots {'-Quick' if quick else ''}; $code = $LASTEXITCODE; $TAG = '{tag}'" + SEND, wait=600)
@@ -130,6 +136,8 @@ def install_vitra(exe):
     """Opened by the person, without being an administrator; the button and Windows' question, with the mouse and the keyboard."""
     say(f'-- {exe}: opened, Install, and yes to Windows'); put(HERE.parent / 'vm' / 'window.ps1')
     code, text = run(fetch(exe, 'window.ps1') + f"Start-Process C:\\test\\{exe}; & C:\\test\\window.ps1", wait=90)
+    if code == 2:
+        say('   ', text.strip()); vm.keys('esc'); time.sleep(2); code, text = run('& C:\\test\\window.ps1', wait=90)
     screen(f'setup-1-window'); print(text)
     if code: check('the installer opens', False, text); raise SystemExit(1)
     x, y = map(int, text.split()[-2:]); vm.click(x, y)
@@ -137,7 +145,7 @@ def install_vitra(exe):
     for i in range(60):
         time.sleep(1)
         if '1' in run("if (Get-Process consent -ErrorAction SilentlyContinue) { '1' }", 'admin')[1]: break
-    else: check('Windows asks for permission', False)
+    else: screen('no-question'); check('Windows asks for permission', False); raise SystemExit(1)
     time.sleep(3); screen('setup-2-question'); vm.keys('left'); time.sleep(.5); vm.keys('ret'); t = time.time()
     while time.time() - t < 900:
         time.sleep(4); code, text = run("$v = (Get-ItemProperty HKLM:\\SOFTWARE\\Vitra -ErrorAction SilentlyContinue).Version; if ($v -and -not (Test-Path 'C:\\Program Files\\Vitra\\data\\journal.json') -and (Get-Process powershell | Where-Object MainWindowTitle -eq 'Vitra')) { \"ready $v\" }")
@@ -169,10 +177,22 @@ $on = [bool](Get-Process explorer | ForEach-Object {{ $_.Modules }} | Where-Obje
 
 LOADED = "$m = @(Get-Process explorer | ForEach-Object { $_.Modules } | ForEach-Object ModuleName | Where-Object { $_ -like 'local@vitra-*' } | Sort-Object -Unique); \"loaded: $($m.Count)\""
 
-subprocess.run(['cp', A.setup, WORK / 'files' / 'Vitra-Setup.exe'], check=True)
+BASE = pathlib.Path(A.base).resolve(); KEEP = ('disk.qcow2', 'vars.fd', 'tpm')
 machine = None
+if A.scenario == 'install':
+    try:
+        install_windows(); time.sleep(60); start('shutdown.exe /s /t 1', 'admin')
+        try: machine.wait(300)
+        except subprocess.TimeoutExpired: screen('off'); raise SystemExit('Windows did not turn off')
+        BASE.mkdir(parents=True, exist_ok=True)
+        for n in KEEP: shutil.move(WORK / n, BASE / n)
+        say('Windows is ready to be copied'); sys.exit(0)
+    finally:
+        if machine and machine.poll() is None: screen('last'); machine.kill()
+shutil.copy(A.setup, WORK / 'files' / 'Vitra-Setup.exe'); shutil.copy(BASE / 'vars.fd', WORK / 'vars.fd'); shutil.copytree(BASE / 'tpm', WORK / 'tpm', dirs_exist_ok=True)
+subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', '-F', 'qcow2', '-b', BASE / 'disk.qcow2', WORK / 'disk.qcow2'], check=True)
 try:
-    install_windows(); print(run("Get-ComputerInfo | Select-Object OsName, OsVersion, OsBuildNumber, WindowsEditionId, BiosFirmwareType | Format-List; \"Windhawk here: $(Test-Path 'C:\\Program Files\\Windhawk')\"; \"secure boot: $(Confirm-SecureBootUEFI)\"", 'admin')[1]); screen('windows')
+    boot(); arrived(1, 600, 'starting'); time.sleep(40); print(run("Get-ComputerInfo | Select-Object OsName, OsVersion, OsBuildNumber, WindowsEditionId, BiosFirmwareType | Format-List; \"Windhawk here: $(Test-Path 'C:\\Program Files\\Windhawk')\"; \"secure boot: $(Confirm-SecureBootUEFI)\"", 'admin')[1]); screen('windows')
     if A.scenario == 'incomplete':
         urllib.request.urlretrieve('https://github.com/Murilo-Alexandre/vitra/releases/download/v3.0.2/Vitra-Setup.exe', WORK / 'files' / 'Vitra-3.0.2.exe'); install_vitra('Vitra-3.0.2.exe'); time.sleep(30)
         text = run(LOADED)[1]; check('3.0.2 is as in the report: installed, and no mod working', 'loaded: 0' in text, text); screen('incomplete-before')
