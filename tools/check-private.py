@@ -12,7 +12,8 @@ LOOK = {
     'a private key': rb'-----BEGIN [A-Z ]*PRIVATE KEY-----|<D>[A-Za-z0-9+/=]{40}|<InverseQ>[A-Za-z0-9+/=]{40}',
     'a token': rb'gh[pousr]_[A-Za-z0-9]{30,}|github_pat_\w{30,}|AKIA[0-9A-Z]{16}|AIza[\w\-]{35}|xox[baprs]-[\w\-]{10,}|eyJ[\w\-]{15,}\.eyJ[\w\-]{15,}',
     "somebody's folder": rb'(?i)[a-z]:[\\/]+users[\\/]+(?!public\b|runneradmin\b|you\b|name\b)[a-z0-9._-]+[\\/]',
-    'an address of a private network': rb'(?<![\d.])(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])',
+    # 10.0.2.2 is every QEMU machine's own way to its host (tools/vm).
+    'an address of a private network': rb'(?<![\d.])(?!10\.0\.2\.2\b)(?:10\.\d{1,3}|192\.168|172\.(?:1[6-9]|2\d|3[01]))\.\d{1,3}\.\d{1,3}(?![\d.])',
     'an e-mail address': rb'[\w.+-]+@(?:gmail|hotmail|outlook|live|yahoo|icloud)\.[a-z.]{2,6}',
     'a Windows account or computer': rb'S-1-5-21-\d{6,}|\b(?:DESKTOP|LAPTOP)-[A-Z0-9]{6,}\b',
 }

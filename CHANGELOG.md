@@ -2,8 +2,11 @@
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
 ## 3.0.3
-- Fixed: in computers where Windhawk had never compiled a mod, the dock, the island, the animations and the glass were installed but didn't load.
-- The installer checks that every part is in Explorer, and the tests look at the screen of four different installations.
+- Fixed: in computers where Windhawk had never compiled a mod, the dock, the island, the animations and the glass were installed but didn't load. The automatic update puts a 3.0.2 like that right.
+- The installer checks that every part is working. Later, Vitra repairs itself, or says what is wrong and offers *Repair*.
+- The center's title bar works as in any window of Windows 11: dragged while maximized, between monitors, snapped, with the layouts on the maximize button.
+- Glass: texts can be read with a dark taskbar and light apps.
+- Each release is first installed in new copies of Windows 11, without Windhawk and with it, used with the mouse and restarted. What was tested is what is published.
 
 ## 3.0.2
 - One installer for everything, with signed automatic updates that go back by themselves if something fails.
