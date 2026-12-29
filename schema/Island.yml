@@ -111,7 +111,7 @@
   - islandNotchHideEmpty: false
     $name: "Hide a notch with nothing in it"
     $name:pt-BR: "Esconder o entalhe vazio"
-  - islandFreeDrag: false
+  - islandFreeDrag: true
     $name: "Move the pill by dragging it"
     $name:pt-BR: "Mover a pílula arrastando"
   - islandOrderDrag: true

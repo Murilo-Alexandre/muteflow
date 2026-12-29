@@ -21,11 +21,11 @@ namespace Vitra.Music
     /// <summary>A song, a playlist or a device, as listed.</summary>
     public sealed class Entry { public string Id, Uri, Title, Sub, Picture; public bool Active, Mine; }
     /// <summary>What Spotify plays, and where.</summary>
-    public sealed class NowPlaying { public Entry Song; public string Device, DeviceId; public int Volume; public bool CanVolume; }
+    public sealed class NowPlaying { public Entry Song; public string Device, DeviceId; public int Volume; public bool CanVolume; public string Context, Repeat; public bool Shuffle, Playing; public int Progress, Duration; }
 
     /// <summary>
     /// Spotify's official Web API, with the person's own (free to create) client ID and sign-in in the browser
-    /// (PKCE: no secret). Only what the API offers: it has no way to reorder the queue or take a song out of it.
+    /// (PKCE: no secret). Only what the API offers: it has no way to reorder the queue or take a song out of it (see QueuePlan).
     /// The tokens are kept encrypted for this Windows account.
     /// </summary>
     public sealed class Spotify
@@ -305,7 +305,8 @@ namespace Vitra.Music
         public async Task<NowPlaying> Now()
         {
             var r = await Call("GET", "/me/player") as Dictionary<string, object>; var d = D(r, "device"); var song = D(r, "item");
-            return new NowPlaying { Song = song == null ? null : Song(song), Device = S(d, "name"), DeviceId = S(d, "id"), Volume = (int)Num(d, "volume_percent", 0), CanVolume = true.Equals(V(d, "supports_volume")) };
+            return new NowPlaying { Song = song == null ? null : Song(song), Device = S(d, "name"), DeviceId = S(d, "id"), Volume = (int)Num(d, "volume_percent", 0), CanVolume = true.Equals(V(d, "supports_volume")),
+                Context = S(D(r, "context"), "uri"), Repeat = S(r, "repeat_state"), Shuffle = true.Equals(V(r, "shuffle_state")), Playing = true.Equals(V(r, "is_playing")), Progress = (int)Num(r, "progress_ms", 0), Duration = (int)Num(song, "duration_ms", 0) };
         }
 
         public Task Volume(int percent) { return Call("PUT", "/me/player/volume?volume_percent=" + percent); }
@@ -335,6 +336,9 @@ namespace Vitra.Music
         public Task Enqueue(string uri) { return Call("POST", "/me/player/queue?uri=" + E(uri)); }
         /// <summary>One song, or one inside a playlist (`context`), which then goes on from it.</summary>
         public Task PlayThese(string[] uris) { return Start(new { uris = uris }); }
+        /// <summary>Where it's already playing: without asking for the devices first.</summary>
+        public Task PlayNow(string[] uris) { return Call("PUT", "/me/player/play", new { uris = uris }); }
+        public Task PlayNow(string context, string from) { return Call("PUT", "/me/player/play", new { context_uri = context, offset = new { uri = from } }); }
         public Task Play(string uri, string context = null)
         {
             return Start(context == null ? new { uris = new[] { uri } } : uri == null ? (object)new { context_uri = context } : new { context_uri = context, offset = new { uri = uri } });

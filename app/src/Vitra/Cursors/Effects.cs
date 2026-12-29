@@ -275,7 +275,7 @@ namespace Vitra.Pointers
         // ------------------------------------------------------------------ what appears
 
         double R(double a, double b) { return a + rnd.NextDouble() * (b - a); }
-        static Color Mix(Color a, Color b, double t) { return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
+        static Color Mix(Color a, Color b, double t) { t = Math.Max(0, Math.Min(1, t)); return Color.FromArgb((int)(a.R + (b.R - a.R) * t), (int)(a.G + (b.G - a.G) * t), (int)(a.B + (b.B - a.B) * t)); }
 
         void Click(bool right)
         {

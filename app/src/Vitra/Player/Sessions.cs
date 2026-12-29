@@ -72,6 +72,24 @@ namespace Vitra.Music
             return all;
         }
 
+        /// <summary>Milliseconds to the end of this song, if this computer's Spotify plays it now; -1 otherwise.</summary>
+        public static async Task<int> SpotifyLeft(string title)
+        {
+            try
+            {
+                if (manager == null) manager = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync().Wait_();
+                foreach (var s in manager.GetSessions().Where(x => Name(x.SourceAppUserModelId) == "Spotify"))
+                {
+                    if (s.GetPlaybackInfo().PlaybackStatus != GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing) continue;
+                    var i = await s.TryGetMediaPropertiesAsync().Wait_(); var t = s.GetTimelineProperties();
+                    if (i == null || i.Title != title || t.EndTime <= t.StartTime) continue;
+                    return (int)Math.Max(0, (t.EndTime - t.Position - (DateTimeOffset.Now - t.LastUpdatedTime)).TotalMilliseconds);
+                }
+            }
+            catch (Exception ex) { Log.Info("Spotify's place: " + ex.Message); }
+            return -1;
+        }
+
         static async Task<BitmapSource> Read(global::Windows.Storage.Streams.IRandomAccessStreamReference r)
         {
             try

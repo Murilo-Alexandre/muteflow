@@ -25,11 +25,13 @@ namespace Vitra.Music
         public static string PipeName { get { return "Vitra-music-" + System.Diagnostics.Process.GetCurrentProcess().SessionId; } }
         readonly Spotify spotify;
         readonly Covers covers;
+        readonly QueuePlan plan;
+        public QueuePlan Plan { get { return plan; } }
         readonly string name;
 
         public MusicService(Spotify spotify, string name = null, string covers = null)
         {
-            this.spotify = spotify; this.name = name ?? PipeName; this.covers = new Covers(covers);
+            this.spotify = spotify; this.name = name ?? PipeName; this.covers = new Covers(covers); plan = new QueuePlan(spotify);
         }
 
         public void Start() { for (int i = 0; i < 4; i++) Task.Run((Func<Task>)Serve); }
@@ -59,7 +61,7 @@ namespace Vitra.Music
 
         static async Task<string> Line(Stream s)
         {
-            var b = new byte[4096]; int n = 0;
+            var b = new byte[16384]; int n = 0;
             while (n < b.Length)
             {
                 var read = s.ReadAsync(b, n, b.Length - n);
@@ -88,12 +90,12 @@ namespace Vitra.Music
                 switch (a[0])
                 {
                     case "now":
-                        var s = await spotify.Now();
+                        var s = await spotify.Now(); await plan.Check(s);
                         bool liked = s.Song != null && s.Song.Uri.StartsWith("spotify:track:") && await spotify.Liked(s.Song.Uri);
                         return Join("now", s.Song == null ? "" : s.Song.Uri, liked ? "1" : "0", s.Device, s.Volume.ToString(), s.CanVolume ? "1" : "0", spotify.CanEdit ? "1" : "0");
                     case "queue":
-                        var q = await spotify.Queue();
-                        return (q.Item1 == null ? "" : Head("Playing", "Tocando agora") + Row("playing", q.Item1)) + (q.Item2.Count == 0 ? "" : Head("Next", "A seguir") + Rows("queued", q.Item2));
+                        var q = await plan.Show();
+                        return (plan.Waiting ? Join("plan") : "") + (q.Item1 == null ? "" : Head("Playing", "Tocando agora") + Row("playing", q.Item1)) + (q.Item2.Count == 0 ? "" : Head("Next", "A seguir") + Rows("queued", q.Item2));
                     case "playlists":
                         int from = Int(at(1));
                         var lists = await spotify.Playlists(from);
@@ -111,11 +113,15 @@ namespace Vitra.Music
                         var r = await spotify.SearchAll(at(1));
                         return Group("song", r[0], "Songs", "Músicas") + Group("artist", r[1], "Artists", "Artistas") + Group("album", r[2], "Albums", "Álbuns") + Group("playlist", r[3], "Playlists", "Playlists");
                     case "devices": return Rows("device", await spotify.Devices());
-                    case "play": await spotify.Play(at(1), at(2)); return Join("ok", "");
-                    case "mix": await spotify.Shuffle(true); await spotify.Play(null, at(1)); return Join("ok", "");
-                    case "songs": if (at(1) == "1") await spotify.Shuffle(true); await spotify.PlayThese(a.Skip(2).Where(u => u.StartsWith("spotify:")).ToArray()); return Join("ok", "");
-                    case "jump": await spotify.Jump(Math.Max(1, Math.Min(20, Int(at(1))))); return Join("ok", "");
-                    case "enqueue": await spotify.Enqueue(at(1)); return Join("ok", Lang.T("Added to the queue", "Adicionada à fila"));
+                    case "order":
+                        long when; long.TryParse(at(1), out when);
+                        return Join("ok", await plan.Set(when, at(2), a.Skip(3).Where(u => u.StartsWith("spotify:")).ToArray()) ? Lang.T("Your order starts with the next song", "Sua ordem vale a partir da próxima música") : "");
+                    case "next": if (!await plan.Go(1)) await spotify.Jump(1); return Join("ok", "");
+                    case "play": plan.Clear(); await spotify.Play(at(1), at(2)); return Join("ok", "");
+                    case "mix": plan.Clear(); await spotify.Shuffle(true); await spotify.Play(null, at(1)); return Join("ok", "");
+                    case "songs": plan.Clear(); if (at(1) == "1") await spotify.Shuffle(true); await spotify.PlayThese(a.Skip(2).Where(u => u.StartsWith("spotify:")).ToArray()); return Join("ok", "");
+                    case "jump": int ahead = Math.Max(1, Math.Min(20, Int(at(1)))); if (!await plan.Go(ahead)) await spotify.Jump(ahead); return Join("ok", "");
+                    case "enqueue": await plan.Enqueue(at(1)); return Join("ok", Lang.T("Added to the queue", "Adicionada à fila"));
                     case "like": await spotify.Like(at(1), at(2) == "1"); return Join("ok", at(2) == "1" ? Lang.T("Saved to your liked songs", "Salva nas músicas curtidas") : Lang.T("Removed from your liked songs", "Tirada das músicas curtidas"));
                     case "use": await spotify.UseDevice(at(1)); return Join("ok", "");
                     case "volume": await spotify.Volume(Math.Max(0, Math.Min(100, Int(at(1))))); return Join("ok", "");

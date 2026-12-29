@@ -7,6 +7,7 @@ Add-Type -TypeDefinition @'
 using System; using System.Collections.Generic; using System.IO; using System.Net; using System.Net.Sockets; using System.Text; using System.Threading;
 public static class Fake {
   public static List<string> Log = new List<string>(); public static int Port; public static string Mode = "", Grant = ""; public static int Tokens;
+  public static string Now = "0", Next = "1,2", Ctx = "", Mixed = "false";
   static TcpListener l;
   public static void Start() { l = new TcpListener(IPAddress.Loopback, 0); l.Start(); Port = ((IPEndPoint)l.LocalEndpoint).Port; var t = new Thread(Loop); t.IsBackground = true; t.Start(); }
   static void Loop() { for (;;) { TcpClient c; try { c = l.AcceptTcpClient(); } catch { return; } ThreadPool.QueueUserWorkItem(o => { try { One(c); } catch { } }); } }
@@ -23,9 +24,9 @@ public static class Fake {
       else if (auth != "Bearer t" + Tokens || Mode == "401") { code = 401; if (Mode == "401") Mode = ""; r = "{\"error\":{\"status\":401,\"message\":\"The access token expired\"}}"; }
       else if (Mode == "429") { code = 429; r = "{\"error\":{\"status\":429}}"; }
       else if (Mode == "nodevice") { code = 404; r = "{\"error\":{\"status\":404,\"reason\":\"NO_ACTIVE_DEVICE\"}}"; }
-      else if (what.StartsWith("GET /v1/me/player/queue")) r = "{\"currently_playing\":" + song.Replace("NN", "0") + ",\"queue\":[" + song.Replace("NN", "1") + "," + song.Replace("NN", "2") + "]}";
+      else if (what.StartsWith("GET /v1/me/player/queue")) r = "{\"currently_playing\":" + song.Replace("NN", Now) + ",\"queue\":[" + string.Join(",", Array.ConvertAll(Next.Split(','), n => song.Replace("NN", n))) + "]}";
       else if (what == "GET /v1/me") r = "{\"id\":\"u1\"}";
-      else if (what == "GET /v1/me/player") r = "{\"device\":{\"id\":\"d1\",\"name\":\"PC\",\"volume_percent\":40,\"supports_volume\":true},\"item\":" + song.Replace("NN", "0") + "}";
+      else if (what == "GET /v1/me/player") r = "{\"device\":{\"id\":\"d1\",\"name\":\"PC\",\"volume_percent\":40,\"supports_volume\":true},\"is_playing\":true,\"shuffle_state\":" + Mixed + (Ctx == "" ? "" : ",\"context\":{\"uri\":\"" + Ctx + "\"}") + ",\"item\":" + song.Replace("NN", Now) + "}";
       else if (what.StartsWith("GET /v1/me/tracks")) r = "{\"items\":[{\"track\":" + song.Replace("NN", "5") + "}],\"next\":\"x\"}";
       else if (what.StartsWith("GET /v1/albums/a1")) r = "{\"id\":\"a1\",\"images\":[{\"url\":\"https://i.scdn.co/none\"}],\"tracks\":{\"items\":[" + song.Replace("NN", "4") + "]}}";
       else if (what.StartsWith("GET /v1/artists/r1/albums")) r = "{\"items\":[{\"id\":\"a1\",\"uri\":\"spotify:album:a1\",\"name\":\"Disc\",\"release_date\":\"1999-01-01\",\"artists\":[{\"name\":\"A\"}]}]}";
@@ -76,6 +77,22 @@ try {
     [void](Ask "volume`t140"); Check 'pipe: volume' (Sent 'PUT /v1/me/player/volume[?]volume_percent=100*'); [void](Ask "mix`tspotify:playlist:p1"); Check 'pipe: shuffled' (Sent 'PUT /v1/me/player/shuffle[?]state=true*')
     [Fake]::Grant = 'playlist-modify-private playlist-modify-public'; [Fake]::Mode = '401'; [void](Ask 'now'); Check 'pipe: can change playlists once allowed' ((Ask "pick`tx") -match "row`ttarget`tp1")
     [void](Ask "add`tp1`tspotify:track:1"); Check 'pipe: add to a playlist' (Sent 'POST /v1/playlists/p1/items {"uris":*spotify:track:1*'); [void](Ask "remove`tp1`tspotify:track:1"); Check 'pipe: take out of a playlist' (Sent 'DELETE /v1/playlists/p1/items {"items":*"uri":"spotify:track:1"*')
+    # The queue in the person's order: nothing is cut, Spotify gets it where the song changes.
+    $m.Plan.Watch = $false; function Songs($a) { ([regex]::Matches($a, "row`tqueued`t(\w+)") | % { $_.Groups[1].Value }) -join ',' }
+    function Plays { @([Fake]::Log | ? { $_ -like 'PUT /v1/me/player/play *' }) }
+    [Fake]::Ctx = 'spotify:playlist:p1'; [Fake]::Next = '1,2,3,4'; [void](Ask 'queue'); $n = (Plays).Count
+    $a = Ask "order`t10`tspotify:track:0`tspotify:track:3`tspotify:track:1`tspotify:track:4"; Check 'queue: moved and taken out, said' ($a -match "^ok`t\w"); $a = Ask 'queue'
+    Check 'queue: shown in the new order, the song playing untouched' ((Songs $a) -eq '3,1,4' -and $a -match '^plan' -and (Plays).Count -eq $n)
+    [void](Ask "order`t9`tspotify:track:0`tspotify:track:1"); Check 'queue: a late change is ignored' ((Songs (Ask 'queue')) -eq '3,1,4')
+    [Fake]::Now = '1'; [Fake]::Next = '2,3,4'; [void](Ask 'now'); Check 'queue: given when the song changes, with what comes after' ((Plays)[-1] -match '\{"uris":\["spotify:track:3","spotify:track:1","spotify:track:4"\]\}')
+    [Fake]::Ctx = ''; [Fake]::Now = '3'; [Fake]::Next = '1,4,7'; $a = Ask 'queue'; Check 'queue: then it is Spotify''s own' ((Songs $a) -eq '1,4,7' -and $a -notmatch '^plan')
+    [void](Ask "order`t11`tspotify:track:3`tspotify:track:4`tspotify:track:1"); [void](Ask 'next'); Check 'queue: again, and "next" follows it' ((Plays)[-1] -match '\{"uris":\["spotify:track:4","spotify:track:1"')
+    [Fake]::Mixed = 'true'; [Fake]::Ctx = 'spotify:playlist:p1'; [Fake]::Now = '0'; [Fake]::Next = '1,2'; [void](Ask 'queue'); [void](Ask "order`t12`tspotify:track:0`tspotify:track:2`tspotify:track:1"); [void](Ask "jump`t2")
+    Check 'queue: a song ahead in the new order, shuffle off' ((Plays)[-1] -match '\{"uris":\["spotify:track:1"' -and (Sent 'PUT /v1/me/player/shuffle[?]state=false*'))
+    [Fake]::Mixed = 'false'; [Fake]::Next = '1,2'; [void](Ask "order`t13`tspotify:track:0`tspotify:track:2`tspotify:track:1"); $n = (Plays).Count; Start-Sleep -Milliseconds 2600; [Fake]::Ctx = 'spotify:album:x'; [Fake]::Now = '9'; [void](Ask 'now'); Check 'queue: something else started ends it' ((Plays).Count -eq $n -and -not $m.Plan.Active)
+    [Fake]::Ctx = 'spotify:playlist:p1'; [Fake]::Mixed = 'true'; [Fake]::Now = '0'; [Fake]::Next = '1,2'; [void](Ask "order`t14`tspotify:track:0`tspotify:track:2"); [void](Ask 'next'); Start-Sleep -Milliseconds 2600; [Fake]::Ctx = ''; [Fake]::Now = '2'; [Fake]::Next = '2'
+    [void]$m.Plan.Ending($s.Now().GetAwaiter().GetResult()).GetAwaiter().GetResult(); Check 'queue: at its end the playlist goes on, shuffled again' ((Plays)[-1] -match '"context_uri":"spotify:playlist:p1","offset":\{"uri":"spotify:track:7"' -and @([Fake]::Log | ? { $_ -like 'PUT /v1/me/player/shuffle*' })[-1] -like '*state=true*' -and -not $m.Plan.Active)
+    [Fake]::Mixed = 'false'; [Fake]::Ctx = ''; [Fake]::Now = '0'; [Fake]::Next = '1,2'
     $V = $asm.GetType('Vitra.Music.Covers'); Check 'pictures only from Spotify' ($V::Trusted('https://i.scdn.co/image/a') -and -not $V::Trusted('http://i.scdn.co/a') -and -not $V::Trusted('https://evil.example/scdn.co') -and -not $V::Trusted('file:///c:/a'))
     [Fake]::Grant = ''; [Fake]::Mode = '401'; Check 'renews by itself' ($s.Queue().GetAwaiter().GetResult().Item2.Count -eq 2)
     [Fake]::Mode = '429'; Check 'says to wait' ((Fails { $s.Queue().GetAwaiter().GetResult() }) -match 'espera|wait'); [Fake]::Mode = 'nodevice'; Check 'says to open Spotify' ((Fails { $s.Play('spotify:track:1', $null).Wait() }) -match 'Spotify')

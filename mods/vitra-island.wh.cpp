@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.0.0
+// @version         1.0.1
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe
@@ -73057,7 +73057,7 @@ const IslandPrefInfo kIslandPrefs[] = {
      L"Dia e mês"},
     {IslandPref::ClockYear, L"clockYear", 0xE787, L"Year", L"Ano"},
     {IslandPref::FreeDrag, L"islandFreeDrag", 0xE7C2,
-     L"Move the pill by dragging it", L"Mover a pílula arrastando"},
+     L"Move the island by dragging it", L"Mover a ilha arrastando"},
     {IslandPref::VerticalSides, L"islandVerticalSides", 0xE8B4,
      L"Upright on the left and right edges", L"Em pé nas laterais"},
     {IslandPref::ClockCenter, L"islandClockCenter", 0xE823,
@@ -82484,6 +82484,21 @@ const std::wstring& VitraPlayerPath() {
     return path;
 }
 
+// Windows' script host, the 64-bit one also from a 32-bit island: what it
+// starts is of its kind.
+std::wstring ScriptHost() {
+    for (PCWSTR place : {L"%WINDIR%\\Sysnative\\wscript.exe",
+                         L"%WINDIR%\\System32\\wscript.exe"}) {
+        WCHAR text[MAX_PATH] = L"";
+        const DWORD size = ExpandEnvironmentStringsW(place, text, MAX_PATH);
+        if (size && size <= MAX_PATH &&
+            GetFileAttributesW(text) != INVALID_FILE_ATTRIBUTES) {
+            return text;
+        }
+    }
+    return L"wscript.exe";
+}
+
 void OpenVitraPlayer() {
     // (The click is the island's: the app may come to the front with it.)
     AllowSetForegroundWindow(ASFW_ANY);
@@ -82494,8 +82509,8 @@ void OpenVitraPlayer() {
         return;
     }
     const std::wstring arguments = L"\"" + VitraPlayerPath() + L"\" --player";
-    ShellExecuteW(nullptr, nullptr, L"wscript.exe", arguments.c_str(), nullptr,
-                  SW_SHOWNORMAL);
+    ShellExecuteW(nullptr, nullptr, ScriptHost().c_str(), arguments.c_str(),
+                  nullptr, SW_SHOWNORMAL);
 }
 
 class MediaPanel : public Panel {
@@ -82623,6 +82638,8 @@ class MediaPanel : public Panel {
     bool PagesMove(POINT pt);
     bool PagesDown(POINT pt);
     bool PagesUp(POINT pt);
+    bool AnimateQueue(double dt);
+    void MoveQueued(int from, int to);
     enum class Part {
         None,
         Previous,
@@ -117187,7 +117204,13 @@ class Island final : public DropTarget::Receiver {
     }
     // The notice is on and this version wasn't told yet.
     static bool WhatsNewPending() {
-        return g_settings.islandWhatsNewNotice &&
+        // (Only for a version with notes to show.)
+        return std::any_of(std::begin(kReleaseNotes), std::end(kReleaseNotes),
+                           [](const auto& notes) {
+                               return !wcscmp(notes.version,
+                                              L"" WH_MOD_VERSION);
+                           }) &&
+               g_settings.islandWhatsNewNotice &&
                GetUserStringValue(L"whatsNewTold", 32) != L"" WH_MOD_VERSION;
     }
     // Windows stopped during a DDC/CI call: told once, kept until clicked.
@@ -119197,8 +119220,27 @@ class Island final : public DropTarget::Receiver {
     double m_jiggleVelocity = 0;
     bool m_dragMoved = false;
     POINT m_dragFrom{};
-    POINT m_dragGrab{};
+    // Where its line's middle and its top were (on the screen).
+    float m_dragCenter = 0;
+    float m_dragTop = 0;
+    // Held by the middle of the edge, as it passes there.
+    bool m_dragSnapped = false;
+    void DragTo(POINT cursor);
     void FinishDrag();
+    // The line's middle along its edge, on the screen, and how far it is from
+    // the pill's (which stays inside the screen as the line reaches the
+    // corners).
+    float m_lineCenter = 0;
+    float m_lineShift = 0;
+    // The first and the last place of the line's middle.
+    std::pair<float, float> LineSpan() const {
+        const RECT insets = TaskbarInsets();
+        const float half = std::round(kLineHoverWidth * m_scale / 2);
+        const float from = (float)(m_monitor.left + insets.left) + half;
+        return {from, std::max(from + 1, (float)(m_monitor.right -
+                                                 insets.right) -
+                                             half)};
+    }
     // Faded away (over a full-screen app): kept off the screen rather than
     // hidden, since Windows' own animation for showing a window drew it as a
     // plain rectangle.
@@ -144457,9 +144499,55 @@ struct MusicPages {
     D2D1_RECT_F tabs[kTabs]{};
     D2D1_RECT_F heart{}, back{}, playAll{}, mixAll{}, title{}, searchBox{},
         button{}, list{}, volumeBar{}, mini{};
-    float stripBottom = 0;
+    float stripTop = 0;
+    // The heart's room in the strip's row, 0 while there is none.
+    double heartShown = 0, heartVelocity = 0;
     int hover = Nothing, pressed = Nothing;
     SmoothScroll scroll;
+
+    // A song of the queue held by the mouse: up or down it changes places, to
+    // the left it leaves the queue, to the right it goes to its start.
+    struct Drag {
+        int row = -1;
+        bool held = false;
+        int axis = 0;  // 0 while it may be a click, 1 sideways, 2 up and down
+        POINT from{}, at{};
+        float grabbed = 0;  // From the row's top to the mouse.
+        double x = 0, xVelocity = 0;
+    } drag;
+    // How far each row is from its place, while they make room.
+    std::vector<double> apart, apartVelocity;
+    // The order is being kept by Vitra's app (Spotify gets it with the next
+    // song).
+    bool planned = false;
+    bool Dragged() const { return drag.held && drag.axis; }
+    size_t FirstQueued() const {
+        size_t i = 0;
+        while (i < rows.size() && rows[i].kind != L"queued") {
+            i++;
+        }
+        return i;
+    }
+    size_t LastQueued() const {
+        size_t i = rows.size();
+        while (i > 0 && rows[i - 1].kind != L"queued") {
+            i--;
+        }
+        return i ? i - 1 : 0;
+    }
+    // The top of the row held, in the list, and the place it would take.
+    float DragTop() const {
+        const float top = (float)(drag.at.y - list.top + scroll.Offset()) -
+                          drag.grabbed;
+        return std::clamp(top, rows[FirstQueued()].rect.top,
+                          rows[LastQueued()].rect.top);
+    }
+    int DragPlace() const {
+        const D2D1_RECT_F& first = rows[FirstQueued()].rect;
+        return (int)FirstQueued() +
+               (int)std::lround((DragTop() - first.top) /
+                                std::max(1.0f, first.bottom - first.top));
+    }
     double slide = 0, slideVelocity = 0;
     std::wstring toast;
     double toastUntil = 0, toastShown = 0, toastVelocity = 0;
@@ -144520,6 +144608,9 @@ struct MusicPages {
         rows.clear();
         message.clear();
         loading = dragging = false;
+        drag = {};
+        apart.clear();
+        apartVelocity.clear();
         serial++;
         hover = pressed = Nothing;
         slide = slideVelocity = 0;
@@ -144575,17 +144666,26 @@ std::wstring AskMusicPipe(const std::wstring& ask) {
         }
         if (!started) {
             started = true;
-            const std::wstring arguments =
-                L"\"" + VitraPlayerPath() + L"\" --music";
-            ShellExecuteW(nullptr, nullptr, L"wscript.exe", arguments.c_str(),
-                          nullptr, SW_SHOWNORMAL);
+            // Once for all the questions: while Windows is slow to open it,
+            // each one would open another copy.
+            static std::atomic<ULONGLONG> opened{0};
+            const ULONGLONG now = GetTickCount64();
+            ULONGLONG last = opened;
+            if ((!last || now - last > 120000) &&
+                opened.compare_exchange_strong(last, now)) {
+                const std::wstring arguments =
+                    L"\"" + VitraPlayerPath() + L"\" --music";
+                ShellExecuteW(nullptr, nullptr, ScriptHost().c_str(),
+                              arguments.c_str(), nullptr, SW_SHOWNORMAL);
+            }
         }
         Sleep(150);
     }
     if (pipe == INVALID_HANDLE_VALUE) {
         return std::wstring(L"error\t") +
-               Tr(L"Vitra's app didn't answer.",
-                  L"O aplicativo do Vitra não respondeu.");
+               Tr(L"Vitra's app is still opening. Try again in a moment.",
+                  L"O aplicativo do Vitra ainda está abrindo. Tente de novo "
+                  L"em instantes.");
     }
     const int size = WideCharToMultiByte(CP_UTF8, 0, ask.data(),
                                          (int)ask.size(), nullptr, 0, nullptr,
@@ -144809,6 +144909,14 @@ bool MediaPanel::AnimateContents(double dt) {
     bool moving = m_press.Animate(NowSeconds());
     if (m_music) {
         moving |= m_music->scroll.Animate(dt);
+        moving |= AnimateQueue(dt);
+        if (const double before = m_music->heartShown;
+            SpringTowards(m_music->heartShown, m_music->heartVelocity,
+                          m_music->liked >= 0 ? 1 : 0, 0.3, dt) ||
+            before != m_music->heartShown) {
+            moving = true;
+            LayoutStrip(m_music->stripTop);
+        }
         moving |= SpringTowards(m_music->slide, m_music->slideVelocity, 0,
                                 0.38, dt);
         moving |= SpringTowards(m_music->toastShown, m_music->toastVelocity,
@@ -146945,6 +147053,9 @@ void MediaPanel::ReadPage(const std::wstring& answer, bool added) {
     m.remedy.clear();
     m.more = -1;
     m.loading = false;
+    m.planned = false;
+    m.drag = {};
+    m.apart.clear();
     size_t from = 0;
     while (from < answer.size()) {
         size_t end = answer.find(L'\n', from);
@@ -146958,6 +147069,8 @@ void MediaPanel::ReadPage(const std::wstring& answer, bool added) {
             row.active = f[7].find(L'a') != std::wstring::npos;
             row.mine = f[7].find(L'm') != std::wstring::npos;
             m.rows.push_back(std::move(row));
+        } else if (f[0] == L"plan") {
+            m.planned = true;
         } else if (f[0] == L"more" && f.size() >= 2) {
             m.more = _wtoi(f[1].c_str());
         } else if ((f[0] == L"error" || f[0] == L"connect" ||
@@ -146986,8 +147099,7 @@ void MediaPanel::ReadPage(const std::wstring& answer, bool added) {
     if (page == MusicPages::Queue && !m.rows.empty()) {
         MusicRow foot;
         foot.kind = L"foot";
-        foot.title = Tr(L"Reorder or remove in Spotify itself",
-                        L"Reordenar ou remover: no próprio Spotify");
+        foot.title = Tr(L"Open Spotify", L"Abrir o Spotify");
         m.rows.push_back(foot);
     }
 }
@@ -147106,14 +147218,29 @@ float MediaPanel::LayoutStrip(float y) {
                                                : kMediaWidth * s)));
     const float height = std::round(32 * s);
     const float inset = std::round(3 * s);
-    m_more = {padding, y, width - padding - height - std::round(8 * s),
+    m_more = {padding, y,
+              width - padding -
+                  (height + std::round(8 * s)) *
+                      (float)std::clamp(m.heartShown, 0.0, 1.0),
               y + height};
     m.heart = {width - padding - height, y, width - padding, y + height};
     const int lit = std::min(m.stack.size() > 1 ? m.stack[1].page : 0,
                              MusicPages::kTabs - 1);
     // (The open one has room for its name.)
     const float room = m_more.right - m_more.left - inset * 2;
-    const float wide = std::round(98 * s);
+    float wide = std::round(98 * s);
+    if (m.label && m_dwrite) {
+        // The icon, the name and the same air at both ends.
+        PCWSTR name = Tr(kMusicTabs[lit].en, kMusicTabs[lit].pt);
+        winrt::com_ptr<IDWriteTextLayout> text;
+        DWRITE_TEXT_METRICS size{};
+        if (SUCCEEDED(m_dwrite->CreateTextLayout(
+                name, (UINT32)wcslen(name), m.label.get(), 1000, 100,
+                text.put())) &&
+            SUCCEEDED(text->GetMetrics(&size))) {
+            wide = std::round(size.width) + std::round(44 * s);
+        }
+    }
     const float one = (room - wide) / (MusicPages::kTabs - 1);
     float x = m_more.left + inset;
     for (int i = 0; i < MusicPages::kTabs; i++) {
@@ -147121,8 +147248,8 @@ float MediaPanel::LayoutStrip(float y) {
         m.tabs[i] = {x, y + inset, x + w, y + height - inset};
         x += w;
     }
-    m.stripBottom = y + height;
-    return m.stripBottom + std::round(12 * s);
+    m.stripTop = y;
+    return y + height + std::round(12 * s);
 }
 
 void MediaPanel::LayoutPages() {
@@ -147245,6 +147372,10 @@ std::vector<std::pair<int, WCHAR>> MusicRowButtons(const MusicRow& row,
                 buttons.push_back({4, 0xE74D});
             }
         }
+        if (row.kind == L"queued") {
+            // (Where it is held, at the end; all of the row works too.)
+            buttons.insert(buttons.begin(), {5, 0xE76F});
+        }
     } else if (row.IsList()) {
         if (!row.uri.empty()) {
             buttons.push_back({1, 0xE768});
@@ -147318,6 +147449,133 @@ int MediaPanel::PageHit(POINT pt) const {
     return MusicPages::Nothing;
 }
 
+// How far to the side a song of the queue goes for it to count.
+float MusicSwipe(float s) {
+    return std::round(84 * s);
+}
+
+// A song of the queue to another place, or out of it (-1): seen at once, the
+// other rows close up, and the app keeps the order for Spotify.
+void MediaPanel::MoveQueued(int from, int to) {
+    MusicPages& m = *m_music;
+    if (from < 0 || from >= (int)m.rows.size() ||
+        m.rows[from].kind != L"queued") {
+        return;
+    }
+    if (from == to) {
+        return;
+    }
+    m.apart.resize(m.rows.size());
+    std::vector<double> seen;
+    for (size_t i = 0; i < m.rows.size(); i++) {
+        seen.push_back(m.rows[i].rect.top + m.apart[i]);
+    }
+    const MusicRow row = m.rows[from];
+    const double top = seen[from];
+    m.rows.erase(m.rows.begin() + from);
+    seen.erase(seen.begin() + from);
+    if (to >= 0) {
+        to = std::min(to, (int)m.rows.size());
+        m.rows.insert(m.rows.begin() + to, row);
+        seen.insert(seen.begin() + to, top);
+        m.drag.row = to;
+    } else {
+        m.drag = {};
+        if (m.FirstQueued() == m.rows.size()) {
+            // Its heading has nothing under it.
+            for (size_t i = m.rows.size(); i-- > 0;) {
+                if (m.rows[i].kind == L"head" && i > 0) {
+                    m.rows.erase(m.rows.begin() + i);
+                    seen.erase(seen.begin() + i);
+                    break;
+                }
+            }
+        }
+    }
+    Layout();
+    for (size_t i = 0; i < m.rows.size(); i++) {
+        seen[i] -= m.rows[i].rect.top;
+    }
+    m.apart = std::move(seen);
+    m.apartVelocity.assign(m.rows.size(), 0);
+    std::wstring playing, songs;
+    for (const MusicRow& one : m.rows) {
+        if (one.kind == L"playing") {
+            playing = one.uri;
+        } else if (one.kind == L"queued") {
+            songs += L"\t" + one.uri;
+        }
+    }
+    m.kept.erase(L"queue");
+    m.planned = true;
+    // (An answer on its way has the order from before.)
+    m.serial++;
+    m.loading = false;
+    AskMusic(L"order\t" + std::to_wstring(GetTickCount64()) + L"\t" + playing +
+                 songs,
+             true);
+    RequestFrame();
+}
+
+// The rows making room for the one held, or going to their places.
+bool MediaPanel::AnimateQueue(double dt) {
+    MusicPages& m = *m_music;
+    if (m.apart.size() != m.rows.size()) {
+        if (m.rows.empty() || (!m.drag.held && m.apart.empty())) {
+            m.apart.clear();
+            return false;
+        }
+        m.apart.assign(m.rows.size(), 0);
+        m.apartVelocity.assign(m.rows.size(), 0);
+    }
+    bool moving = false;
+    const bool lifted = m.drag.held && m.drag.axis == 2 &&
+                        m.drag.row < (int)m.rows.size();
+    if (lifted) {
+        // Near the list's ends, it goes on.
+        const float edge = std::round(30 * m_scale);
+        const float up = m.list.top + edge - m.drag.at.y;
+        const float down = m.drag.at.y - (m.list.bottom - edge);
+        const float by = up > 0 ? -std::min(up, edge)
+                                : std::max(0.0f, std::min(down, edge));
+        if (by) {
+            m.scroll.offset = m.scroll.target =
+                std::clamp(m.scroll.offset + by * 9 * dt, 0.0,
+                           (double)m.scroll.Max());
+            moving = true;
+        }
+    }
+    const int place = lifted ? m.DragPlace() : -1;
+    for (size_t n = 0; n < m.rows.size(); n++) {
+        const int i = (int)n;
+        double target = 0;
+        if (lifted) {
+            const double height =
+                m.rows[m.drag.row].rect.bottom - m.rows[m.drag.row].rect.top;
+            if (i == m.drag.row) {
+                m.apart[n] = m.DragTop() - m.rows[n].rect.top;
+                m.apartVelocity[n] = 0;
+                continue;
+            }
+            target = i > m.drag.row && i <= place   ? -height
+                     : i < m.drag.row && i >= place ? height
+                                                    : 0;
+        }
+        moving |= SpringTowards(m.apart[n], m.apartVelocity[n], target, 0.26,
+                                dt);
+    }
+    if (!m.drag.held && m.drag.row >= 0) {
+        const bool back =
+            SpringTowards(m.drag.x, m.drag.xVelocity, 0, 0.26, dt);
+        moving |= back;
+        if (!moving) {
+            m.drag = {};
+            m.apart.clear();
+        }
+    }
+    return moving;
+}
+
 // These take the mouse from the player's own parts: true if it was theirs.
 bool MediaPanel::PagesMove(POINT pt) {
     if (!m_music || !PagesOn()) {
@@ -147331,6 +147589,28 @@ bool MediaPanel::PagesMove(POINT pt) {
                              0.0f, 1.0f));
         RequestFrame();
         return true;
+    }
+    if (m.drag.held) {
+        if (pt.x == -100000) {
+            return true;
+        }
+        const float dx = (float)(pt.x - m.drag.from.x);
+        const float dy = (float)(pt.y - m.drag.from.y);
+        m.drag.at = pt;
+        if (!m.drag.axis && std::max(std::abs(dx), std::abs(dy)) >
+                                std::round(6 * m_scale)) {
+            m.drag.axis = std::abs(dx) > std::abs(dy) ? 1 : 2;
+            m.pressed = MusicPages::Nothing;
+        }
+        if (m.drag.axis == 1) {
+            m.drag.x = dx;
+            m.drag.xVelocity = 0;
+        }
+        if (m.drag.axis) {
+            m.hover = MusicPages::Rows + m.drag.row * 8 + 5;
+            RequestFrame();
+            return true;
+        }
     }
     const int hit = m_dragging != Part::None ? (int)MusicPages::Nothing
                                              : PageHit(pt);
@@ -147353,6 +147633,17 @@ bool MediaPanel::PagesDown(POINT pt) {
         PagesMove(pt);
         return true;
     }
+    if (const int row = (m.pressed - MusicPages::Rows) / 8,
+        part = (m.pressed - MusicPages::Rows) % 8;
+        m.pressed >= MusicPages::Rows && InPages() &&
+        m.At().page == MusicPages::Queue && row < (int)m.rows.size() &&
+        m.rows[row].kind == L"queued" && (part == 0 || part == 5)) {
+        m.drag = {row, true, 0, pt, pt,
+                  (float)(pt.y - m.list.top + m.scroll.Offset()) -
+                      m.rows[row].rect.top};
+        SetCapture(m_hwnd);
+        return true;
+    }
     if (m.pressed == MusicPages::SearchBox) {
         EditTextClick(m.query, m.queryEdit, pt);
         g_lastTyped = NowSeconds();
@@ -147364,6 +147655,7 @@ bool MediaPanel::PagesDown(POINT pt) {
 void MediaPanel::DropPagesDrag() {
     if (m_music) {
         m_music->dragging = false;
+        m_music->drag.held = false;
         m_music->pressed = MusicPages::Nothing;
     }
 }
@@ -147381,6 +147673,27 @@ bool MediaPanel::PagesUp(POINT pt) {
         return true;
     }
     const int pressed = m.pressed;
+    if (m.drag.held) {
+        const MusicPages::Drag drag = m.drag;
+        const int place = drag.axis == 2 ? m.DragPlace() : 0;
+        m.drag.held = false;
+        ReleaseCapture();
+        if (drag.axis == 2) {
+            // (From where it was let go.)
+            if (m.apart.size() == m.rows.size()) {
+                m.apart[drag.row] = m.DragTop() - m.rows[drag.row].rect.top;
+            }
+            MoveQueued(drag.row, place);
+        } else if (drag.axis == 1 && std::abs(drag.x) > MusicSwipe(m_scale)) {
+            MoveQueued(drag.row, drag.x < 0 ? -1 : (int)m.FirstQueued());
+        }
+        if (drag.axis) {
+            m.pressed = MusicPages::Nothing;
+            m.hover = PageHit(pt);
+            RequestFrame();
+            return true;
+        }
+    }
     m.pressed = MusicPages::Nothing;
     if (pressed == MusicPages::Nothing) {
         return InPages();
@@ -147458,7 +147771,11 @@ void MediaPanel::PageClick(int hit) {
                 SendMediaCommand(MediaCommand::PlayPause);
                 break;
             case MusicPages::Next:
-                SendMediaCommand(MediaCommand::Next);
+                if (m.planned) {
+                    play(L"next");
+                } else {
+                    SendMediaCommand(MediaCommand::Next);
+                }
                 break;
             case MusicPages::Mini:
                 ShowPage(MusicPages::Now);
@@ -147520,6 +147837,8 @@ void MediaPanel::PageClick(int hit) {
             AskMusic(L"remove\t" + at.of.id + L"\t" + row.uri, true);
             m.kept.erase(L"playlist\t" + at.of.id);
             SetTimer(m_hwnd, kMusicAgainTimer, 1200, nullptr);
+            return;
+        case 5:
             return;
     }
     if (row.kind == L"queued") {
@@ -147623,6 +147942,10 @@ bool MediaPanel::OnAppMessage(UINT msg, WPARAM, LPARAM lParam) {
             if (f[0] != L"ok") {
                 // What was shown as done wasn't.
                 AskNow();
+                if (job->ask.starts_with(L"order\t") && InPages() &&
+                    m.At().page == MusicPages::Queue) {
+                    AskPage(true);
+                }
             }
             if (job->ask == L"permit" && InPages() &&
                 m.At().page == MusicPages::Pick) {
@@ -147633,6 +147956,11 @@ bool MediaPanel::OnAppMessage(UINT msg, WPARAM, LPARAM lParam) {
         return true;
     }
     if (job->serial != m.serial || !InPages()) {
+        return true;
+    }
+    if (m.drag.held) {
+        // (Not under the mouse: asked for again in a moment.)
+        SetTimer(m_hwnd, kMusicAgainTimer, 900, nullptr);
         return true;
     }
     const bool empty = m.rows.empty();
@@ -147691,16 +148019,17 @@ void MediaPanel::DrawStrip(ID2D1RenderTarget* target,
                           tab.right, tab.bottom},
                          brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
-    if (m.liked < 0) {
+    const float there = (float)std::clamp(m.heartShown, 0.0, 1.0);
+    if (m.liked < 0 || there < 0.02f) {
         return;
     }
     const float hover = Hover(HoverKey(6303, 0),
                               m.hover == MusicPages::Heart);
-    brush->SetColor(Fg(0.07f + 0.08f * hover));
+    brush->SetColor(Fg((0.07f + 0.08f * hover) * there));
     GlassFill(target, {m.heart, round, round}, brush);
     const WCHAR heart = m.liked ? 0xEB52 : 0xEB51;
-    brush->SetColor(m.liked ? D2D1_COLOR_F{0.98f, 0.36f, 0.48f, 1}
-                            : Fg(0.7f + 0.25f * hover));
+    brush->SetColor(m.liked ? D2D1_COLOR_F{0.98f, 0.36f, 0.48f, there}
+                            : Fg((0.7f + 0.25f * hover) * there));
     DrawGlyph(target, &heart, 1, m.smallIcon.get(), m.heart, brush);
 }
 
@@ -147917,12 +148246,111 @@ void MediaPanel::DrawPages(ID2D1RenderTarget* target,
     const int part = m.hover >= MusicPages::Rows
                          ? (m.hover - MusicPages::Rows) % 8
                          : 0;
-    for (size_t i = 0; i < m.rows.size(); i++) {
+    D2D1_MATRIX_3X2_F still;
+    target->GetTransform(&still);
+    const bool taken = m.drag.row >= 0 && m.drag.row < (int)m.rows.size() &&
+                       (m.drag.axis || !m.drag.held);
+    for (size_t n = 0; n < m.rows.size() + (taken ? 1 : 0); n++) {
+        // The one held is drawn last, over the others.
+        const bool held = n == m.rows.size();
+        const size_t i = held ? m.drag.row : n;
+        if (taken && !held && (int)i == m.drag.row) {
+            continue;
+        }
         const MusicRow& row = m.rows[i];
-        if (row.rect.bottom < top || row.rect.top > bottom) {
+        const float away =
+            m.apart.size() == m.rows.size() ? (float)m.apart[i] : 0;
+        if (row.rect.bottom + away < top || row.rect.top + away > bottom) {
             continue;
         }
         const float inner = std::round(16 * s);
+        const float aside = held ? (float)m.drag.x : 0;
+        target->SetTransform(D2D1::Matrix3x2F::Translation(aside, away) *
+                             *D2D1::Matrix3x2F::ReinterpretBaseType(&still));
+        if (held && std::abs(aside) > 1) {
+            // What letting it go does, in the room it leaves: red out of the
+            // queue, green to its start, as a drop that follows the row.
+            const bool out = aside < 0;
+            const float full = std::min(std::abs(aside) / MusicSwipe(s), 1.0f);
+            const float strong = full * full * (3 - 2 * full);
+            const D2D1_COLOR_F light = out ? D2D1_COLOR_F{1, 0.42f, 0.40f, 1}
+                                           : D2D1_COLOR_F{0.36f, 0.93f, 0.58f, 1};
+            const D2D1_COLOR_F deep = out ? D2D1_COLOR_F{0.90f, 0.12f, 0.24f, 1}
+                                          : D2D1_COLOR_F{0.05f, 0.66f, 0.36f, 1};
+            const float way = out ? -1.0f : 1.0f;
+            const float outer = (out ? row.rect.right : row.rect.left) - aside;
+            const float reach = std::abs(aside) - std::round(3 * s);
+            const float up = row.rect.top + 1, down = row.rect.bottom - 1;
+            const float half = (down - up) / 2;
+            const float corner = std::min(std::round(11 * s), reach / 2);
+            winrt::com_ptr<ID2D1Factory> factory;
+            target->GetFactory(factory.put());
+            winrt::com_ptr<ID2D1PathGeometry> drop;
+            winrt::com_ptr<ID2D1GeometrySink> sink;
+            if (reach > 2 && SUCCEEDED(factory->CreatePathGeometry(drop.put())) &&
+                SUCCEEDED(drop->Open(sink.put()))) {
+                // (`x` from the outer edge towards the row.)
+                const auto at = [&](float x, float y) {
+                    return D2D1::Point2F(outer + way * x, y);
+                };
+                const float belly = std::min(half, reach * 0.45f);
+                const float neck = reach - belly;
+                const float middle = up + half;
+                sink->BeginFigure(at(corner, up), D2D1_FIGURE_BEGIN_FILLED);
+                sink->AddLine(at(std::max(corner, neck), up));
+                sink->AddBezier({at(neck + belly * 0.75f, up),
+                                 at(reach, middle - half * 0.55f),
+                                 at(reach, middle)});
+                sink->AddBezier({at(reach, middle + half * 0.55f),
+                                 at(neck + belly * 0.75f, down),
+                                 at(std::max(corner, neck), down)});
+                sink->AddLine(at(corner, down));
+                sink->AddQuadraticBezier({at(0, down), at(0, down - corner)});
+                sink->AddLine(at(0, up + corner));
+                sink->AddQuadraticBezier({at(0, up), at(corner, up)});
+                sink->EndFigure(D2D1_FIGURE_END_CLOSED);
+                if (SUCCEEDED(sink->Close())) {
+                    const auto tint = [](D2D1_COLOR_F color, float a) {
+                        color.a = a;
+                        return color;
+                    };
+                    const float a = 0.35f + 0.6f * strong;
+                    const D2D1_GRADIENT_STOP body[] = {
+                        {0, tint(deep, a)},
+                        {0.55f, tint(light, a * 0.85f)},
+                        {1, tint(light, a * 0.35f)}};
+                    if (auto paint = LinearGradient(target, body, 3,
+                                                    at(0, up), at(reach, up))) {
+                        target->FillGeometry(drop.get(), paint.get());
+                    }
+                    // Light from above and a thin bright edge, as on glass.
+                    const D2D1_GRADIENT_STOP shine[] = {
+                        {0, {1, 1, 1, 0.26f * a}},
+                        {0.5f, {1, 1, 1, 0.03f * a}},
+                        {1, {1, 1, 1, 0}}};
+                    if (auto paint = LinearGradient(target, shine, 3,
+                                                    at(0, up), at(0, down))) {
+                        target->FillGeometry(drop.get(), paint.get());
+                    }
+                    brush->SetColor({1, 1, 1, 0.22f * a});
+                    target->DrawGeometry(drop.get(), brush, 1);
+                }
+            }
+            const WCHAR what = out ? 0xE74D : 0xE74A;
+            const float size = std::round(30 * s);
+            const float center =
+                outer + way * std::min(std::round(8 * s) + size / 2, reach / 2);
+            const float y = (row.rect.top + row.rect.bottom - size) / 2;
+            const D2D1_RECT_F mark{center - size / 2, y, center + size / 2,
+                                   y + size};
+            if (full >= 1) {
+                // (Far enough: letting go does it.)
+                brush->SetColor({1, 1, 1, 0.24f});
+                target->FillRoundedRectangle({mark, size / 2, size / 2}, brush);
+            }
+            brush->SetColor({1, 1, 1, std::min(1.0f, 0.25f + full)});
+            DrawGlyph(target, &what, 1, m.smallIcon.get(), mark, brush);
+        }
         if (row.kind == L"head") {
             brush->SetColor(Fg(0.55f));
             target->DrawText(row.title.c_str(), (UINT32)row.title.size(),
@@ -148047,6 +148475,7 @@ void MediaPanel::DrawPages(ID2D1RenderTarget* target,
                           {left, middle, right, middle + 19 * s});
         }
     }
+    target->SetTransform(still);
     EndScrollArea(target);
     DrawScrollBar(target, brush, m.list, m.scroll);
 
@@ -148591,7 +149020,7 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::ClockWeekday, &IslandSettings::clockWeekday, 1},
     {IslandPref::ClockDate, &IslandSettings::clockDate, 1},
     {IslandPref::ClockYear, &IslandSettings::clockYear, 0},
-    {IslandPref::FreeDrag, &IslandSettings::islandFreeDrag, 0},
+    {IslandPref::FreeDrag, &IslandSettings::islandFreeDrag, 1},
     {IslandPref::VerticalSides, &IslandSettings::islandVerticalSides, 1},
     {IslandPref::ClockCenter, &IslandSettings::islandClockCenter, 0},
     {IslandPref::Power, &IslandSettings::islandPower, 0},
@@ -152207,24 +152636,87 @@ void Island::RecheckPlaceApp() {
     }
 }
 
-// Let go after dragging: it snaps to a ready place nearby (the middle or the
-// corners of each edge), or stays where it is; kept for the app in front if
-// it has its own place.
+// Dragged: along the edge it follows the mouse, held for a moment by the
+// middle and by the ends as it passes them; near the top or the bottom it
+// stays on that edge. Past the monitor's side, it goes on on the next one
+// (unless each has its own, or it follows the mouse).
+void Island::DragTo(POINT cursor) {
+    const HMONITOR under = MonitorFromPoint(cursor, MONITOR_DEFAULTTONEAREST);
+    if (under != m_monitorHandle && m_main && !m_notchBase &&
+        NotchCountWanted() == 0 && !g_settings.islandAllMonitors &&
+        !g_settings.islandFollowMouse) {
+        for (const auto& monitor : ListMonitors()) {
+            if (monitor.handle == under) {
+                const double y = m_placeY;
+                g_islandMonitor = monitor.device;
+                SwitchMonitor(under);
+                m_placeY = y;
+                m_dragFrom = cursor;
+                m_dragCenter = (float)cursor.x;
+                m_dragTop = m_roomTop + (float)y * m_roomHeight;
+            }
+        }
+    }
+    const float dx = (float)(cursor.x - m_dragFrom.x);
+    const float dy = (float)(cursor.y - m_dragFrom.y);
+    if (m_vertical) {
+        m_placeX = m_roomWidth > 0
+                       ? std::clamp((m_dragCenter + dx - m_roomLeft) /
+                                        m_roomWidth,
+                                    0.0f, 1.0f)
+                       : m_placeX;
+        m_dragSnapped = false;
+    } else {
+        const auto [from, to] = LineSpan();
+        const float middle = (from + to) / 2;
+        const float hold = std::round(14 * m_scale);
+        float center = std::clamp(m_dragCenter + dx, from, to);
+        m_dragSnapped = std::abs(center - middle) < hold;
+        if (m_dragSnapped) {
+            center = middle;
+        } else if (center - from < hold) {
+            center = from;
+        } else if (to - center < hold) {
+            center = to;
+        }
+        m_placeX = (center - from) / (to - from);
+    }
+    // (The line is always on its edge.)
+    if (!m_minimized && m_roomHeight > 0) {
+        const float hold = m_vertical ? 0 : std::round(64 * m_dpiScale);
+        const float y = std::clamp(m_dragTop + dy - m_roomTop, 0.0f,
+                                   m_roomHeight);
+        m_placeY = y < hold                  ? 0
+                   : m_roomHeight - y < hold ? 1
+                                             : y / m_roomHeight;
+    }
+    m_placeVelocityX = m_placeVelocityY = 0;
+    Render();
+}
+
+// Let go: it stays there; kept for the app in front if it has its own place.
+// (Upright, or off the edges, a ready place nearby takes it.)
 void Island::FinishDrag() {
     double x = m_placeX;
     double y = m_placeY;
-    const double snap = 64.0 * m_scale;
-    double best = snap;
-    for (double px : {0.0, 0.5, 1.0}) {
-        for (double py : {0.0, 0.5, 1.0}) {
-            const double distance = std::hypot((m_placeX - px) * m_roomWidth,
-                                               (m_placeY - py) * m_roomHeight);
-            if (distance < best) {
-                best = distance;
-                x = px;
-                y = py;
+    m_dragSnapped = false;
+    if (m_vertical || (y > 0 && y < 1)) {
+        double best = 64.0 * m_scale;
+        for (double px : {0.0, 0.5, 1.0}) {
+            for (double py : {0.0, 0.5, 1.0}) {
+                const double distance =
+                    std::hypot((m_placeX - px) * m_roomWidth,
+                               (m_placeY - py) * m_roomHeight);
+                if (distance < best) {
+                    best = distance;
+                    x = px;
+                    y = py;
+                }
             }
         }
+    }
+    if (m_main && !g_islandMonitor.empty()) {
+        StoreProfileString(L"islandMonitor", g_islandMonitor.c_str());
     }
     SetIslandPlace(SpotPlace() ? m_placeApp : std::wstring(), x, y);
 }
@@ -162893,7 +163385,14 @@ void Island::Layout() {
     // islandGap). Minimizing, the window goes to the screen's top (or
     // bottom), where the line is.
     const float margin = SetPlaceRoom(pillWidth, height);
-    const float pillX = m_roomLeft + (float)m_placeX * m_roomWidth;
+    // (Its middle goes from one end of the edge to the other, and the pill
+    // opens around it: against the side when there's no room for that.)
+    const auto [lineFrom, lineTo] = LineSpan();
+    m_lineCenter = lineFrom + (float)m_placeX * (lineTo - lineFrom);
+    const float pillX =
+        std::clamp(std::round(m_lineCenter - pillWidth / 2), m_roomLeft,
+                   m_roomLeft + m_roomWidth);
+    m_lineShift = m_lineCenter - (pillX + pillWidth / 2);
     float pillY = m_roomTop + (float)m_placeY * m_roomHeight;
     const float folded = 1 - (float)std::clamp(m_expand, 0.0, 1.0);
     pillY += (AtBottom() ? -1 : 1) * (top - margin) * folded;
@@ -164033,7 +164532,14 @@ float Island::LineMiddle(float width) const {
     if (m_notch == 2) {
         return std::max(middle, m_pill.right - toCorner);
     }
-    return middle;
+    if (m_bar) {
+        return middle;
+    }
+    const float free =
+        std::max(0.0f, (m_pill.right - m_pill.left -
+                        std::max(width, std::round(kLineHoverWidth * m_scale))) /
+                           2);
+    return middle + std::clamp(m_lineShift, -free, free);
 }
 
 bool Island::MinimizableAt(const IslandPlace& place) const {
@@ -165542,10 +166048,15 @@ void Island::Render(bool force) {
         // (Over the Liquid Glass, only the line has a color, fading as the
         // pill opens, and the glass shows as much as it's gone.)
         const D2D1_COLOR_F background = Bg(1);
-        const D2D1_COLOR_F lineColor = MinimizedLineColor(0.74f);
+        // (Held by the middle while dragged: it lights up.)
+        const bool centered = m_dragMoved && m_dragSnapped;
+        const auto lineInk = [&](float a) {
+            return centered ? Accent(a) : MinimizedLineColor(a);
+        };
+        const D2D1_COLOR_F lineColor = lineInk(0.74f);
         brush->SetColor(
             overLiquid
-                ? MinimizedLineColor(std::max(0.74f * lineMix, 1.0f / 255))
+                ? lineInk(std::max(0.74f * lineMix, 1.0f / 255))
                 : D2D1_COLOR_F{
                       background.r + (lineColor.r - background.r) * lineMix,
                       background.g + (lineColor.g - background.g) * lineMix,
@@ -179410,18 +179921,7 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                     m_hoverApp.clear();
                 }
                 if (m_dragMoved) {
-                    if (m_roomWidth > 0) {
-                        m_placeX = std::clamp(
-                            (cursor.x - m_dragGrab.x - m_roomLeft) / m_roomWidth,
-                            0.0f, 1.0f);
-                    }
-                    if (m_roomHeight > 0) {
-                        m_placeY = std::clamp(
-                            (cursor.y - m_dragGrab.y - m_roomTop) / m_roomHeight,
-                            0.0f, 1.0f);
-                    }
-                    m_placeVelocityX = m_placeVelocityY = 0;
-                    Render();
+                    DragTo(cursor);
                     return 0;
                 }
             }
@@ -179568,17 +180068,21 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                 SetCapture(m_hwnd);
                 return 0;
             }
-            // The pill can be dragged from anywhere but the tray icons (their
-            // apps get the click) and the line; a click still clicks.
+            // The pill, or its line, can be dragged from anywhere but the tray
+            // icons (their apps get the click); a click still clicks.
             if (g_settings.islandFreeDrag && !m_bar && m_notch < 0 &&
-                !m_bannerTyping && m_bannerAmount <= 0.01 && !m_minimized &&
+                !m_bannerTyping && m_bannerAmount <= 0.01 &&
                 item != IslandItem::TrayIcon && item != IslandItem::TrayPin) {
                 m_dragArmed = true;
                 m_dragMoved = false;
+                // (Held, the line doesn't open under the mouse.)
+                KillTimer(m_hwnd, kLineWaitTimerId);
+                m_lineSince = 0;
                 GetCursorPos(&m_dragFrom);
-                m_dragGrab = {
-                    m_dragFrom.x - (m_position.x + (LONG)std::lround(m_pill.left)),
-                    m_dragFrom.y - (m_position.y + (LONG)std::lround(m_pill.top))};
+                m_dragCenter =
+                    m_vertical ? m_position.x + m_pill.left : m_lineCenter;
+                m_dragTop = m_position.y + m_pill.top;
+                m_dragSnapped = false;
                 SetCapture(m_hwnd);
             }
             OnMouseButton(msg, lParam);
