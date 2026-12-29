@@ -14,7 +14,7 @@ namespace Vitra.Setup
     /// </summary>
     public static class Updates
     {
-        public const string Repository = "Murilo-Alexandre/muteflow";
+        public const string Repository = "Murilo-Alexandre/vitra";
         static readonly string Kept = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Vitra\updates");
 
         static string Feed

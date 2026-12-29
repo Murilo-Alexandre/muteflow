@@ -7,13 +7,18 @@ A set of independent parts for Windows 11: a glass dock, a small island at the t
 ![The center](docs/center.png)
 
 ## Installing
-Download `Vitra-3.0.1.zip` from the [latest release](https://github.com/Murilo-Alexandre/muteflow/releases/latest), extract it and, in that folder:
+### [⬇ Download Vitra-Setup.exe](https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe)
+
+Open it and choose what to turn on. That is all: every part comes ready, and [Windhawk](https://windhawk.net), the free engine that the dock, the island and the windows' effects run on, is installed from its official page if you don't have it. It needs 64-bit Windows 11 (Intel or AMD).
+
+- **"Windows protected your PC"**: the installer has no publisher's certificate yet. Click *More info* and *Run anyway*.
+- **With Smart App Control on**, Windows doesn't open the `.exe`. Paste this in PowerShell instead. It makes the same installation, checks the package's signature and turns no protection off:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+irm https://github.com/Murilo-Alexandre/vitra/releases/latest/download/install.ps1 | iex
 ```
 
-It is for the current user only and asks for no administrator. The cursors, audio, player, brightness and the center work with just that. The dock, the island, the animations and the glass are mods: they need [Windhawk](https://windhawk.net), as in *Building*, and their files come in the `mods` folder of the same `.zip`.
+**Updates** arrive by themselves, or when you ask for them, in *Vitra center › Updates*. Your options, profiles and imported cursors stay. **To remove it**: *Windows Settings › Apps › Vitra*. The taskbar, the windows, the cursors and the sound go back to Windows' own.
 
 | Part | What it is | Where it runs |
 |---|---|---|
@@ -28,15 +33,19 @@ It is for the current user only and asks for no administrator. The cursors, audi
 | **The center** | Every option, presets, profiles and Windows' own related settings, in English and Brazilian Portuguese | App |
 
 ## Building
-Needs Windows 11 and [Windhawk](https://windhawk.net) 1.7 or later. There is nothing else to download: the app uses the C# compiler that comes with Windows, and the mods the one that comes with Windhawk.
+Needs Windows 11, [Windhawk](https://windhawk.net) 1.7 or later (its compiler makes the mods), Git Bash and Python with PyYAML. The app uses the C# compiler that comes with Windows.
 
 ```powershell
-.\app\install.ps1     # the app, for the current user, without an administrator
+.\app\build.ps1                          # the app, in app\bin
+bash tools/build-mod.sh vitra-dock 64    # each mod: the dock only for 64 bits, the others with "both"
 ```
 
-To install a mod, create one in Windhawk (*Create a new mod*), paste a file of `mods\`, compile and enable it. The island needs both the 32-bit and the 64-bit builds, which Windhawk makes by itself.
+A release is made by [GitHub Actions](.github/workflows/vitra.yml): it builds everything, installs, updates, breaks and removes Vitra in clean Windows machines, signs the package and publishes it. For a new version, change `VERSION`, write what is new in `notes\<version>.en.md` and `notes\<version>.pt-BR.md`, commit, and run `tools\release.ps1`.
 
-To compile the mods outside Windhawk: `tools/build-mod.sh vitra-dock both` (Git Bash).
+## How updates work
+- A scheduled task looks at the latest release every six hours, for a moment, and downloads what is new. Nothing stays open for it, and it sends nothing about you or your computer.
+- The package is described by a file signed with Vitra's key (RSA 3072). A second task, which users can start but not change, checks the signature, the SHA-256 and that the version is newer, and only then installs.
+- Each version has a folder of its own in `C:\Program Files\Vitra`. If the new one doesn't start, or Explorer closes right after it, the previous one comes back, also after a power cut.
 
 ## Options
 The mods can be set in Windhawk or in the center. The center writes in `HKCU\Software\Vitra`, which has priority over Windhawk's settings and applies at once without an administrator. Resetting an option in the center goes back to its default.

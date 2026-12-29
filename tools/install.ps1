@@ -1,6 +1,6 @@
 # Vitra: the same installation as Vitra-Setup.exe, for computers where Windows refuses programs without a
 # publisher's certificate (Smart App Control). It downloads the newest package, checks its signature and opens the installer.
-param([switch]$Quiet, [string]$From = 'https://github.com/Murilo-Alexandre/muteflow/releases/latest/download/')
+param([switch]$Quiet, [string]$From = 'https://github.com/Murilo-Alexandre/vitra/releases/latest/download/')
 $ErrorActionPreference = 'Stop'; $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = 'Tls12'
 $dir = Join-Path $env:TEMP "Vitra-$([Guid]::NewGuid().ToString('N').Substring(0, 8))"; New-Item -ItemType Directory $dir | Out-Null

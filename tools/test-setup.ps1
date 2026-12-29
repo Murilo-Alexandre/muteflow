@@ -62,7 +62,8 @@ Invoke-WebRequest $h.url -OutFile "$t\windhawk_setup.exe" -UseBasicParsing
 if ((Get-FileHash "$t\windhawk_setup.exe").Hash -ne $h.sha256) { throw 'windhawk_setup.exe' }
 Start-Process "$t\windhawk_setup.exe" '/S', '/STANDARD' -Wait
 foreach ($m in 'mac-island-dock', 'somebody-elses-mod') { New-Item "$wh\$m\Settings" -Force | Out-Null; Set-ItemProperty "$wh\$m" Disabled 0 -Type DWord; Set-ItemProperty "$wh\$m" Version '1.0'; Set-ItemProperty "$wh\$m\Settings" mine 'yes' }
-Invoke-WebRequest 'https://github.com/Murilo-Alexandre/muteflow/releases/download/v3.0.1/Vitra-3.0.1.zip' -OutFile "$t\old.zip" -UseBasicParsing
+Invoke-WebRequest 'https://github.com/Murilo-Alexandre/vitra/releases/download/v3.0.1/Vitra-3.0.1.zip' -OutFile "$t\old.zip" -UseBasicParsing
+if (-not (Test-Path $run)) { New-Item $run -Force | Out-Null } # every used Windows has it
 Expand-Archive "$t\old.zip" "$t\old" -Force
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$t\old\Vitra-3.0.1\install.ps1" -NoStart
 Check '3.0.1 is in the user''s folder' (Test-Path "$env:LOCALAPPDATA\Programs\Vitra\Vitra.dll")

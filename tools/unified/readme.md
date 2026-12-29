@@ -5,7 +5,7 @@
 One mod with four parts that work on their own. Turn each one on or off under
 **Parts of Vitra** in the settings; a part that is off loads nothing.
 
-![The dock](https://raw.githubusercontent.com/Murilo-Alexandre/muteflow/main/docs/dock.png)
+![The dock](https://raw.githubusercontent.com/Murilo-Alexandre/vitra/main/docs/dock.png)
 
 | Part | What it does |
 |---|---|
@@ -14,7 +14,7 @@ One mod with four parts that work on their own. Turn each one on or off under
 | **Window animations** | Windows opening, closing, minimizing and coming back, with a style and a time for each |
 | **Window glass** | Real glass on apps' windows, with exceptions by app |
 
-Nothing here needs another program. The optional [Vitra app](https://github.com/Murilo-Alexandre/muteflow)
+Nothing here needs another program. The optional [Vitra app](https://github.com/Murilo-Alexandre/vitra)
 adds Spotify's queue, search and playlists to the Island, cursors and widgets;
 it is never downloaded by the mod.
 

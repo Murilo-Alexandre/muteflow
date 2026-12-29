@@ -7,13 +7,18 @@ Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no t
 ![A central](docs/center.png)
 
 ## Instalar
-Baixe o `Vitra-3.0.1.zip` da [versão mais recente](https://github.com/Murilo-Alexandre/muteflow/releases/latest), extraia e, na pasta extraída:
+### [⬇ Baixar o Vitra-Setup.exe](https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe)
+
+Abra e escolha o que ligar. É só isso: todas as partes já vêm prontas, e o [Windhawk](https://windhawk.net), o motor gratuito que faz a dock, a ilha e os efeitos das janelas funcionarem, é instalado da página oficial se você ainda não o tiver. Precisa do Windows 11 de 64 bits (Intel ou AMD).
+
+- **"O Windows protegeu o computador"**: o instalador ainda não tem certificado de editor. Clique em *Mais informações* e em *Executar assim mesmo*.
+- **Com o Controle Inteligente de Aplicativos ligado**, o Windows não abre o `.exe`. Cole isto no PowerShell: faz a mesma instalação, confere a assinatura do pacote e não desliga proteção nenhuma:
 
 ```powershell
-powershell -ExecutionPolicy Bypass -File .\install.ps1
+irm https://github.com/Murilo-Alexandre/vitra/releases/latest/download/install.ps1 | iex
 ```
 
-É só para o usuário atual e não pede administrador. Os cursores, o áudio, o player, o brilho e a central já funcionam assim. A dock, a ilha, as animações e o vidro são mods: precisam do [Windhawk](https://windhawk.net), como está em *Compilar*, e os arquivos vêm na pasta `mods` do mesmo `.zip`.
+**As atualizações** chegam sozinhas, ou quando você pedir, em *Central Vitra › Atualizações*. Suas opções, perfis e cursores importados continuam. **Para remover**: *Configurações do Windows › Aplicativos › Vitra*. A barra de tarefas, as janelas, os cursores e o som voltam a ser os do Windows.
 
 | Parte | O que é | Onde roda |
 |---|---|---|
@@ -28,15 +33,19 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1
 | **A central** | Todas as opções, presets, perfis e as configurações do Windows relacionadas, em português e inglês | Aplicativo |
 
 ## Compilar
-Precisa do Windows 11 e do [Windhawk](https://windhawk.net) 1.7 ou mais novo. Não há mais nada para baixar: o aplicativo usa o compilador C# que vem com o Windows, e os mods, o que vem com o Windhawk.
+Precisa do Windows 11, do [Windhawk](https://windhawk.net) 1.7 ou mais novo (o compilador dele gera os mods), do Git Bash e do Python com PyYAML. O aplicativo usa o compilador C# que vem com o Windows.
 
 ```powershell
-.\app\install.ps1     # o aplicativo, para o usuário atual, sem administrador
+.\app\build.ps1                          # o aplicativo, em app\bin
+bash tools/build-mod.sh vitra-dock 64    # cada mod: a dock só em 64 bits, os outros com "both"
 ```
 
-Para instalar um mod, crie um no Windhawk (*Criar um novo mod*), cole um arquivo de `mods\`, compile e habilite. A ilha precisa das versões de 32 e 64 bits, que o próprio Windhawk gera.
+Quem faz a versão pública é o [GitHub Actions](.github/workflows/vitra.yml): ele compila tudo, instala, atualiza, quebra e remove o Vitra em Windows limpos, assina o pacote e publica. Para uma versão nova, mude o `VERSION`, escreva as novidades em `notes\<versão>.pt-BR.md` e `notes\<versão>.en.md`, faça o commit e rode `tools\release.ps1`.
 
-Para compilar os mods fora do Windhawk: `tools/build-mod.sh vitra-dock both` (Git Bash).
+## Como as atualizações funcionam
+- Uma tarefa agendada olha a versão mais recente a cada seis horas, por um instante, e baixa o que for novo. Nada fica aberto para isso, e nada sobre você ou seu computador é enviado.
+- O pacote é descrito por um arquivo assinado com a chave do Vitra (RSA 3072). Uma segunda tarefa, que os usuários podem iniciar mas não alterar, confere a assinatura, o SHA-256 e se a versão é mais nova, e só então instala.
+- Cada versão tem a própria pasta em `C:\Program Files\Vitra`. Se a nova não abrir, ou se o Explorer fechar logo depois dela, a anterior volta, também depois de uma queda de energia.
 
 ## Opções
 Os mods podem ser configurados no Windhawk ou na central. A central grava em `HKCU\Software\Vitra`, que tem prioridade sobre o Windhawk e vale na hora, sem administrador. Redefinir uma opção na central volta ao padrão dela.
