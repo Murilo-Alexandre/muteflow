@@ -15,7 +15,7 @@ The mods can be set in Windhawk or in the center. The center writes in `HKCU\Sof
 A profile (`.vitra`) is a text file with what differs from the defaults. It holds your rules and exceptions, but no devices, so look through it before sharing it.
 
 ## Cursors
-![Some states of each collection](cursors.png)
+![Some states of each collection](media/cursors-states.png)
 
 There are 41 collections, all drawn by the app's own code at each size and scale.
 

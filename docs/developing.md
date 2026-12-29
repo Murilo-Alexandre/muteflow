@@ -26,12 +26,19 @@ To try a mod, open it in Windhawk's editor and compile it there. To try the app 
 
 The island is a very large file, and takes some minutes to compile.
 
+## Branches
+- **`main`** is the official version: always working, and where releases come from. Nobody pushes to it directly.
+- **`feature/<name>`** and **`fix/<name>`** are short: they come out of `main`, go back to it by a pull request, and are deleted.
+
+There is no `develop`. What waits for the next version is in `main`, and people only receive it when there is a release.
+
 ## Test
 ```powershell
 powershell -STA -File app\tests\store.ps1      # options, profiles and presets
 powershell -STA -File app\tests\import.ps1     # cursors from files
 powershell -STA -File app\tests\spotify.ps1    # the player, with a pretend server
 python tools\check-community.py                # contributed files
+python tools\check-private.py                  # nothing private in the files
 ```
 
 `tools\test-setup.ps1` installs, updates, breaks and removes Vitra. **It changes the whole computer: run it only in a disposable Windows**, as the pull request's checks do.
@@ -42,4 +49,4 @@ Say in the pull request what you saw working, in which version of Windows, scale
 Each one is a class in `app/src/Vitra/Cursors`, derived from `Family` (a style) or `Cast` (a theme). It draws on a canvas of 64 x 64, whatever the final size, and `a.T` goes from 0 to 1 in a loop. Override `Body`, `Arrow` and `Busy` to begin, and add it to `Collection` in `Families3.cs`. `Vitra.ps1 --cursors out` draws every state of all of them.
 
 ## Making a release
-For the maintainer. Change `VERSION`, write `notes\<version>.en.md` and `notes\<version>.pt-BR.md`, update `CHANGELOG.md`, commit, and run `tools\release.ps1`. [GitHub Actions](../.github/workflows/vitra.yml) builds everything, tests the installer in clean Windows machines, signs, attests and publishes. Installed copies find the new version by themselves.
+For the maintainer. Change `VERSION`, write `notes\<version>.en.md` and `notes\<version>.pt-BR.md`, update `CHANGELOG.md`, bring it all to `main` by a pull request, and run `tools\release.ps1` there. [GitHub Actions](../.github/workflows/vitra.yml) builds everything, tests the installer in clean Windows machines, signs, attests and publishes. Installed copies find the new version by themselves.

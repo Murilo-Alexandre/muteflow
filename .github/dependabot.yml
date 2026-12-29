@@ -1,0 +1,7 @@
+# Keeps the actions of the workflow up to date. Each one comes as a pull request, tested like any other.
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: monthly }
+    groups: { actions: { patterns: ['*'] } }

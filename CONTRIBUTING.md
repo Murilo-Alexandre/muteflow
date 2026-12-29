@@ -15,7 +15,7 @@ Thank you for being here. Vitra grows with cursors, looks, translations, ideas, 
 
 ## How a contribution enters
 1. For anything bigger than a small fix, open an issue first, so that nobody works twice.
-2. Fork, make a branch, and open a pull request to `main`. One subject for each.
+2. Fork, make a branch from `main` (`feature/…` or `fix/…`), and open a pull request to `main`. One subject for each.
 3. The checks run by themselves: contributed files, the build, and the installer in a clean Windows.
 4. Murilo reviews it. Nothing enters without a review. It may take some days: this is done in free time.
 5. Your name goes in the release notes, and in the app when it is a collection.
