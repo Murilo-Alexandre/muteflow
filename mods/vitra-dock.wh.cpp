@@ -1229,6 +1229,10 @@ void TryAgain();
 
 void FollowNativeSettings();
 
+// Auto-hiding: the taskbar only writes it later, so its state is looked at.
+HANDLE g_hidingChanged;
+bool AutoHideOn();
+
 DWORD WINAPI WatchUserValues(void*) {
     // This user's values, and where Windows keeps the taskbar's settings.
     constexpr PCWSTR kKeys[] = {VITRA_KEY,
@@ -1247,6 +1251,7 @@ DWORD WINAPI WatchUserValues(void*) {
         else RegCreateKeyEx(HKEY_CURRENT_USER, kKeys[i], 0, nullptr, 0, KEY_NOTIFY | KEY_READ, nullptr, &keys[i], nullptr);
         watch(i);
     }
+    g_hidingChanged = waits[kCount];
     bool followed = false;
     for (;;) {
         const DWORD w = WaitForMultipleObjects(kCount + 1, waits, FALSE, g_attached ? (followed ? INFINITE : 3000) : 500);
@@ -1263,6 +1268,7 @@ DWORD WINAPI WatchUserValues(void*) {
         if (!i) SettingsChanged();
         else if (g_attached) FollowNativeSettings();
     }
+    g_hidingChanged = nullptr;
     for (int i = 0; i < kCount; i++) {
         CloseHandle(waits[i + 1]);
         if (keys[i]) RegCloseKey(keys[i]);
@@ -3038,6 +3044,11 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                     // rules, native alignment).
                     for (auto& x : g_bars) { x.dirty = true; CheckBar(x); }
                     StartRendering();
+                    static bool hiding = AutoHideOn();
+                    if (hiding != AutoHideOn()) {
+                        hiding = !hiding;
+                        if (g_hidingChanged) SetEvent(g_hidingChanged);
+                    }
                 });
                 return 0;
             }

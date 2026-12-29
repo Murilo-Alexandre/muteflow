@@ -924,6 +924,9 @@
   - islandMediaPanelVolume: true
     $name: "Volume and mixer in the panel"
     $name:pt-BR: "Volume e mixer no painel"
+  - islandMediaMore: true
+    $name: "Player: button for the queue, playlists and search"
+    $name:pt-BR: "Player: botão da fila, playlists e busca"
   - islandMediaPanelPillSwitches: true
     $name: "Pill switches in the panel"
     $name:pt-BR: "Chaves da pílula no painel"

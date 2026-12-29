@@ -15,6 +15,13 @@ public static class CursorTest {
   [DllImport("user32.dll")] static extern bool DestroyCursor(IntPtr h);
   [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int n, ref BM b);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  // From the file itself: with a pointer size set, Windows tells programs a scaled picture and hotspot.
+  static int Hot(string file, int s) {
+    var b = File.ReadAllBytes(file); int at = 0;
+    if (file.EndsWith(".ani")) { while (at < b.Length - 4 && System.Text.Encoding.ASCII.GetString(b, at, 4) != "icon") at++; at += 8; }
+    for (int n = b[at + 4], i = 0; i < n; i++) { int e = at + 6 + 16 * i, w = b[e] == 0 ? 256 : b[e]; if (w == s) return BitConverter.ToInt16(b, e + 6) * s + BitConverter.ToInt16(b, e + 4); }
+    return -1;
+  }
   public static string Run(string dir, int size) {
     int bad = 0, files = 0, loads = 0; long bytes = 0; var o = new System.Text.StringBuilder(); var w = System.Diagnostics.Stopwatch.StartNew();
     int[] still = { size, size*5/4, size*3/2, size*2, Math.Min(256,size*3) }, moving = { size, size*3/2, size*2 };
@@ -29,7 +36,7 @@ public static class CursorTest {
           var pic = Files.Draw(look, r, s, 0);
           if (b.W != s) { bad++; o.AppendLine("size: " + f.Key + " " + r + " " + s + " -> " + b.W); }
           var aim = f.Aim(r); bool tip = aim.X != 32 || aim.Y != 32;
-          if (tip && pic.Bgra[(i.Y * s + i.X) * 4 + 3] < 150) { bad++; o.AppendLine("hotspot off the drawing: " + f.Key + " " + r + " " + s); }
+          var hot = Hot(p, s); if (hot < 0 || tip && pic.Bgra[hot * 4 + 3] < 150) { bad++; o.AppendLine("hotspot off the drawing: " + f.Key + " " + r + " " + s); }
           double far = Math.Max(Math.Abs(i.X - aim.X * s / 64), Math.Abs(i.Y - aim.Y * s / 64)) * 64 / s;
           if (far > (f.Key == "pixel" ? 9 : 4.6)) { bad++; o.AppendLine("hotspot far from its place: " + f.Key + " " + r + " " + s + " at " + i.X + "," + i.Y + " (" + far.ToString("0.0") + ")"); }
           DeleteObject(i.Color); DeleteObject(i.Mask); DestroyCursor(h);

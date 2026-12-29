@@ -357,7 +357,7 @@ BOOL g_InsideExplorerProc = FALSE;
 BOOL g_ExplorerGlass = FALSE;
 constexpr auto kAppliedProp = L"vitra-glass.applied";
 #ifdef _WIN64
-namespace ExplorerXaml { void Start(); }
+namespace ExplorerXaml { void Start(); void Closed(HWND window); }
 namespace StoreXaml { void Start(HWND window); }
 bool g_storeGlass = false;
 #ifdef DEV_LOG
@@ -5373,6 +5373,11 @@ static LRESULT WINAPI HookedDefWindowProcW(HWND hWnd, UINT msg, WPARAM wParam, L
         }
     }   
 
+    #ifdef _WIN64
+        if (msg == WM_NCDESTROY && g_ExplorerGlass && IsWindowClass(hWnd, L"CabinetWClass"))
+            ExplorerXaml::Closed(hWnd);
+    #endif
+
     if (msg == WM_NCACTIVATE || msg == WM_DWMCOMPOSITIONCHANGED || msg == WM_THEMECHANGED || msg == WM_DPICHANGED ||
         (msg == WM_SHOWWINDOW && wParam)) {
         LRESULT result = DefWindowProc_orig(hWnd, msg, wParam, lParam);
@@ -5659,6 +5664,32 @@ LRESULT CALLBACK OnSent(int code, WPARAM wParam, LPARAM lParam)
 {
     if (code == HC_ACTION && ((CWPSTRUCT*)lParam)->message == g_message) RestoreHere();
     return CallNextHookEx(nullptr, code, wParam, lParam);
+}
+
+// The diagnostics hold on to the thread they watch: File Explorer's process,
+// when it has one of its own, would never end after its last window.
+void Closed(HWND window)
+{
+    struct Look { HWND closing; bool others; } look{window, false};
+    EnumWindows([](HWND hWnd, LPARAM p) -> BOOL {
+        auto& look = *(Look*)p;
+        DWORD process = 0;
+        GetWindowThreadProcessId(hWnd, &process);
+        if (hWnd != look.closing && process == GetCurrentProcessId() && IsWindowClass(hWnd, L"CabinetWClass")) look.others = true;
+        return !look.others;
+    }, (LPARAM)&look);
+    if (look.others || g_stopping || !g_diagnostics) return;
+    AcquireSRWLockExclusive(&g_lock);
+    std::vector<Part> parts = std::move(g_parts);
+    g_parts.clear();
+    ReleaseSRWLockExclusive(&g_lock);
+    for (auto& part : parts)
+        try { if (auto element = part.thread == GetCurrentThreadId() ? part.element.get() : nullptr) element.UnregisterPropertyChangedCallback(BackgroundOf(element), part.watch); } catch (...) {}
+    winrt::com_ptr<IVisualTreeService3> tree;
+    if (SUCCEEDED(g_diagnostics->QueryInterface(__uuidof(IVisualTreeService3), tree.put_void()))) Note(L"closed: %08X", (unsigned)tree->UnadviseVisualTreeChange(&g_watcher));
+    g_hooks = nullptr;
+    g_diagnostics = nullptr;
+    g_started = false;
 }
 
 void Stop()

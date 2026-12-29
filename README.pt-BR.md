@@ -11,11 +11,12 @@ Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no t
 | Parte | O que é | Onde roda |
 |---|---|---|
 | **Vitra Dock** | A própria barra de tarefas como dock flutuante: desfoque, ampliação e uma onda de vidro líquido que sobe com os ícones | Mod do Windhawk |
-| **Vitra Ilha** | Relógio, central de controle, brilho de cada monitor, volume, mixer, mídia, notificações e ícones da bandeja. Recolhe para uma linha fina | Mod do Windhawk |
+| **Vitra Ilha** | Relógio, central de controle, brilho de cada monitor, volume, mixer, mídia, notificações, ícones da bandeja, Wi-Fi e Ethernet lado a lado. Recolhe para uma linha fina e pode abrir com o mouse | Mod do Windhawk |
 | **Vitra Animações** | Abrir, fechar, minimizar, restaurar, maximizar e alternar janelas, com 14 estilos | Mod do Windhawk |
-| **Vitra Vidro** | Desfoque, acrílico, Mica ou cor sólida, para todas as janelas ou por aplicativo | Mod do Windhawk |
+| **Vitra Vidro** | Desfoque, acrílico, Mica ou cor sólida, para todas as janelas ou por aplicativo. Também dentro do Explorador de Arquivos, das Configurações, da Calculadora e do Terminal | Mod do Windhawk |
 | **Cursores Vitra** | 19 coleções desenhadas para todos os estados do cursor do Windows, com reação ao clique, efeitos e rastros | Aplicativo |
 | **MuteFlow** | Botão flutuante que permite ou bloqueia saídas de áudio, como em *Configurações › Som* | Aplicativo |
+| **Player** | O que toca agora, em qualquer aplicativo. Com uma conta do Spotify: fila, playlists, busca, músicas recentes e aparelhos | Aplicativo |
 | **Brilho** | Controle flutuante do brilho de cada monitor | Aplicativo |
 | **A central** | Todas as opções, presets, perfis e as configurações do Windows relacionadas, em português e inglês | Aplicativo |
 
@@ -45,11 +46,19 @@ Vidro líquido, porcelana, cromo, ouro, gelo, neon, fogo, tinta, origami, pixels
 - Os efeitos são desenhados em uma janela que não recebe cliques nem foco. O aplicativo só escuta o mouse, sem interceptá-lo, e dorme quando nada se move. Eles pausam em tela cheia e nos aplicativos que você listar.
 - Os cursores funcionam sem o aplicativo aberto; os efeitos precisam dele.
 
+## Player
+Tocar, pausar, pular, avançar e volume funcionam com qualquer aplicativo que informe ao Windows o que está tocando, navegadores incluídos, sem conta.
+
+Fila, playlists, busca e aparelhos usam a API oficial do Spotify e são opcionais. Precisam de uma conta Premium e de um Client ID seu, criado de graça no [painel de desenvolvedor do Spotify](https://developer.spotify.com/dashboard). A entrada acontece no seu navegador: o aplicativo nunca vê sua senha. A API permite acrescentar à fila, mas não reordenar nem remover. O YouTube não tem API oficial para a fila nem para a reprodução, então fica com os controles comuns.
+
 ## Compatibilidade
 - Desligue o *Mouse Cursor Themes*, ou outro mod que troque os cursores, enquanto os do Vitra estiverem ligados.
 - Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* ou *Taskbar Dock Animation*.
 - Os temas do Taskbar Styler funcionam com o fundo da dock em *Deixar com o Windows ou com um tema do Taskbar Styler*.
-- O interior do Explorador de Arquivos fica com o *Windows 11 File Explorer Styler*. O Vitra Vidro não mexe nessa janela.
+- Com o *Windows 11 File Explorer Styler* carregado, o Vitra Vidro não mexe no Explorador de Arquivos: só um dos dois pode mudar as barras dele.
+- O vidro dentro do Explorador precisa do modo escuro. Configurações e Calculadora mostram uma cor lisa enquanto a janela está inativa, como o Windows faz.
+- Chrome, Edge e outros aplicativos Chromium pintam o próprio fundo opaco, então não há desfoque atrás das páginas.
+- No Windows Terminal, a chave em *Vidro* acrescenta um fragmento de configuração com acrílico para o PowerShell e o Prompt de Comando. A linha de abas continua opaca.
 - Com o Smart App Control ativo, o Windows recusa programas sem assinatura. Por isso o aplicativo é uma biblioteca carregada pelo PowerShell do Windows, e nenhuma proteção precisa ser desligada.
 
 Mais sobre o widget de áudio em [docs/MUTEFLOW.pt-BR.md](docs/MUTEFLOW.pt-BR.md).

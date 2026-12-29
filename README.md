@@ -11,11 +11,12 @@ A set of independent parts for Windows 11: a glass dock, a small island at the t
 | Part | What it is | Where it runs |
 |---|---|---|
 | **Vitra Dock** | The real taskbar as a floating dock: blur, magnification, and a liquid glass wave that rises with the icons | Windhawk mod |
-| **Vitra Island** | Clock, control center, brightness of each monitor, volume, mixer, media, notifications and tray icons. It shrinks to a thin line | Windhawk mod |
+| **Vitra Island** | Clock, control center, brightness of each monitor, volume, mixer, media, notifications, tray icons, Wi-Fi and Ethernet side by side. It shrinks to a thin line and can open with the mouse | Windhawk mod |
 | **Vitra Animations** | Opening, closing, minimizing, restoring, maximizing and switching windows, 14 styles | Windhawk mod |
-| **Vitra Glass** | Blur, acrylic, Mica or a solid tint, for all windows or for each app | Windhawk mod |
+| **Vitra Glass** | Blur, acrylic, Mica or a solid tint, for all windows or for each app. Also inside File Explorer, Settings, Calculator and Terminal | Windhawk mod |
 | **Vitra Cursors** | 19 collections drawn for every state of Windows' cursors, with click reactions, effects and trails | App |
 | **MuteFlow** | A floating button that allows or blocks audio outputs, as in *Settings › Sound* | App |
+| **Player** | What plays now, in any app. With a Spotify account: queue, playlists, search, recent songs and devices | App |
 | **Brightness** | A floating control of each monitor's brightness | App |
 | **The center** | Every option, presets, profiles and Windows' own related settings, in English and Brazilian Portuguese | App |
 
@@ -45,11 +46,19 @@ Liquid glass, porcelain, chrome, gold, ice, neon, fire, ink, origami, pixels, a 
 - Effects are drawn in a window that takes no clicks or focus. The app only listens to the mouse, without a hook, and sleeps while nothing moves. They pause in full screen, and in the apps you list.
 - The cursors work without the app running; the effects need it.
 
+## Player
+Play, pause, skip, seek and volume work with any app that tells Windows what it plays, browsers included, without an account.
+
+The queue, playlists, search and devices use Spotify's official Web API and are optional. They need a Premium account and a Client ID of your own, made for free in [Spotify's developer dashboard](https://developer.spotify.com/dashboard). The sign-in happens in your browser: the app never sees your password. The API can add to the queue, but not reorder or remove from it. YouTube has no official API for its queue or playback, so it only gets the common controls.
+
 ## Compatibility
 - Turn off *Mouse Cursor Themes*, or any other mod that changes the cursors, while Vitra's are on.
 - Do not enable the original version of a part and Vitra's at once: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* or *Taskbar Dock Animation*.
 - Taskbar Styler themes work with the dock's background set to *Leave it to Windows or to a Taskbar Styler theme*.
-- File Explorer's inside belongs to *Windows 11 File Explorer Styler*. Vitra Glass leaves that window alone.
+- With *Windows 11 File Explorer Styler* loaded, Vitra Glass leaves File Explorer alone: only one of them can change its bars.
+- Glass inside File Explorer needs dark mode. Settings and Calculator show a plain color while their window is inactive, as Windows does.
+- Chrome, Edge and other Chromium apps paint their own opaque background, so there is no blur behind their pages.
+- In Windows Terminal, the switch in *Glass* adds a settings fragment with acrylic for PowerShell and Command Prompt. Its row of tabs stays opaque.
 - With Smart App Control on, Windows refuses unsigned programs. So the app is a library that Windows PowerShell loads, and no protection has to be turned off.
 
 ## Licenses
