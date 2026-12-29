@@ -55,7 +55,8 @@ namespace MuteFlow
                 foreach (var w in widgets) if (w.Cfg.Devices.Intersect(ids, StringComparer.OrdinalIgnoreCase).Any()) w.Refused();
             };
 
-            fgProc = (h, e, fg, o, c, t, tm) => { foreach (var w in widgets) w.UpdateDeskMode(fg); };
+            fgProc = (h, e, fg, o, c, t, tm) => { foreach (var w in widgets) w.UpdateDeskMode(fg); if (notes != null) notes.Front(fg); };
+            if (Vitra.NotePin.On) notes = new Vitra.NotePin();
             fgHook = Native.SetWinEventHook(Native.EVENT_SYSTEM_FOREGROUND, Native.EVENT_SYSTEM_FOREGROUND, IntPtr.Zero, fgProc, 0, 0,
                 Native.WINEVENT_OUTOFCONTEXT | Native.WINEVENT_SKIPOWNPROCESS);
             reconcile.Start();
@@ -66,6 +67,23 @@ namespace MuteFlow
         Vitra.CentralWindow central;
         Vitra.BrightnessService brightness;
         Vitra.BrightnessWidget brightnessWidget;
+        Vitra.NotePin notes;
+
+        /// <summary>Notepad's pin (see NotePin).</summary>
+        public void SetNotes(bool on)
+        {
+            Vitra.Store.SetApp("notes.pin", on ? "1" : "0");
+            if (notes != null) notes.Dispose();
+            notes = on ? new Vitra.NotePin() : null;
+        }
+
+        public bool AudioTop { get { return Config.Widgets.Count > 0 && Config.Widgets.All(w => Vitra.Store.App("audio.top." + w.Id) == "1"); } }
+
+        public void SetAudioTop(bool on)
+        {
+            foreach (var w in Config.Widgets) Vitra.Store.SetApp("audio.top." + w.Id, on ? "1" : "0");
+            foreach (var w in widgets) w.Pinned = on;
+        }
 
         public bool AudioOn { get { return Vitra.Store.App("audio") != "0"; } }
         public bool BrightnessOn { get { return Vitra.Store.App("brightness") == "1"; } }
@@ -74,7 +92,7 @@ namespace MuteFlow
         public bool KeepMusic;
 
         /// <summary>Something here still has work to do when the center closes.</summary>
-        public bool Needed { get { return KeepMusic || AudioOn || BrightnessOn || Vitra.Store.Get("Cursors").Enabled; } }
+        public bool Needed { get { return KeepMusic || AudioOn || Vitra.NotePin.On || BrightnessOn || Vitra.Store.Get("Cursors").Enabled; } }
 
         public Vitra.Pointers.Engine Cursors;
 
@@ -113,7 +131,9 @@ namespace MuteFlow
                 open.Click += delegate { ShowCentral("widgets"); };
                 var off = new System.Windows.Controls.MenuItem { Header = Vitra.Lang.T("Turn this widget off", "Desligar este widget") };
                 off.Click += delegate { SetBrightness(false); };
-                menu.Items.Add(open); menu.Items.Add(off);
+                var top = new System.Windows.Controls.MenuItem { Header = Vitra.Lang.T("Pin above everything", "Fixar acima de tudo"), IsCheckable = true, IsChecked = Vitra.Store.App("brightness.top") == "1" };
+                top.Click += delegate { Vitra.Store.SetApp("brightness.top", top.IsChecked ? "1" : "0"); ((Window)w).Topmost = top.IsChecked; };
+                menu.Items.Add(open); menu.Items.Add(top); menu.Items.Add(off);
                 ((System.Windows.FrameworkElement)w).ContextMenu = menu;
             });
             brightnessWidget.Show();
@@ -227,6 +247,7 @@ namespace MuteFlow
         public void Quit()
         {
             reconcile.Stop();
+            if (notes != null) notes.Dispose();
             if (Cursors != null) Cursors.Dispose();
             if (fgHook != IntPtr.Zero) Native.UnhookWinEvent(fgHook);
             app.Shutdown();

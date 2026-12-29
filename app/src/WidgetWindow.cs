@@ -25,7 +25,7 @@ namespace MuteFlow
         GlyphView View { get { return Face.View; } }
         Capsule Pill { get { return Face.Pill; } }
         IntPtr hwnd;
-        bool deskMode, pressed, dragging, sized;
+        bool pinned, deskMode, pressed, dragging, sized;
         Native.POINT downCursor;
         Native.RECT downRect;
         ContextMenu menu;
@@ -45,6 +45,7 @@ namespace MuteFlow
             ShowActivated = false;
             SizeToContent = SizeToContent.WidthAndHeight;
             Title = "MuteFlow";
+            Topmost = pinned = Vitra.Store.App("audio.top." + cfg.Id) == "1";
             UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
 
@@ -169,12 +170,26 @@ namespace MuteFlow
             e.Handled = true;
             if (menu == null) BuildMenu();
             try { startupItem.IsChecked = AutoStart.IsEnabled(); } catch { }
+            topItem.IsChecked = Pinned;
             menu.PlacementTarget = this;
             menu.Placement = System.Windows.Controls.Primitives.PlacementMode.MousePoint;
             menu.IsOpen = true;
         }
 
-        MenuItem startupItem;
+        MenuItem startupItem, topItem;
+
+        /// <summary>Above every window, not on the desktop.</summary>
+        public bool Pinned
+        {
+            get { return pinned; }
+            set
+            {
+                Vitra.Store.SetApp("audio.top." + Cfg.Id, value ? "1" : "0");
+                pinned = value; deskMode = false;
+                Topmost = value;
+                SendToDesktopLayer();
+            }
+        }
 
         void BuildMenu()
         {
@@ -200,8 +215,11 @@ namespace MuteFlow
             var quit = new MenuItem { Header = Vitra.Lang.Tr("Sair do MuteFlow") };
             quit.Click += delegate { host.Quit(); };
             var sep = (Style)Application.Current.FindResource("MenuSeparator");
+            topItem = new MenuItem { Header = Vitra.Lang.T("Pin above everything", "Fixar acima de tudo"), IsCheckable = true };
+            topItem.Click += delegate { Pinned = topItem.IsChecked; };
             menu.Items.Add(panel);
             menu.Items.Add(settings);
+            menu.Items.Add(topItem);
             menu.Items.Add(new Separator { Style = sep });
             menu.Items.Add(startupItem);
             menu.Items.Add(sound);
@@ -269,7 +287,7 @@ namespace MuteFlow
 
         IntPtr WndProc(IntPtr h, int msg, IntPtr wParam, IntPtr lParam, ref bool handled)
         {
-            if (msg == Native.WM_WINDOWPOSCHANGING && !deskMode)
+            if (msg == Native.WM_WINDOWPOSCHANGING && !deskMode && !Pinned)
             {
                 // Never rise above other applications: park just above the desktop.
                 var pos = (Native.WINDOWPOS)Marshal.PtrToStructure(lParam, typeof(Native.WINDOWPOS));
@@ -305,7 +323,7 @@ namespace MuteFlow
 
         void SendToDesktopLayer()
         {
-            Native.SetWindowPos(hwnd, Native.HWND_NOTOPMOST, 0, 0, 0, 0,
+            Native.SetWindowPos(hwnd, Pinned ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, 0, 0, 0, 0,
                 Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | Native.SWP_NOOWNERZORDER);
         }
 
@@ -315,7 +333,7 @@ namespace MuteFlow
         /// </summary>
         public void UpdateDeskMode(IntPtr fg)
         {
-            if (hwnd == IntPtr.Zero || fg == IntPtr.Zero || fg == hwnd) return;
+            if (hwnd == IntPtr.Zero || fg == IntPtr.Zero || fg == hwnd || Pinned) return;
             bool desk = Native.IsDesktopShellWindow(fg) && !AppWindowCoversUs();
             if (desk == deskMode) return;
             deskMode = desk;

@@ -78014,10 +78014,14 @@ struct AudioOutput {
     std::wstring name;
     WCHAR glyph;
     bool isDefault;
+    // Turned off in Windows ("Don't allow").
+    bool off = false;
 };
 
-// The active output devices, the default one marked.
-std::vector<AudioOutput> ActiveOutputs(IMMDeviceEnumerator* devices) {
+// The active output devices, the default one marked (`withOff`: the ones
+// turned off too).
+std::vector<AudioOutput> ActiveOutputs(IMMDeviceEnumerator* devices,
+                                       bool withOff = false) {
     std::vector<AudioOutput> outputs;
     std::wstring defaultId;
     winrt::com_ptr<IMMDevice> defaultDevice;
@@ -78032,8 +78036,10 @@ std::vector<AudioOutput> ActiveOutputs(IMMDeviceEnumerator* devices) {
 
     winrt::com_ptr<IMMDeviceCollection> collection;
     UINT count = 0;
-    if (FAILED(devices->EnumAudioEndpoints(eRender, DEVICE_STATE_ACTIVE,
-                                           collection.put())) ||
+    if (FAILED(devices->EnumAudioEndpoints(
+            eRender,
+            DEVICE_STATE_ACTIVE | (withOff ? DEVICE_STATE_DISABLED : 0),
+            collection.put())) ||
         FAILED(collection->GetCount(&count))) {
         return outputs;
     }
@@ -78046,6 +78052,9 @@ std::vector<AudioOutput> ActiveOutputs(IMMDeviceEnumerator* devices) {
         }
         AudioOutput output{id, L"", kGlyphSpeakers, defaultId == id};
         CoTaskMemFree(id);
+        DWORD state = DEVICE_STATE_ACTIVE;
+        output.off = SUCCEEDED(device->GetState(&state)) &&
+                     state == DEVICE_STATE_DISABLED;
 
         winrt::com_ptr<IPropertyStore> properties;
         if (SUCCEEDED(device->OpenPropertyStore(STGM_READ,
@@ -78086,6 +78095,15 @@ void SetDefaultOutput(const std::wstring& id) {
             policy->SetDefaultEndpoint(id.c_str(), role);
         }
     }
+}
+
+// Turns an output on or off, like "Allow" and "Don't allow" in the Windows
+// sound settings (and the Vitra app's widget).
+bool SetOutputOn(const std::wstring& id, bool on) {
+    winrt::com_ptr<IPolicyConfig> policy;
+    return SUCCEEDED(CoCreateInstance(kCLSID_PolicyConfig, nullptr, CLSCTX_ALL,
+                                      kIID_IPolicyConfig, policy.put_void())) &&
+           SUCCEEDED(policy->SetEndpointVisibility(id.c_str(), on ? 1 : 0));
 }
 
 // The sessions of one program playing sound.
@@ -78432,6 +78450,7 @@ class ControlPanel : public Panel {
         More,
         Back,
         Output,      // A device in the output list (index).
+        OutputSwitch,  // Its switch: the device on or off (index).
         AppIcon,     // An app's icon in the mixer: mutes it (index).
         AppSlider,   // An app's volume in the mixer (index).
         WifiToggle,  // Wi-Fi on/off: the tile's icon, or the list's switch.
@@ -78617,6 +78636,14 @@ class ControlPanel : public Panel {
 
     void Update();
     void UpdateOutputs();
+    // An output's switch, at its row's end.
+    D2D1_RECT_F OutputSwitch(const D2D1_RECT_F& row) const {
+        const float width = std::round(36 * m_scale);
+        const float height = std::round(20 * m_scale);
+        const float right = row.right - std::round(8 * m_scale);
+        const float top = std::round((row.top + row.bottom - height) / 2);
+        return {right - width, top, right, top + height};
+    }
     void UpdateApps();
     void ClearApps();
     void StartWifi();
@@ -122413,10 +122440,11 @@ void ControlPanel::Update() {
     }
 }
 
-// The active output devices, the default one marked.
+// The output devices, also the ones turned off, the default one marked.
 void ControlPanel::UpdateOutputs() {
     IMMDeviceEnumerator* devices = g_island ? g_island->Devices() : nullptr;
-    m_outputs = devices ? ActiveOutputs(devices) : std::vector<AudioOutput>{};
+    m_outputs = devices ? ActiveOutputs(devices, true)
+                        : std::vector<AudioOutput>{};
 }
 
 // The active outputs the visualizer's sound can come from (a list read at
@@ -129787,7 +129815,10 @@ ControlPanel::Hit ControlPanel::HitTest(POINT pt) const {
                 continue;
             }
             if (m_view == View::Output) {
-                return {Part::Output, (int)i};
+                return {PointInRect(pt, OutputSwitch(m_rows[i]))
+                            ? Part::OutputSwitch
+                            : Part::Output,
+                        (int)i};
             }
             if (m_view == View::PowerPlans) {
                 return {Part::PowerPlanRow, (int)i};
@@ -136988,7 +137019,8 @@ void ControlPanel::DrawControl(ID2D1RenderTarget* target,
         // The output device, opening the list of devices: its name (cut
         // short when long) and the arrow right after it, always seen.
         const std::wstring device = m_device.empty()
-                                        ? std::wstring(Tr(L"Output", L"Saída"))
+                                        ? std::wstring(Tr(L"No output on",
+                                                           L"Nenhuma saída ligada"))
                                         : m_device;
         const float arrowWidth = std::round(16 * s);
         float nameWidth = m_deviceRow.right - m_deviceRow.left - arrowWidth;
@@ -137359,22 +137391,26 @@ void ControlPanel::DrawOutputs(ID2D1RenderTarget* target,
     for (size_t i = 0; i < m_outputs.size() && i < m_rows.size(); i++) {
         const auto& output = m_outputs[i];
         const D2D1_RECT_F& row = m_rows[i];
-        const bool hover = m_hover.part == Part::Output && m_hover.index == (int)i;
+        const bool hover = (m_hover.part == Part::Output ||
+                            m_hover.part == Part::OutputSwitch) &&
+                           m_hover.index == (int)i;
+        const D2D1_RECT_F area = OutputSwitch(row);
         const float lit = Hover(row, hover);
         DrawRowBack(target, brush, row, lit, output.isDefault);
         const float icon = std::round(36 * s);
-        brush->SetColor(Fg(0.95f));
+        brush->SetColor(output.isDefault ? Accent(1)
+                                         : Fg(output.off ? 0.4f : 0.95f));
         DrawGlyph(target, &output.glyph, 1, m_iconFormat.get(),
                   {row.left, row.top, row.left + icon, row.bottom},
                   brush);
+        brush->SetColor(Fg(output.off ? 0.4f : 0.95f));
         target->DrawText(output.name.c_str(), (UINT32)output.name.size(),
                          m_subtitleFormat.get(),
-                         {row.left + icon, row.top, row.right - icon,
-                          row.bottom},
+                         {row.left + icon, row.top,
+                          area.left - std::round(8 * s), row.bottom},
                          brush);
-        if (output.isDefault) {
-            DrawRowCheck(target, brush, row);
-        }
+        DrawToggle(target, brush, area,
+                   KnobFor(5900 + (int)i, !output.off));
     }
 }
 
@@ -138315,7 +138351,8 @@ bool ControlPanel::OnOtherButton(UINT msg, POINT pt) {
         default: {
             const Hit hit = HitTest(pt);
             about = hit.part == Part::AppIcon || hit.part == Part::AppSlider ||
-                            hit.part == Part::Output
+                            hit.part == Part::Output ||
+                            hit.part == Part::OutputSwitch
                         ? PagesOf::Mixer
                     : hit.part == Part::HotspotName || hit.part == Part::HotspotSave
                         ? PagesOf::Hotspot
@@ -139315,8 +139352,21 @@ bool ControlPanel::OnMouseUp(POINT pt) {
         case Part::Back:
             GoBack();
             return true;
+        case Part::OutputSwitch:
+            if (hit.index >= 0 && hit.index < (int)m_outputs.size()) {
+                SetOutputOn(m_outputs[hit.index].id,
+                            m_outputs[hit.index].off);
+                Update();
+                if (g_island) {
+                    g_island->OnVolumeChanged();
+                }
+            }
+            return true;
         case Part::Output:
             if (hit.index >= 0 && hit.index < (int)m_outputs.size()) {
+                if (m_outputs[hit.index].off) {
+                    SetOutputOn(m_outputs[hit.index].id, true);
+                }
                 SetDefaultOutput(m_outputs[hit.index].id);
                 Update();
                 if (g_island) {
@@ -160257,6 +160307,16 @@ std::wstring Island::VolumeGlyph(IAudioEndpointVolume* volume) {
     BOOL muted = FALSE;
     if (!volume || FAILED(volume->GetMasterVolumeLevelScalar(&level)) ||
         FAILED(volume->GetMute(&muted))) {
+        // (The outputs all turned off: the speaker stays, muted, to turn one
+        // on again.)
+        winrt::com_ptr<IMMDeviceCollection> off;
+        UINT count = 0;
+        if (!volume && m_devices &&
+            SUCCEEDED(m_devices->EnumAudioEndpoints(
+                eRender, DEVICE_STATE_DISABLED, off.put())) &&
+            SUCCEEDED(off->GetCount(&count)) && count) {
+            return std::wstring{kGlyphMute};
+        }
         return {};
     }
     if (muted) {
@@ -179709,6 +179769,7 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                     break;
                 case kStatusAudioDevices:
                     CheckBluetoothOutputs();
+                    m_control.Refresh();
                     break;
             }
             return 0;
