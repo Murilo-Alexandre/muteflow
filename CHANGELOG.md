@@ -1,6 +1,10 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.0.3
+- Fixed: in computers where Windhawk had never compiled a mod, the dock, the island, the animations and the glass were installed but didn't load.
+- The installer checks that every part is in Explorer, and the tests look at the screen of four different installations.
+
 ## 3.0.2
 - One installer for everything, with signed automatic updates that go back by themselves if something fails.
 - New defaults: liquid dock, the island on every monitor and opening with the mouse, genie and ink animations, lighter glass, and Vitra's cursors on. Whoever already used Vitra keeps what they had.

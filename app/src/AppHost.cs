@@ -36,7 +36,7 @@ namespace MuteFlow
             if (Config.Widgets.Count == 0)
             {
                 string id = Audio.DefaultSpeakerId();
-                var w = new WidgetConfig { Id = NewId(), Name = "Alto-falantes" };
+                var w = new WidgetConfig { Id = NewId(), Name = Vitra.Lang.T("Speakers", "Alto-falantes") };
                 if (id != null) w.Devices.Add(id);
                 Config.Widgets.Add(w);
                 Config.Save();

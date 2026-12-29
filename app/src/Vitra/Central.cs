@@ -63,17 +63,19 @@ namespace Vitra
         {
             this.host = host;
             Title = "Vitra";
-            Width = 1120; Height = 760; MinWidth = 820; MinHeight = 520;
+            // Whole on the screen, also on a small one.
+            var room = SystemParameters.WorkArea; Width = Math.Min(1120, room.Width - 24); Height = Math.Min(760, room.Height - 24);
+            MinWidth = Math.Min(820, Width); MinHeight = Math.Min(520, Height);
             WindowStartupLocation = WindowStartupLocation.CenterScreen;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResize;
             Background = Brushes.Transparent; FontFamily = Theme.Font; UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             Icon = LogoImage(64); Identity.Window(this);
-            SourceInitialized += delegate { Backdrop(); };
+            SourceInitialized += delegate { Backdrop(); bar = new TitleBar(this, 6); Bar(); };
             StateChanged += delegate { ((FrameworkElement)Content).Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0); };
             KeyDown += (s, e) => { if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && Store.Modules.Any(m => m.Id == current)) { e.Handled = true; if (search != null) search.Focus(); } };
-            watch.Tick += delegate { CheckOutside(); };
+            watch.Tick += delegate { CheckOutside(); Setup.Health.Look(); };
             Loaded += delegate { watch.Start(); };
             Closed += delegate { watch.Stop(); if (demo != null) demo.Close(); };
             Build();
@@ -94,6 +96,9 @@ namespace Vitra
             backed = DwmSetWindowAttribute(src.Handle, 38, ref acrylic, 4) == 0;
             Tint();
         }
+
+        TitleBar bar; FrameworkElement[] handles; Border maximize;
+        void Bar() { if (bar == null) return; bar.Handles = handles; bar.Maximize = maximize; bar.Hover = on => Ui.Animate(((Grid)maximize.Child).Children[0], OpacityProperty, on ? 1 : 0, on ? 160 : 220, Ui.CubicOut); }
 
         bool backed;
         Border tint;
@@ -140,24 +145,21 @@ namespace Vitra
             sideGrid.Children.Add(foot); sideGrid.Children.Add(nav);
             side.Child = sideGrid;
             var drag = new Border { Height = 40, VerticalAlignment = VerticalAlignment.Top, Background = Brushes.Transparent };
-            foreach (var d in new UIElement[] { drag, brand }) d.MouseLeftButtonDown += (s, e) =>
-            {
-                if (e.ClickCount == 2) WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized;
-                else try { DragMove(); } catch (InvalidOperationException) { }
-            };
+            brand.Background = Brushes.Transparent; handles = new FrameworkElement[] { drag, brand };
             if (page.Parent != null) ((Grid)page.Parent).Children.Remove(page);
             Grid.SetColumn(page, 1); Grid.SetColumn(drag, 1);
             page.Margin = new Thickness(30, 22, 14, 0);
             cols.Children.Add(side); cols.Children.Add(page); cols.Children.Add(drag);
             var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top };
             buttons.Children.Add(Caption("M3.5,8 L12.5,8", () => WindowState = WindowState.Minimized, Lang.T("Minimize", "Minimizar")));
-            buttons.Children.Add(Caption("M4,4 L12,4 L12,12 L4,12 Z", () => WindowState = WindowState == WindowState.Maximized ? WindowState.Normal : WindowState.Maximized, Lang.T("Maximize", "Maximizar")));
+            maximize = Caption("M4,4 L12,4 L12,12 L4,12 Z", () => bar.Toggle(), null); buttons.Children.Add(maximize); // Windows shows its layouts there
+            System.Windows.Automation.AutomationProperties.SetName(maximize, Lang.T("Maximize", "Maximizar"));
             buttons.Children.Add(Caption("M4,4 L12,12 M12,4 L4,12", Close, Lang.T("Close", "Fechar")));
             Grid.SetColumn(buttons, 1);
             cols.Children.Add(buttons);
             root.Children.Add(cols);
             Content = root;
-            Tint();
+            Tint(); Bar();
 
             NavItem("home", Lang.T("Start", "Início"), "M2.5,7.5 L8,2.8 L13.5,7.5 M4,6.6 L4,13 L12,13 L12,6.6");
             NavItem("profiles", Lang.T("Presets and profiles", "Presets e perfis"), "M3,3 L7,3 L7,7 L3,7 Z M9,3 L13,3 L13,7 L9,7 Z M3,9 L7,9 L7,13 L3,13 Z M9,9 L13,9 L13,13 L9,13 Z");
@@ -240,7 +242,7 @@ namespace Vitra
         {
             var m = Store.Modules.FirstOrDefault(x => x.Id == current);
             if (m != null) return m.Snapshot();
-            if (current == "home") return string.Join("|", Store.Modules.Select(x => x.Enabled + "" + x.IsInstalled + x.IsOffInWindhawk));
+            if (current == "home") return string.Join("|", Store.Modules.Select(x => x.Enabled + "" + x.IsInstalled + x.IsOffInWindhawk)) + Setup.Health.Text + mending;
             return current == "windows" ? string.Join("|", WindowsSetting.All.Select(w => w.Get())) : "";
         }
 
@@ -604,6 +606,7 @@ namespace Vitra
             var sp = new StackPanel();
             if (Setup.Updates.IsNew(Setup.Updates.Known())) { var up = Card(Line(string.Format(Lang.T("Vitra {0} is available", "O Vitra {0} está disponível"), Setup.Updates.Known().Version), null, Push(Lang.T("See", "Ver"), () => Go("updates")))); sp.Children.Add(up); }
             sp.Children.Insert(0, Head(Lang.T("Your Windows, as you like it", "Seu Windows, do seu jeito"), Lang.T("Each part works by itself. Turn on only what you want; everything applies at once.", "Cada parte funciona sozinha. Ligue só o que quiser; tudo vale na hora.")));
+            if (Setup.Health.Text != "" || mending != null) sp.Children.Add(HealthCard());
             foreach (var one in Store.Modules)
             {
                 var m = one;
@@ -618,6 +621,27 @@ namespace Vitra
             sp.Children.Add(Heading(Lang.T("Ready looks", "Visuais prontos"), Lang.T("A starting point: change anything afterwards.", "Um ponto de partida: mude o que quiser depois.")));
             sp.Children.Add(PresetCards());
             return Scroll(sp);
+        }
+
+        static string mending; // what the repair is doing, or how it ended
+
+        /// <summary>A part that is on and isn't working: which one, why, and the button that puts it right.</summary>
+        UIElement HealthCard()
+        {
+            bool busy = Setup.Health.Mending;
+            var what = Ui.Text(Setup.Health.Text != "" ? Setup.Health.Title : Lang.T("Repairing", "Reparando"), 14, Ink, FontWeights.SemiBold); what.TextWrapping = TextWrapping.Wrap;
+            var why = Ui.Text(mending ?? Setup.Health.Text, 12, Soft, FontWeights.Normal); why.TextWrapping = TextWrapping.Wrap; why.Margin = new Thickness(0, 3, 16, 0);
+            var words = new StackPanel { VerticalAlignment = VerticalAlignment.Center }; words.Children.Add(what); words.Children.Add(why);
+            var g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition()); g.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); g.Children.Add(words);
+            if (!busy)
+            {
+                var b = Push(Lang.T("Repair", "Reparar"), () =>
+                {
+                    Setup.Health.Repair(s => Dispatcher.BeginInvoke(new Action(() => { mending = s; if (current == "home") Go("home"); })));
+                }, true);
+                Grid.SetColumn(b, 1); g.Children.Add(b);
+            }
+            var card = Card(g); card.BorderBrush = Theme.Brush("#66FFB454"); card.BorderThickness = new Thickness(1); return card;
         }
 
         UIElement PresetCards()

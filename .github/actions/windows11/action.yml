@@ -1,0 +1,21 @@
+name: Vitra in a Windows 11 that was just installed
+description: tools/vm/run.py, with a virtual machine, and its pictures as an artifact
+inputs:
+  scenario: { description: 'clean, unused, mods or incomplete', required: true }
+  setup: { description: Vitra-Setup.exe, required: true }
+  feed: { description: The folder with the signed files, default: '' }
+  name: { description: Of the artifact, required: true }
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+        sudo udevadm control --reload-rules; sudo udevadm trigger --name-match=kvm
+        sudo apt-get update -qq; sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq --no-install-recommends qemu-system-x86 qemu-utils qemu-system-modules-opengl ovmf swtpm swtpm-tools genisoimage >/dev/null
+        df -h / /mnt; ls -l /dev/kvm; sudo mkdir -p /mnt/vm; sudo chmod 777 /mnt/vm
+    - shell: bash
+      run: python3 -u tools/vm/run.py '${{ inputs.scenario }}' --setup '${{ inputs.setup }}' --version "$(tr -d '\r\n' < VERSION)" --out vm-out --work "$([ $(df --output=avail /mnt | tail -1) -gt $(df --output=avail / | tail -1) ] && echo /mnt/vm || echo vm-work)" ${{ inputs.feed && format('--feed {0}', inputs.feed) }}
+    - if: always()
+      uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+      with: { name: '${{ inputs.name }}', path: vm-out, retention-days: 14 }

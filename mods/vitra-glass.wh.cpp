@@ -357,7 +357,7 @@ static auto DrawTextWithGlow = (pDrawTextWithGlow)GetProcAddress(GetModuleHandle
 // Detects system dark/light theme mode
 typedef BOOL(WINAPI* pShouldSystemUseDarkMode)();
 static auto ShouldSystemUseDarkMode = (pShouldSystemUseDarkMode)GetProcAddress(GetModuleHandle(L"uxtheme.dll"), MAKEINTRESOURCEA(138));
-BOOL g_IsSysThemeDarkMode = ShouldSystemUseDarkMode();
+BOOL g_IsSysThemeDarkMode = FALSE; // LoadLooks
 
 // Redirect per ruled program the system colors to hardcoded default ones 
 // when custom system colors are applied in global settings.
@@ -7251,7 +7251,8 @@ Loaded LoadLooks()
     if (!g_userKey)
         if (RegCreateKeyExW(HKEY_CURRENT_USER, VITRA_KEY, 0, nullptr, 0, KEY_READ | KEY_NOTIFY, nullptr, &g_userKey, nullptr))
             RegOpenKeyExW(HKEY_CURRENT_USER, VITRA_KEY, 0, KEY_READ | KEY_NOTIFY, &g_userKey);
-    g_IsSysThemeDarkMode = !RegFlag(L"SystemUsesLightTheme", TRUE) || !RegFlag(L"AppsUseLightTheme", TRUE);
+    // The apps' mode, and not the taskbar's: with a dark taskbar and light apps, the texts would be white on white.
+    g_IsSysThemeDarkMode = !RegFlag(L"AppsUseLightTheme", TRUE);
     const CurrentProcessInfo proc = GetCurrentProcessInfo();
     auto type = EffectType(CfgStr(L"effect.type"));
     std::wstring coverage = CfgStr(L"effect.coverage"), color = CfgStr(RegFlag(L"AppsUseLightTheme", TRUE) ? L"effect.colorLight" : L"effect.colorDark");

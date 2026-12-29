@@ -99,14 +99,13 @@ jobs:
         if: always()
         with: { name: 'screen-${{ matrix.which }}', path: build/setup-test/shots/*.png, retention-days: 7 }
 
-  release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: test
+  # The files that people will get, signed. Everything from here on tries these very files, and they are the ones published.
+  # Only where the key is: somebody else's pull request is tested above, with a key made for the test.
+  package:
+    if: github.event_name != 'pull_request'
+    needs: [files, app, mods]
     runs-on: windows-2025
-    permissions:
-      contents: write
-      id-token: write
-      attestations: write
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -119,18 +118,41 @@ jobs:
         run: |
           $ErrorActionPreference = 'Stop'
           $v = (Get-Content VERSION -Raw).Trim()
-          if ($env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, and VERSION says $v" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$v") { throw "The tag is $env:GITHUB_REF_NAME, and VERSION says $v" }
           tools\package.ps1 -Out release
-      - name: The installer that will be published, installed and removed
-        shell: powershell
-        run: |
-          $ErrorActionPreference = 'Stop'; $v = (Get-Content VERSION -Raw).Trim()
-          $p = Start-Process release\Vitra-Setup.exe '/S' -PassThru -Wait
-          if ($p.ExitCode -or (Get-ItemProperty HKLM:\SOFTWARE\Vitra).Version -ne $v) { Get-Content "$env:LOCALAPPDATA\MuteFlow\MuteFlow.log" -Tail 30; throw 'It was not installed' }
-          & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "$env:ProgramFiles\Vitra\Vitra.ps1" --uninstall --quiet
-          if ($LASTEXITCODE -or (Test-Path "$env:ProgramFiles\Vitra")) { throw 'It was not removed' }
-          Get-ChildItem release | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" } | Set-Content "$env:RUNNER_TEMP\SHA256SUMS.txt" -Encoding ascii
-          Move-Item "$env:RUNNER_TEMP\SHA256SUMS.txt" release
+          $sums = Get-ChildItem release | ForEach-Object { "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)" }
+          $sums | Set-Content release\SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with: { name: release, path: release, if-no-files-found: error, retention-days: 14 }
+
+  # A Windows 11 installed from Microsoft's image for each case, used with the mouse. Without all of them, nothing is published.
+  windows11:
+    needs: package
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { scenario: [clean, unused, mods, incomplete] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: release, path: release }
+      - uses: ./.github/actions/windows11
+        with: { scenario: '${{ matrix.scenario }}', setup: release/Vitra-Setup.exe, feed: release, name: 'windows11-${{ matrix.scenario }}' }
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [test, windows11]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: release, path: release }
+      - run: cd release; tr -d '\r' < SHA256SUMS.txt | sha256sum -c
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
@@ -138,7 +160,6 @@ jobs:
             release/*.zip
       # First as a draft with every file, and only then public: nobody finds it halfway.
       - name: Publish
-        shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -146,3 +167,21 @@ jobs:
           { cat "notes/$v.pt-BR.md"; echo; cat notes/install.pt-BR.md; echo; echo '---'; echo; cat "notes/$v.en.md"; echo; cat notes/install.en.md; } > notes.md
           gh release create "v$v" --draft --verify-tag --title "Vitra $v" --notes-file notes.md release/*
           gh release edit "v$v" --draft=false --latest
+
+  # What anybody downloads now: the same bytes, installed again in a new Windows 11; and a 3.0.2 that updates by itself from GitHub.
+  published:
+    needs: release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix: { scenario: [clean, incomplete] }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with: { name: release, path: release }
+      - run: |
+          curl -sSfL --retry 5 -o Vitra-Setup.exe https://github.com/${{ github.repository }}/releases/latest/download/Vitra-Setup.exe
+          sha256sum Vitra-Setup.exe release/Vitra-Setup.exe; cmp Vitra-Setup.exe release/Vitra-Setup.exe
+      - uses: ./.github/actions/windows11
+        with: { scenario: '${{ matrix.scenario }}', setup: Vitra-Setup.exe, name: 'published-${{ matrix.scenario }}' }

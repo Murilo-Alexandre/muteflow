@@ -151,7 +151,7 @@ namespace Vitra.Setup
                     if (bad == null && Where.Value("NotLoaded") != null)
                     {
                         done = Lang.T("Restart the computer to finish", "Reinicie o computador para terminar");
-                        after = Lang.T("Vitra is installed, but Windows hasn't started every part yet. If something is still missing after that, open an issue on Vitra's page.", "O Vitra está instalado, mas o Windows ainda não iniciou todas as partes. Se algo ainda faltar depois disso, abra uma issue na página do Vitra.");
+                        after = Lang.T("Vitra is installed, but Windows hasn't started every part yet. If something is still missing after that, press Repair in Vitra.", "O Vitra está instalado, mas o Windows ainda não iniciou todas as partes. Se algo ainda faltar depois disso, aperte Reparar na Central Vitra.");
                     }
                     end.Children.Add(Say(bad == null ? done : Lang.T("It didn't work", "Não deu certo"), 17, Ink, 6)); end.Children.Add(Say(bad ?? after, 13, Soft, 6));
                     end.Children.Add(bad == null ? Buttons(CentralWindow.Push(Lang.T("Close", "Fechar"), Close, true)) : Buttons(CentralWindow.Push(Lang.T("Close", "Fechar"), Close), CentralWindow.Push(Lang.T("Try again", "Tentar de novo"), again, true)));

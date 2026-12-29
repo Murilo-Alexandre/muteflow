@@ -136,6 +136,7 @@ namespace Vitra.Setup
             {
                 if (!Can) return 0;
                 if (File.Exists(Where.JournalFile)) { Tasks.RunUpdate(); return 0; } // an update was cut short: it puts things back
+                Health.Heal();
                 if (!Auto) return 0;
                 var m = Check();
                 if (!IsNew(m) || Failed(m)) return 0;

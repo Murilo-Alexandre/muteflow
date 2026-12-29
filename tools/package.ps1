@@ -26,7 +26,7 @@ if ($Test) {
     if ($Broken) { [IO.File]::WriteAllText("$stage\Vitra.dll", 'broken') }
 }
 & python "$PSScriptRoot\mods-json.py" "$stage\mods"; if ($LASTEXITCODE) { throw 'mods.json' }
-Copy-Item "$repo\LICENSE", "$repo\CREDITS.md" $stage
+Copy-Item "$repo\LICENSE", "$repo\CREDITS.md", "$repo\tools\windhawk.json" $stage
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = "$Out\Vitra-$v.zip"
 [IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip, 'Optimal', $false)
