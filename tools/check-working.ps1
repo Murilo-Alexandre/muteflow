@@ -1,7 +1,7 @@
 # What Vitra does, seen and used in this Windows: the mouse goes over the dock, opens the island, windows open and close,
 # and what is on the screen is measured. In Windhawk's list, or loaded, isn't enough. It uses the mouse for two minutes.
-# -Shots <folder>: a picture of each step. -Quick: only that everything is there, for after a restart.
-param([string]$Shots = "$env:TEMP\vitra-shots", [switch]$Quick)
+# -Shots <folder>: a picture of each step. -Quick: only that everything is there, for after a restart. -Edge: only the island's edge.
+param([string]$Shots = "$env:TEMP\vitra-shots", [switch]$Quick, [switch]$Edge)
 $ErrorActionPreference = 'Stop'; $script:bad = 0
 function Check($what, $ok, $more) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what   $more" } }
 Add-Type -ReferencedAssemblies System.Drawing, System.Windows.Forms @'
@@ -27,6 +27,16 @@ public static class V {
   public static double[] Mean(Bitmap a) { var p = Bytes(a); double r = 0, g = 0, b = 0; for (int i = 0; i < p.Length; i += 4) { b += p[i]; g += p[i + 1]; r += p[i + 2]; } double n = p.Length / 4; return new[] { r / n, g / n, b / n }; }
   /// Difference between the background (the commonest gray) and the farthest one that at least 0.15% of the points have: the text.
   public static int Contrast(Bitmap a) { var p = Bytes(a); var c = new int[256]; for (int i = 0; i < p.Length; i += 4) c[(p[i] + p[i + 1] * 2 + p[i + 2]) / 4]++; int bg = 0; for (int i = 0; i < 256; i++) if (c[i] > c[bg]) bg = i; int least = p.Length / 4 * 15 / 10000, lo = 0, hi = 255, n = 0; while ((n += c[lo]) < least) lo++; n = 0; while ((n += c[hi]) < least) hi--; return Math.Max(bg - lo, hi - bg); }
+  /// Where something isn't black, in a picture with a black background: the island.
+  public static R Lit(Bitmap a) { var p = Bytes(a); var o = new R { L = 99999, T = 99999, Rr = -1, B = -1 }; for (int y = 0; y < a.Height; y++) for (int x = 0; x < a.Width; x++) { int i = (y * a.Width + x) * 4; if (p[i] + p[i + 1] + p[i + 2] > 24) { o.L = Math.Min(o.L, x); o.T = Math.Min(o.T, y); o.Rr = Math.Max(o.Rr, x + 1); o.B = Math.Max(o.B, y + 1); } } return o; }
+  /// The same without what is under it (a tip, the cursor's trail): as tall as its left end.
+  public static R Body(Bitmap a) { var r = Lit(a); if (r.Rr - r.L < 40) return r; using (var e = a.Clone(new Rectangle(r.L, 0, 30, a.Height), a.PixelFormat)) { var q = Lit(e); r.T = q.T; r.B = q.B; } return r; }
+  static double At(byte[] p, int w, int h, double x, double y) { x -= .5; y -= .5; int a = (int)Math.Floor(x), b = (int)Math.Floor(y); double u = x - a, v = y - b, o = 0; for (int j = 0; j < 2; j++) for (int i = 0; i < 2; i++) { int cx = Math.Max(0, Math.Min(w - 1, a + i)), cy = Math.Max(0, Math.Min(h - 1, b + j)), k = (cy * w + cx) * 4; o += (i == 0 ? 1 - u : u) * (j == 0 ? 1 - v : v) * (p[k] + p[k + 1] + p[k + 2]) / 3.0; } return o; }
+  /// The round end of a pill, from its top to its bottom: how much the line stands out from what is on each side of it, and how far from round it is.
+  /// { least, most, farthest from the circle }, and in `all` each point's.
+  public static double[] End(Bitmap a, R r, bool right, double s, List<double> all) { var p = Bytes(a); double rad = r.H / 2.0, cy = r.T + rad, cx = right ? r.Rr - rad : r.L + rad, least = 999, most = 0, off = 0; for (int t = -84; t <= 84; t += 4) { double c = Math.Cos(t * Math.PI / 180) * (right ? 1 : -1), n = Math.Sin(t * Math.PI / 180), top = 0, at = 0, low = 999; for (double d = -2.5 * s; d <= 1.5; d += .25) { double z = At(p, a.Width, a.Height, cx + c * (rad + d), cy + n * (rad + d)); if (z > top) { top = z; at = d; } low = Math.Min(low, z); } double ins = At(p, a.Width, a.Height, cx + c * (rad - 5 * s), cy + n * (rad - 5 * s)), o = At(p, a.Width, a.Height, cx + c * (rad + 3 * s), cy + n * (rad + 3 * s)); double stands = Math.Max(top - Math.Max(ins, o), Math.Min(ins, o) - low); stands = Math.Max(stands, Math.Abs(ins - o)); if (o < 6) { stands = top - ins; off = Math.Max(off, Math.Abs(at + .5 * s)); } all.Add(stands); least = Math.Min(least, stands); most = Math.Max(most, stands); } return new[] { Math.Round(least, 1), Math.Round(most, 1), Math.Round(off, 2) }; }
+  /// The middle of its left, right and bottom sides, while it changes size: the least that the line stands out there.
+  public static double Sides(Bitmap a, R r) { var p = Bytes(a); double least = 999; foreach (int k in new[] { 0, 1, 2 }) { double top = 0; Func<double, double> z = d => k == 0 ? At(p, a.Width, a.Height, r.L + d, (r.T + r.B) / 2.0) : k == 1 ? At(p, a.Width, a.Height, r.Rr - d, (r.T + r.B) / 2.0) : At(p, a.Width, a.Height, r.L + r.W * .3, r.B - d); for (double d = 0; d < 3.5; d += .25) top = Math.Max(top, z(d)); least = Math.Min(least, top - z(6)); } return Math.Round(least, 1); }
   public static void Save(string f) { var b = SystemInformation.VirtualScreen; using (var i = Grab(b.X, b.Y, b.Width, b.Height)) i.Save(f); }
   public static Bitmap Arrow(string file) { var b = new Bitmap(48, 48, PixelFormat.Format32bppArgb); using (var g = Graphics.FromImage(b)) { g.Clear(Color.Gray); var dc = g.GetHdc(); DrawIconEx(dc, 0, 0, file == null ? LoadCursor(IntPtr.Zero, new IntPtr(32512)) : LoadCursorFromFile(file), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); } return b; }
 }
@@ -36,6 +46,36 @@ $scr = [Windows.Forms.Screen]::PrimaryScreen.Bounds; $mid = $scr.X + $scr.Width 
 function Shot($n) { $script:k++; [V]::Save("$Shots\$('{0:00}' -f $script:k)-$n.png") }
 function Wait($s, [scriptblock]$what) { for ($i = 0; $i -lt $s * 4; $i++) { if (& $what) { return $true }; Start-Sleep -Milliseconds 250 }; $false }
 function Modules { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | ForEach-Object ModuleName) }
+
+# The island's edge: a continuous line, the same on both round ends, over any color; also while it opens.
+function Edge {
+    $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.ShowInTaskbar = $false; $f.BackColor = 'Black'
+    # (Not the whole width: under a big window the island may hide.)
+    $w = [int][Math]::Min(1100, $scr.Width * .75); $x = [int]($mid - $w / 2); $y = $scr.Y; $f.Bounds = New-Object Drawing.Rectangle $x, $y, $w, 300; $f.Show(); $s = [V]::Grab(1, 1, 1, 1).HorizontalResolution / 96
+    [V]::To($mid, 280); [Windows.Forms.Application]::DoEvents(); Start-Sleep 2; $r = [V]::Lit([V]::Grab($x, $y, $w, 100)); $ix = [int]($x + ($r.L + $r.Rr) / 2) # (wherever somebody dragged it to)
+    [V]::Slide($ix, 200, $ix, 1); Start-Sleep 1; [V]::To($ix, 14) # (it stays open while the mouse is there)
+    $see = { $f.BackColor = $args[0]; $f.Refresh(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 900; ,[V]::Grab($x, $y, $w, 100) }
+    Start-Sleep 2; $a = & $see 'Black'; $r = [V]::Body($a)
+    "  info  island $($r.L),$($r.T) $($r.W)x$($r.H), scale $s"
+    foreach ($c in 'Black', 'MidnightBlue', 'White', 'Orange', 'Gray') {
+        $a = & $see $c; $l = New-Object 'Collections.Generic.List[double]'; $q = New-Object 'Collections.Generic.List[double]'
+        $left = [V]::End($a, $r, $false, $s, $l); $right = [V]::End($a, $r, $true, $s, $q); $apart = 0; for ($i = 0; $i -lt $l.Count; $i++) { $apart = [Math]::Max($apart, [Math]::Abs($l[$i] - $q[$i])) }
+        $m = "left $($left[0])-$($left[1]), right $($right[0])-$($right[1]), $([Math]::Round($apart, 1)) apart, $([Math]::Max($left[2], $right[2])) px from round"
+        Check "the island's edge over ${c}: whole, and the same on both ends" ([Math]::Min($left[0], $right[0]) -ge 14 -and $apart -le 14) $m; "        $m"
+        if ($c -eq 'Black') { Check 'and its ends are round' ([Math]::Max($left[2], $right[2]) -le 1.2) $m; Check 'the line is even' ([Math]::Min($left[0], $right[0]) -ge .5 * [Math]::Max($left[1], $right[1])) $m }
+        $k0 = New-Object Drawing.Rectangle ([Math]::Max(0, $r.L - 8)), 0, 60, ([Math]::Min(100, $r.B + 8)); $k1 = New-Object Drawing.Rectangle ($r.Rr - 52), 0, 60, $k0.Height
+        $both = New-Object Drawing.Bitmap 976, ($k0.Height * 8); $g = [Drawing.Graphics]::FromImage($both); $g.InterpolationMode = 'NearestNeighbor'; $g.PixelOffsetMode = 'Half'
+        $g.DrawImage($a, (New-Object Drawing.Rectangle 0, 0, 480, $both.Height), $k0, 'Pixel'); $g.DrawImage($a, (New-Object Drawing.Rectangle 496, 0, 480, $both.Height), $k1, 'Pixel'); $g.Dispose(); $both.Save("$Shots\edge-$c.png")
+    }
+    # While it opens and closes.
+    $f.BackColor = 'Black'; $f.Refresh(); [V]::To($mid, 280); Start-Sleep 2; $frames = @(); [V]::Slide($ix, 200, $ix, 1); for ($i = 0; $i -lt 22; $i++) { $frames += [V]::Grab($x, $y, $w, 300); Start-Sleep -Milliseconds 12 }; $btn = @(-99, -60, -130, 60)
+    foreach ($dx in $btn) { [V]::Slide($ix, 20, $ix + $dx, 21); [V]::Click(); for ($i = 0; $i -lt 22; $i++) { $frames += [V]::Grab($x, $y, $w, 300); Start-Sleep -Milliseconds 12 }; if ([V]::Find('VitraIslandPanel', '').Count) { break } }
+    [V]::Keys(27); [V]::To($mid, $scr.Bottom - 200); for ($i = 0; $i -lt 22; $i++) { $frames += [V]::Grab($x, $y, $w, 300); Start-Sleep -Milliseconds 12 }
+    $least = 999; $n = 0; $worst = $null; foreach ($b in $frames) { $q = [V]::Body($b); if ($q.W -gt 80 -and $q.H -gt 20) { $n++; $v = [V]::Sides($b, $q); if ($v -lt $least) { $least = $v; $worst = $b } } }
+    if ($worst) { $worst.Save("$Shots\edge-worst-moving.png") }; Check 'and it stays there while the island opens and closes' ($n -gt 10 -and $least -ge 8) "$least in $n pictures"; "        $least at least, in $n pictures"
+    $f.Close()
+}
+if ($Edge) { Edge; "$script:bad failure(s)"; exit $script:bad }
 $names = 'dock', 'island', 'animations', 'glass'
 $all = Wait 90 { $m = Modules; -not ($names | Where-Object { -not ($m -like "local@vitra-${_}_*") }) }
 Check 'Explorer has the four mods' $all "it has: $((Modules) -match 'vitra|windhawk')"
@@ -59,9 +99,9 @@ Check 'and goes back' ([V]::Diff($a, (& $dock)) -lt $wave / 2)
 
 # The island: opens with the mouse, and its button opens the control center.
 $top = { [V]::Grab($mid - 200, $scr.Y, 400, 44) }; $a = & $top; [V]::Slide($mid, 200, $mid, 4); Start-Sleep 2; $open = [V]::Diff($a, (& $top)); Check 'the island opens with the mouse' ($open -gt 25) "$open%"; Shot 'island'
-$r = [V]::Rect([V]::Find('VitraIslandIsland', '')[0]); $panel = $false
+$panel = $false
 foreach ($dx in -99, -60, -130, 60) { [V]::Slide($mid, 20, $mid + $dx, 21); [V]::Click(); if (Wait 3 { [V]::Find('VitraIslandPanel', '').Count -gt 0 }) { $panel = $true; break } }
-Start-Sleep 1; Check 'the control center opens' $panel; Shot 'control-center'; [V]::Keys(27); [V]::To($mid, $scr.Height * .8); [V]::Click(); Start-Sleep 2
+Start-Sleep 1; Check 'the control center opens' $panel; Shot 'control-center'; [V]::Keys(27); [V]::To($mid, $scr.Height * .8); [V]::Click(); Start-Sleep 2; Edge
 
 # The windows: glass, animations, and texts that can be read, with light apps, dark ones, and a dark taskbar with light apps.
 $theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $was = Get-ItemProperty $theme

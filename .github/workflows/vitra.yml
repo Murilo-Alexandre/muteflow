@@ -5,7 +5,7 @@
 name: Vitra
 on:
   push:
-    branches: [main, 'fix/mods-load-everywhere']
+    branches: [main, 'release/**']
     tags: ['v*']
     paths-ignore: ['**.md', 'docs/**', 'assets/**']
   pull_request:
@@ -17,8 +17,28 @@ concurrency:
   cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 jobs:
+  # Exactly this code may have passed everything already, in its branch before coming to main. Then its files, the very ones that
+  # were tried, are the ones published. Only pushes to this repository count, and only runs where nothing failed.
+  tested:
+    runs-on: ubuntu-24.04
+    permissions: { contents: read, actions: read }
+    outputs: { run: '${{ steps.look.outputs.run }}' }
+    steps:
+      - id: look
+        if: github.event_name == 'push'
+        env: { GH_TOKEN: '${{ github.token }}', R: '${{ github.repository }}' }
+        run: |
+          tree=$(gh api "repos/$R/commits/$GITHUB_SHA" --jq .commit.tree.sha)
+          gh api "repos/$R/actions/workflows/vitra.yml/runs?event=push&status=success&per_page=30" --jq '.workflow_runs[] | "\(.id) \(.head_sha)"' | while read -r id sha; do
+            [ "$(gh api "repos/$R/commits/$sha" --jq .commit.tree.sha)" = "$tree" ] || continue
+            [ "$(gh api "repos/$R/actions/runs/$id/artifacts?name=release" --jq '[.artifacts[] | select(.expired | not)] | length')" = 1 ] || continue
+            echo "Passed in run $id"; echo "run=$id" >> "$GITHUB_OUTPUT"; break
+          done
+
   # What people send without code, and what should never be public: says in plain words what is wrong.
   files:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
@@ -26,6 +46,8 @@ jobs:
       - run: python3 tools/check-private.py
 
   app:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: windows-2025
     timeout-minutes: 15
     steps:
@@ -41,6 +63,8 @@ jobs:
           exit $bad
 
   mods:
+    needs: tested
+    if: needs.tested.outputs.run == ''
     runs-on: windows-2025
     strategy:
       fail-fast: false
@@ -141,18 +165,21 @@ jobs:
         with: { edition: '${{ matrix.edition }}', scenario: '${{ matrix.scenario }}', setup: release/Vitra-Setup.exe, feed: release, name: 'windows11-${{ matrix.edition }}-${{ matrix.scenario }}' }
 
   release:
-    if: startsWith(github.ref, 'refs/tags/v')
-    needs: [test, windows11]
+    needs: [tested, test, windows11]
+    if: always() && startsWith(github.ref, 'refs/tags/v') && (needs.tested.outputs.run != '' || (needs.test.result == 'success' && needs.windows11.result == 'success'))
     runs-on: ubuntu-24.04
     permissions:
+      actions: read
       contents: write
       id-token: write
       attestations: write
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: release, path: release }
+        with: { name: release, path: release, run-id: '${{ needs.tested.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - run: cd release; tr -d '\r' < SHA256SUMS.txt | sha256sum -c
+      # The version that the tag says.
+      - run: test "v$(tr -d '\r\n' < VERSION)" = "$GITHUB_REF_NAME"; grep -q "\"$(tr -d '\r\n' < VERSION)\"" release/vitra-update.json
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
@@ -170,7 +197,9 @@ jobs:
 
   # What anybody downloads now: the same bytes, installed again in a new Windows 11; and a 3.0.2 that updates by itself from GitHub.
   published:
-    needs: release
+    needs: [tested, release]
+    if: always() && needs.release.result == 'success'
+    permissions: { contents: read, actions: read }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -179,7 +208,7 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
-        with: { name: release, path: release }
+        with: { name: release, path: release, run-id: '${{ needs.tested.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - run: |
           curl -sSfL --retry 5 -o Vitra-Setup.exe https://github.com/${{ github.repository }}/releases/latest/download/Vitra-Setup.exe
           sha256sum Vitra-Setup.exe release/Vitra-Setup.exe; cmp Vitra-Setup.exe release/Vitra-Setup.exe
