@@ -33,6 +33,7 @@ namespace MuteFlow
                 if (args.Length > 0 && args[0] == "--probe") return RunUi(true, false);
                 if (args.Length > 0 && args[0] == "--startup") return RunUi(false, false);
                 if (args.Length > 0 && args[0] == "--player") return RunUi(false, false, true);
+                if (args.Length > 0 && args[0] == "--music") return RunUi(false, false, false, true);
                 if (args.Length > 0) return Cli.Run(args);
                 return RunUi(false, true);
             }
@@ -43,7 +44,7 @@ namespace MuteFlow
             }
         }
 
-        static int RunUi(bool probe, bool central, bool player = false)
+        static int RunUi(bool probe, bool central, bool player = false, bool music = false)
         {
             bool created;
             using (var mutex = new Mutex(true, probe ? @"Local\MuteFlow-probe" : @"Local\MuteFlow-7E1C2B54", out created))
@@ -63,6 +64,7 @@ namespace MuteFlow
                 using (var audio = new AudioHub())
                 {
                     var host = new AppHost(app, config, audio);
+                    host.KeepMusic = music;
                     app.Startup += delegate
                     {
                         host.Start();

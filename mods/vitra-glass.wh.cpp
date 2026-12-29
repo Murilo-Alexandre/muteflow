@@ -8,6 +8,7 @@
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         *
+// @exclude         windhawk.exe
 // @license         MIT
 // @compilerOptions -ldwmapi -luxtheme -lcomctl32 -lgdi32 -ld2d1 -lmsimg32 -lshcore -lversion -ladvapi32 -lole32 -loleaut32 -lruntimeobject -lpsapi -ffp-exception-behavior=maytrap
 // ==/WindhawkMod==

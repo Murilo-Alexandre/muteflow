@@ -46,10 +46,17 @@ Vidro líquido, porcelana, cromo, ouro, gelo, neon, fogo, tinta, origami, pixels
 - Os efeitos são desenhados em uma janela que não recebe cliques nem foco. O aplicativo só escuta o mouse, sem interceptá-lo, e dorme quando nada se move. Eles pausam em tela cheia e nos aplicativos que você listar.
 - Os cursores funcionam sem o aplicativo aberto; os efeitos precisam dele.
 
+## Ilha
+- O visual de vidro é o padrão. O preset *Original* traz de volta a ilha preta e o player simples.
+- A ordem, a visibilidade e o comportamento de cada item da pílula ficam nas opções da ilha.
+- O botão direito em um item, na pílula ou na central de controle, abre a página dele nas Configurações do Windows: Wi-Fi, Ethernet, hotspot móvel, Bluetooth, som, tela, bateria, notificações, relógio e acessibilidade.
+
 ## Player
 Tocar, pausar, pular, avançar e volume funcionam com qualquer aplicativo que informe ao Windows o que está tocando, navegadores incluídos, sem conta.
 
-Fila, playlists, busca e aparelhos usam a API oficial do Spotify e são opcionais. Precisam de uma conta Premium e de um Client ID seu, criado de graça no [painel de desenvolvedor do Spotify](https://developer.spotify.com/dashboard). A entrada acontece no seu navegador: o aplicativo nunca vê sua senha. A API permite acrescentar à fila, mas não reordenar nem remover. O YouTube não tem API oficial para a fila nem para a reprodução, então fica com os controles comuns.
+O player da própria ilha tem páginas para a fila, as playlists, a busca, as músicas recentes e os aparelhos. O aplicativo do Vitra precisa estar instalado: ele conversa com o Spotify e guarda o acesso, criptografado para o seu usuário do Windows, e a ilha só pede as linhas a ele.
+
+Fila, playlists, busca e aparelhos usam a API oficial do Spotify e são opcionais. Precisam de uma conta Premium e de um Client ID seu, criado de graça no [painel de desenvolvedor do Spotify](https://developer.spotify.com/dashboard). A entrada acontece no seu navegador: o aplicativo nunca vê sua senha. A API permite acrescentar à fila e avançar até uma das músicas dela, mas não reordenar nem remover. Incluir músicas em playlists pede mais uma permissão, que o Spotify pergunta uma única vez no navegador. O YouTube não tem API oficial para a fila nem para a reprodução, então fica com os controles comuns.
 
 ## Compatibilidade
 - Desligue o *Mouse Cursor Themes*, ou outro mod que troque os cursores, enquanto os do Vitra estiverem ligados.

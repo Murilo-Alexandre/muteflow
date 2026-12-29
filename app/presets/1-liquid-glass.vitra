@@ -7,13 +7,17 @@ enabled=1
 appearance.background=liquid
 [Island]
 islandLiquidGlass=1
+islandGlassLight=1
+islandMediaMore=1
+mediaTitle=1
+mediaButtons=1
 [Animations]
 enabled=1
 [Glass]
 effect.type=blur
 effect.opacity=35
 [MuteFlow]
-Style=clean
+Style=liquid
 
 [Cursors]
 cursors.family=liquid

@@ -19,7 +19,9 @@ namespace Vitra.Music
     public sealed class SpotifyException : Exception { public SpotifyException(string m) : base(m) { } }
 
     /// <summary>A song, a playlist or a device, as listed.</summary>
-    public sealed class Entry { public string Id, Uri, Title, Sub, Picture; public bool Active; }
+    public sealed class Entry { public string Id, Uri, Title, Sub, Picture; public bool Active, Mine; }
+    /// <summary>What Spotify plays, and where.</summary>
+    public sealed class NowPlaying { public Entry Song; public string Device, DeviceId; public int Volume; public bool CanVolume; }
 
     /// <summary>
     /// Spotify's official Web API, with the person's own (free to create) client ID and sign-in in the browser
@@ -28,12 +30,17 @@ namespace Vitra.Music
     /// </summary>
     public sealed class Spotify
     {
-        const string Scopes = "user-read-playback-state user-modify-playback-state user-read-recently-played user-library-read user-library-modify playlist-read-private playlist-read-collaborative";
+        const string Scopes = "user-read-playback-state user-modify-playback-state user-read-recently-played user-library-read user-library-modify playlist-read-private playlist-read-collaborative playlist-modify-private playlist-modify-public";
         public const string Redirect = "http://127.0.0.1:8000/vitra";
         readonly string api = "https://api.spotify.com/v1", accounts = "https://accounts.spotify.com", file;
         readonly JavaScriptSerializer json = new JavaScriptSerializer { MaxJsonLength = 16 << 20 };
         readonly SemaphoreSlim one = new SemaphoreSlim(1);
-        string access, refresh;
+        string access, refresh, granted = "", me;
+        static readonly Lazy<Spotify> shared = new Lazy<Spotify>(() => new Spotify());
+        /// <summary>The one everything here uses: each answer may change the sign-in kept, so there can't be two.</summary>
+        public static Spotify Shared { get { return shared.Value; } }
+        /// <summary>Whoever connected before playlists could be changed gave no permission for it.</summary>
+        public bool CanEdit { get { return granted.Contains("playlist-modify-private") && granted.Contains("playlist-modify-public"); } }
         DateTime until;
         CancellationTokenSource signing;
         public Action<string> OpenBrowser = u => Process.Start(new ProcessStartInfo(u) { UseShellExecute = true });
@@ -49,7 +56,7 @@ namespace Vitra.Music
                 if (File.Exists(file))
                 {
                     var p = Encoding.UTF8.GetString(ProtectedData.Unprotect(File.ReadAllBytes(file), null, DataProtectionScope.CurrentUser)).Split('\n');
-                    if (p.Length == 2 && p[0] == ClientId) refresh = p[1];
+                    if (p.Length >= 2 && p[0] == ClientId) { refresh = p[1]; if (p.Length > 2) granted = p[2]; }
                 }
             }
             catch (Exception ex) { Log.Error("Spotify's sign-in", ex); }
@@ -62,12 +69,12 @@ namespace Vitra.Music
         void Keep()
         {
             Directory.CreateDirectory(Path.GetDirectoryName(file));
-            File.WriteAllBytes(file, ProtectedData.Protect(Encoding.UTF8.GetBytes(ClientId + "\n" + refresh), null, DataProtectionScope.CurrentUser));
+            File.WriteAllBytes(file, ProtectedData.Protect(Encoding.UTF8.GetBytes(ClientId + "\n" + refresh + "\n" + granted), null, DataProtectionScope.CurrentUser));
         }
 
         public void SignOut()
         {
-            access = refresh = null;
+            access = refresh = me = null; granted = "";
             try { File.Delete(file); } catch (IOException ex) { Log.Error("Spotify's sign-in", ex); }
         }
 
@@ -144,6 +151,7 @@ namespace Vitra.Music
             until = DateTime.UtcNow.AddSeconds(Num(d, "expires_in", 3600) - 60);
             // Not always there; when it is, the old one stops working.
             if (S(d, "refresh_token") != null) refresh = S(d, "refresh_token");
+            if (S(d, "scope") != null) granted = S(d, "scope");
             Keep();
         }
 
@@ -234,19 +242,78 @@ namespace Vitra.Music
             return Tuple.Create(Song(D(r, "currently_playing")), Songs(L(r, "queue")));
         }
 
+        async Task Me() { if (me == null) me = S(await Call("GET", "/me") as Dictionary<string, object>, "id"); }
+
+        static Entry List(Dictionary<string, object> p, string mine)
+        {
+            var o = D(p, "owner");
+            return new Entry { Id = S(p, "id"), Uri = S(p, "uri"), Title = S(p, "name") ?? "", Sub = S(o, "display_name"), Picture = Small(p), Mine = mine != null && S(o, "id") == mine };
+        }
+        static string Small(Dictionary<string, object> d) { return L(d, "images").Select(i => S(i, "url")).LastOrDefault(); }
+
         public async Task<List<Entry>> Playlists(int from = 0)
         {
-            return L(await Call("GET", "/me/playlists?limit=50&offset=" + from), "items").Where(p => S(p, "uri") != null).Select(p => new Entry
-            {
-                Id = S(p, "id"), Uri = S(p, "uri"), Title = S(p, "name") ?? "", Sub = S(D(p, "owner"), "display_name"),
-                Picture = L(p, "images").Select(i => S(i, "url")).LastOrDefault()
-            }).ToList();
+            await Me();
+            return L(await Call("GET", "/me/playlists?limit=50&offset=" + from), "items").Where(p => S(p, "uri") != null).Select(p => List(p, me)).ToList();
         }
 
-        public async Task<List<Entry>> Playlist(string id, int from = 0)
+        /// <summary>Its songs, fifty at a time, and whether there are more.</summary>
+        public async Task<Tuple<List<Entry>, bool>> Playlist(string id, int from = 0)
         {
-            return Songs(L(await Call("GET", "/playlists/" + E(id) + "/items?limit=100&offset=" + from), "items").Select(i => D(i, "item") ?? D(i, "track")));
+            var r = await Call("GET", "/playlists/" + E(id) + "/items?limit=50&offset=" + from);
+            return Tuple.Create(Songs(L(r, "items").Select(i => D(i, "item") ?? D(i, "track"))), S(r as Dictionary<string, object>, "next") != null);
         }
+
+        public async Task<Tuple<List<Entry>, bool>> LikedSongs(int from = 0)
+        {
+            var r = await Call("GET", "/me/tracks?limit=50&offset=" + from);
+            return Tuple.Create(Songs(L(r, "items").Select(i => D(i, "track"))), S(r as Dictionary<string, object>, "next") != null);
+        }
+
+        static Entry Disc(Dictionary<string, object> a)
+        {
+            string year = S(a, "release_date"), who = string.Join(", ", L(a, "artists").Select(x => S(x, "name")));
+            return new Entry { Id = S(a, "id"), Uri = S(a, "uri"), Title = S(a, "name") ?? "", Sub = who + (year == null || year.Length < 4 ? "" : " · " + year.Substring(0, 4)), Picture = Small(a) };
+        }
+
+        public async Task<List<Entry>> Album(string id)
+        {
+            var a = await Call("GET", "/albums/" + E(id)) as Dictionary<string, object>; string pic = Small(a);
+            var l = Songs(L(D(a, "tracks"), "items")); foreach (var e in l) e.Picture = pic;
+            return l;
+        }
+
+        public async Task<List<Entry>> Artist(string id)
+        {
+            return L(await Call("GET", "/artists/" + E(id) + "/albums?include_groups=album,single&limit=10"), "items").Where(a => S(a, "id") != null).Select(Disc).ToList();
+        }
+
+        /// <summary>Songs, artists, albums and playlists, in this order.</summary>
+        public async Task<List<Entry>[]> SearchAll(string text)
+        {
+            await Me();
+            var r = await Call("GET", "/search?type=track,artist,album,playlist&limit=6&q=" + E(text.Length > 250 ? text.Substring(0, 250) : text));
+            return new[]
+            {
+                Songs(L(D(r, "tracks"), "items")),
+                L(D(r, "artists"), "items").Where(a => S(a, "id") != null).Take(4).Select(a => new Entry { Id = S(a, "id"), Uri = S(a, "uri"), Title = S(a, "name") ?? "", Sub = Lang.T("Artist", "Artista"), Picture = Small(a) }).ToList(),
+                L(D(r, "albums"), "items").Where(a => S(a, "id") != null).Take(4).Select(Disc).ToList(),
+                L(D(r, "playlists"), "items").Where(a => S(a, "id") != null).Take(4).Select(p => List(p, me)).ToList()
+            };
+        }
+
+        public async Task<NowPlaying> Now()
+        {
+            var r = await Call("GET", "/me/player") as Dictionary<string, object>; var d = D(r, "device"); var song = D(r, "item");
+            return new NowPlaying { Song = song == null ? null : Song(song), Device = S(d, "name"), DeviceId = S(d, "id"), Volume = (int)Num(d, "volume_percent", 0), CanVolume = true.Equals(V(d, "supports_volume")) };
+        }
+
+        public Task Volume(int percent) { return Call("PUT", "/me/player/volume?volume_percent=" + percent); }
+        public Task Shuffle(bool on) { return Call("PUT", "/me/player/shuffle?state=" + (on ? "true" : "false")); }
+        /// <summary>To a song of the queue: Spotify has no way there but going past the ones before it.</summary>
+        public async Task Jump(int songs) { for (int i = 0; i < songs; i++) { if (i > 0) await Task.Delay(180); await Call("POST", "/me/player/next"); } }
+        public Task AddTo(string playlist, string uri) { return Call("POST", "/playlists/" + E(playlist) + "/items", new { uris = new[] { uri } }); }
+        public Task RemoveFrom(string playlist, string uri) { return Call("DELETE", "/playlists/" + E(playlist) + "/items", new { items = new[] { new { uri = uri } } }); }
 
         public async Task<List<Entry>> Recent()
         {
@@ -267,10 +334,24 @@ namespace Vitra.Music
         public Task UseDevice(string id) { return Call("PUT", "/me/player", new { device_ids = new[] { id } }); }
         public Task Enqueue(string uri) { return Call("POST", "/me/player/queue?uri=" + E(uri)); }
         /// <summary>One song, or one inside a playlist (`context`), which then goes on from it.</summary>
+        public Task PlayThese(string[] uris) { return Start(new { uris = uris }); }
         public Task Play(string uri, string context = null)
         {
-            return context == null ? Call("PUT", "/me/player/play", new { uris = new[] { uri } })
-                : uri == null ? Call("PUT", "/me/player/play", new { context_uri = context }) : Call("PUT", "/me/player/play", new { context_uri = context, offset = new { uri = uri } });
+            return Start(context == null ? new { uris = new[] { uri } } : uri == null ? (object)new { context_uri = context } : new { context_uri = context, offset = new { uri = uri } });
+        }
+
+        async Task Start(object what)
+        {
+            string on = "";
+            // Nothing in use: this computer's own Spotify, when it's open. Never another device on its own.
+            var all = await Call("GET", "/me/player/devices");
+            var open = L(all, "devices").ToList();
+            if (!open.Any(d => true.Equals(V(d, "is_active"))))
+            {
+                var here = open.FirstOrDefault(d => string.Equals(S(d, "name"), Environment.MachineName, StringComparison.OrdinalIgnoreCase));
+                if (here != null) on = "?device_id=" + E(S(here, "id"));
+            }
+            await Call("PUT", "/me/player/play" + on, what);
         }
         public async Task<bool> Liked(string uri)
         {

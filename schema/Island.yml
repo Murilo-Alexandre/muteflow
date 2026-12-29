@@ -1,11 +1,11 @@
 - Glass:
-  - islandLiquidGlass: false
+  - islandLiquidGlass: true
     $name: "Glass: see-through and blurred, with a bright edge (Windows' blur: needs its transparency effects)"
     $name:pt-BR: "Vidro: transparente e desfocado, com borda de luz (desfoque do Windows: precisa dos efeitos de transparência dele)"
   - islandGlassTranslucent: false
     $name: "Translucent glass: a lighter tint and livelier colors"
     $name:pt-BR: "Vidro translúcido: tinta mais leve e cores mais vivas"
-  - islandGlassLight: false
+  - islandGlassLight: true
     $name: "Light and shadow like macOS 27"
     $name:pt-BR: "Luz e sombra como no macOS 27"
   - islandGlassBlur: 0
@@ -433,7 +433,7 @@
   - islandBattery: true
     $name: "Battery"
     $name:pt-BR: "Bateria"
-  - islandBatteryPercent: false
+  - islandBatteryPercent: true
     $name: "Battery percentage beside its icon"
     $name:pt-BR: "Porcentagem da bateria ao lado do ícone"
   - islandBatteryInside: false
@@ -749,7 +749,7 @@
   - islandActionPages: false
     $name: "Right click opens Windows' page"
     $name:pt-BR: "Clique direito abre a página do Windows"
-  - pillNetwork: false
+  - pillNetwork: true
     $name: "Wi-Fi / network"
     $name:pt-BR: "Wi-Fi / rede"
   - pillBluetooth: false
@@ -873,10 +873,10 @@
   - islandMedia: true
     $name: "What's playing"
     $name:pt-BR: "O que está tocando"
-  - islandMediaAlways: false
+  - islandMediaAlways: true
     $name: "Always on the pill, even with nothing playing"
     $name:pt-BR: "Sempre na pílula, mesmo sem nada tocando"
-  - mediaButtons: false
+  - mediaButtons: true
     $name: "Media buttons on the pill"
     $name:pt-BR: "Botões de mídia na pílula"
   - islandMediaPlayOnly: false
@@ -886,7 +886,7 @@
     $name: "Media buttons size"
     $name:pt-BR: "Tamanho dos botões de mídia"
     $range: 100 200 10
-  - mediaTitle: false
+  - mediaTitle: true
     $name: "Cover and title on the pill"
     $name:pt-BR: "Capa e título na pílula"
   - islandMediaCoverOnly: false
@@ -925,8 +925,8 @@
     $name: "Volume and mixer in the panel"
     $name:pt-BR: "Volume e mixer no painel"
   - islandMediaMore: true
-    $name: "Player: button for the queue, playlists and search"
-    $name:pt-BR: "Player: botão da fila, playlists e busca"
+    $name: "Player: Spotify's queue, playlists, search, recent songs and devices"
+    $name:pt-BR: "Player: fila, playlists, busca, recentes e aparelhos do Spotify"
   - islandMediaPanelPillSwitches: true
     $name: "Pill switches in the panel"
     $name:pt-BR: "Chaves da pílula no painel"

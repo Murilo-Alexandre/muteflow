@@ -45,7 +45,7 @@ namespace Vitra
             { "Adicionar widget", "Add a widget" }, { "Quais saídas aparecem no painel (e em “Ativar/Desativar todos”).", "Which outputs show in the panel (and in “Turn all on/off”)." },
             { "Geral", "General" }, { "Abre os widgets ao entrar na sua conta", "Opens the widgets when you sign in" },
             { "MuteFlow · ativa/desativa saídas de áudio como “Permitir / Não permitir” do Windows", "MuteFlow · turns audio outputs on and off, like “Allow / Don't allow” in Windows" },
-            { "Padrão, ciano", "Default, cyan" }, { "Violeta intenso", "Deep violet" }, { "Champanhe", "Champagne" }, { "Sofisticado", "Refined" },
+            { "Padrão, ciano", "Default, cyan" }, { "Violeta intenso", "Deep violet" }, { "Vidro, azul da ilha", "Glass, the island's blue" }, { "Champanhe", "Champagne" }, { "Sofisticado", "Refined" },
             { "Fluxo", "Flow" }, { "Tesoura", "Scissors" }, { "Eco", "Echo" }, { "Sutil", "Subtle" }, { "Ondas recolhem, o X gira", "Waves fold, the X spins" },
             { "As ondas viram o X", "The waves become the X" }, { "Eco ao ativar", "Echo when turned on" }, { "Calma, sem molas", "Calm, no springs" },
             { "Ativar todos", "Turn all on" }, { "Desativar todos", "Turn all off" }, { "Central Vitra", "Vitra center" },

@@ -3327,8 +3327,10 @@ próprias licenças (acima).
 #include <cwctype>
 #include <functional>
 #include <limits>
+#include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -5660,9 +5662,28 @@ UINT StoredTaskbarEdge() {
 std::atomic<UINT> g_seenTaskbarEdge{UINT_MAX};
 
 // The edge last seen, or the stored one before it's been seen.
+UINT RectSide(const RECT& rect, const RECT& monitor);
 UINT KnownTaskbarEdge() {
     const UINT seen = g_seenTaskbarEdge.load(std::memory_order_relaxed);
-    return seen != UINT_MAX ? seen : StoredTaskbarEdge();
+    const UINT edge = seen != UINT_MAX ? seen : StoredTaskbarEdge();
+    // (What's stored can be of before it was moved: an edge the taskbar's
+    // shape doesn't fit isn't its own. The island took a hidden taskbar for
+    // one as wide as the screen on its right, and stayed on the left.)
+    RECT rect;
+    HWND taskbar = FindTaskbarWnd();
+    if (taskbar && GetWindowRect(taskbar, &rect)) {
+        const LONG width = rect.right - rect.left;
+        const LONG height = rect.bottom - rect.top;
+        const bool upright = edge == ABE_LEFT || edge == ABE_RIGHT;
+        if (upright ? width > height * 2 : height > width * 2) {
+            MONITORINFO info{sizeof(info)};
+            if (GetMonitorInfo(MonitorFromRect(&rect, MONITOR_DEFAULTTONEAREST),
+                               &info)) {
+                return RectSide(rect, info.rcMonitor);
+            }
+        }
+    }
+    return edge;
 }
 
 // The edge of `monitor` a taskbar at `rect` is on, also while it's hidden
@@ -49975,6 +49996,191 @@ void ShowIslandNotice(WCHAR glyph,
                       const std::wstring& title,
                       const std::wstring& text);
 
+// The menu of a right click: the pages of Windows' Settings about what was
+// clicked, and the island's own. On a thread of its own, with a window that
+// takes the focus while it's open.
+constexpr UINT WM_APP_VITRA_MENU = WM_APP + 177;
+constexpr int kMenuIslandSettings = 1;
+constexpr int kMenuNotificationOptions = 2;
+struct WindowsPage {
+    std::wstring text;
+    std::wstring uri;
+    // Or something of the island's (see WM_APP_VITRA_MENU).
+    int action = 0;
+};
+struct WindowsMenu {
+    std::vector<WindowsPage> pages;
+    POINT at{};
+    HWND island = nullptr;
+    bool dark = true;
+};
+std::atomic<HWND> g_windowsMenu{nullptr};
+
+DWORD WINAPI WindowsMenuProc(void* parameter) {
+    std::unique_ptr<WindowsMenu> menu(static_cast<WindowsMenu*>(parameter));
+    const HRESULT com = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    SetThreadDpiAwarenessContext(DPI_AWARENESS_CONTEXT_PER_MONITOR_AWARE_V2);
+    // Dark or light like the island (uxtheme's, by number).
+    if (HMODULE uxtheme = GetModuleHandle(L"uxtheme.dll")) {
+        using SetMode_t = int(WINAPI*)(int);
+        using Flush_t = void(WINAPI*)();
+        if (auto mode = (SetMode_t)GetProcAddress(uxtheme, MAKEINTRESOURCEA(135))) {
+            mode(menu->dark ? 2 : 3);
+        }
+        if (auto flush = (Flush_t)GetProcAddress(uxtheme, MAKEINTRESOURCEA(136))) {
+            flush();
+        }
+    }
+    HWND window = CreateWindowEx(WS_EX_TOOLWINDOW | WS_EX_TOPMOST, L"STATIC",
+                                 nullptr, WS_POPUP, menu->at.x, menu->at.y, 0, 0,
+                                 nullptr, nullptr, nullptr, nullptr);
+    HMENU popup = CreatePopupMenu();
+    if (window && popup) {
+        for (size_t i = 0; i < menu->pages.size(); i++) {
+            const WindowsPage& page = menu->pages[i];
+            if (page.text.empty()) {
+                AppendMenu(popup, MF_SEPARATOR, 0, nullptr);
+            } else {
+                AppendMenu(popup, MF_STRING, i + 1, page.text.c_str());
+            }
+        }
+        const HWND from = GetForegroundWindow();
+        g_windowsMenu = window;
+        SetForegroundWindow(window);
+        const int chosen = TrackPopupMenuEx(
+            popup, TPM_RETURNCMD | TPM_NONOTIFY | TPM_RIGHTBUTTON | TPM_CENTERALIGN,
+            menu->at.x, menu->at.y, window, nullptr);
+        // The panel it was opened from stayed open: it has the focus again,
+        // or closes with what was chosen (or clicked instead).
+        if (chosen <= 0 && GetForegroundWindow() == window) {
+            SetForegroundWindow(from);
+        } else {
+            PostMessage(menu->island, WM_APP_VITRA_MENU, 0, 0);
+        }
+        g_windowsMenu = nullptr;
+        if (chosen > 0) {
+            const WindowsPage& page = menu->pages[chosen - 1];
+            if (page.action) {
+                PostMessage(menu->island, WM_APP_VITRA_MENU, page.action, 0);
+            } else {
+                OpenUri(page.uri.c_str());
+            }
+        }
+    }
+    if (popup) {
+        DestroyMenu(popup);
+    }
+    if (window) {
+        DestroyWindow(window);
+    }
+    if (SUCCEEDED(com)) {
+        CoUninitialize();
+    }
+    return 0;
+}
+
+void ShowWindowsMenu(HWND island, POINT at, std::vector<WindowsPage> pages, bool dark) {
+    if (pages.empty() || g_windowsMenu) {
+        return;
+    }
+    auto menu = std::make_unique<WindowsMenu>(std::move(pages), at, island, dark);
+    if (HANDLE thread = CreateThread(nullptr, 0, WindowsMenuProc, menu.get(), 0, nullptr)) {
+        menu.release();
+        CloseHandle(thread);
+    }
+}
+
+// What each part of the island is about, in Windows' Settings.
+enum class PagesOf {
+    Network, Wifi, Ethernet, Bluetooth, Hotspot, Airplane, MobileData, Sound,
+    Mixer, Microphone, Display, NightLight, Project, Colors, Battery,
+    Notifications, Clock, Accessibility, Captions, Keyboard, Privacy, Updates,
+    Island };
+std::vector<WindowsPage> WindowsPages(PagesOf about) {
+    std::vector<WindowsPage> pages;
+    auto add = [&](PCWSTR english, PCWSTR portuguese, PCWSTR uri) {
+        pages.push_back({Tr(english, portuguese), uri});
+    };
+    const auto wifi = [&] { add(L"Wi-Fi settings", L"Configurações de Wi-Fi", L"ms-settings:network-wifi"); };
+    const auto ethernet = [&] { add(L"Ethernet settings", L"Configurações de Ethernet", L"ms-settings:network-ethernet"); };
+    const auto bluetooth = [&] { add(L"Bluetooth and devices", L"Bluetooth e dispositivos", L"ms-settings:bluetooth"); };
+    const auto hotspot = [&] { add(L"Mobile hotspot settings", L"Configurações do hotspot móvel", L"ms-settings:network-mobilehotspot"); };
+    const auto display = [&] { add(L"Display settings", L"Configurações de tela e brilho", L"ms-settings:display"); };
+    const auto night = [&] { add(L"Night light settings", L"Configurações da luz noturna", L"ms-settings:nightlight"); };
+    const auto sound = [&] { add(L"Sound settings", L"Configurações de som", L"ms-settings:sound"); };
+    const auto mixer = [&] { add(L"Volume mixer", L"Mixer de volume", L"ms-settings:apps-volume"); };
+    const auto line = [&] { pages.push_back({}); };
+    switch (about) {
+        case PagesOf::Network:
+            wifi(); ethernet(); hotspot(); bluetooth(); line();
+            add(L"Network and internet", L"Rede e internet", L"ms-settings:network-status");
+            break;
+        case PagesOf::Wifi: wifi(); break;
+        case PagesOf::Ethernet: ethernet(); break;
+        case PagesOf::Bluetooth: bluetooth(); break;
+        case PagesOf::Hotspot: hotspot(); break;
+        case PagesOf::Airplane:
+            add(L"Airplane mode settings", L"Configurações do modo avião", L"ms-settings:network-airplanemode");
+            break;
+        case PagesOf::MobileData:
+            add(L"Mobile data settings", L"Configurações de dados móveis", L"ms-settings:network-cellular");
+            break;
+        case PagesOf::Sound:
+            sound(); mixer();
+            add(L"All sound devices", L"Todos os dispositivos de som", L"ms-settings:sound-devices");
+            break;
+        case PagesOf::Mixer: mixer(); sound(); break;
+        case PagesOf::Microphone:
+            sound();
+            add(L"Microphone privacy", L"Privacidade do microfone", L"ms-settings:privacy-microphone");
+            break;
+        case PagesOf::Display: display(); night(); break;
+        case PagesOf::NightLight: night(); display(); break;
+        case PagesOf::Project:
+            display();
+            add(L"Cast to a device", L"Transmitir para um dispositivo", L"ms-settings-connectabledevices:devicediscovery");
+            break;
+        case PagesOf::Colors:
+            add(L"Color settings", L"Configurações de cores", L"ms-settings:colors");
+            break;
+        case PagesOf::Battery:
+            add(L"Power and battery", L"Energia e bateria", L"ms-settings:powersleep");
+            break;
+        case PagesOf::Notifications:
+            pages.push_back({Tr(L"Notification options here", L"Opções de notificação da ilha"), L"", kMenuNotificationOptions});
+            line();
+            add(L"Windows notifications", L"Notificações do Windows", L"ms-settings:notifications");
+            add(L"Focus", L"Foco", L"ms-settings:quiethours");
+            break;
+        case PagesOf::Clock:
+            add(L"Date and time", L"Data e hora", L"ms-settings:dateandtime");
+            add(L"Language and region", L"Idioma e região", L"ms-settings:regionlanguage");
+            break;
+        case PagesOf::Accessibility:
+            add(L"Accessibility settings", L"Configurações de acessibilidade", L"ms-settings:easeofaccess");
+            break;
+        case PagesOf::Captions:
+            add(L"Caption settings", L"Configurações de legendas", L"ms-settings:easeofaccess-closedcaptioning");
+            break;
+        case PagesOf::Keyboard:
+            add(L"Language and keyboard", L"Idioma e teclado", L"ms-settings:regionlanguage");
+            add(L"Typing", L"Digitação", L"ms-settings:typing");
+            break;
+        case PagesOf::Privacy:
+            add(L"Privacy and security", L"Privacidade e segurança", L"ms-settings:privacy");
+            break;
+        case PagesOf::Updates:
+            add(L"Windows Update", L"Windows Update", L"ms-settings:windowsupdate");
+            break;
+        case PagesOf::Island: break;
+    }
+    if (!pages.empty()) {
+        line();
+    }
+    pages.push_back({Tr(L"Island settings", L"Configurações da ilha"), L"", kMenuIslandSettings});
+    return pages;
+}
+
 // Settings' Night light page, with a notice saying why: always when there's
 // no record to switch (`always`), otherwise once, the first time it's
 // switched before it was set up there.
@@ -61357,6 +61563,7 @@ LRESULT Panel::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
             // taking it back): it stays until the mouse goes away, while
             // that window covers its monitor (see KeptTick).
             if (LOWORD(wParam) == WA_INACTIVE && !m_dialogShown &&
+                !g_windowsMenu &&
                 !StaysWhenDeactivated()) {
                 if (FocusTakenWithoutClick()) {
                     m_keptWithoutFocus = true;
@@ -73566,8 +73773,8 @@ const IslandPrefInfo kIslandPrefs[] = {
     {IslandPref::Expand, L"islandExpand", 0xE8A7, L"How the island opens",
      L"Como a ilha se expande"},
     {IslandPref::MediaMore, L"islandMediaMore", 0xE93C,
-     L"Player: button for the queue, playlists and search",
-     L"Player: botão da fila, playlists e busca"},
+     L"Player: Spotify's queue, playlists, search, recent songs and devices",
+     L"Player: fila, playlists, busca, recentes e aparelhos do Spotify"},
 };
 
 // The groups of items on the pill, which can be put in another order in the
@@ -73956,6 +74163,38 @@ PCWSTR PillActionPage(ControlId id) {
             return L"ms-settings:easeofaccess";
         default:
             return nullptr;
+    }
+}
+
+// What a control is about, for its right click.
+PagesOf PagesOfControl(ControlId id) {
+    switch (id) {
+        case ControlId::Network: return PagesOf::Network;
+        case ControlId::Bluetooth: return PagesOf::Bluetooth;
+        case ControlId::DoNotDisturb:
+        case ControlId::Notifications: return PagesOf::Notifications;
+        case ControlId::NightLight: return PagesOf::NightLight;
+        case ControlId::Hotspot: return PagesOf::Hotspot;
+        case ControlId::Airplane: return PagesOf::Airplane;
+        case ControlId::MobileData: return PagesOf::MobileData;
+        case ControlId::Project:
+        case ControlId::Cast: return PagesOf::Project;
+        case ControlId::Captions: return PagesOf::Captions;
+        case ControlId::Accessibility: return PagesOf::Accessibility;
+        case ControlId::DarkMode: return PagesOf::Colors;
+        case ControlId::Display: return PagesOf::Display;
+        case ControlId::Sound: return PagesOf::Sound;
+        case ControlId::Media: return PagesOf::Mixer;
+        case ControlId::Battery:
+        case ControlId::PowerMode: return PagesOf::Battery;
+        case ControlId::Microphone: return PagesOf::Microphone;
+        case ControlId::KeyboardLanguage:
+        case ControlId::OnScreenKeyboard:
+        case ControlId::TouchKeyboard: return PagesOf::Keyboard;
+        case ControlId::Calendar: return PagesOf::Clock;
+        case ControlId::Privacy: return PagesOf::Privacy;
+        case ControlId::Updates: return PagesOf::Updates;
+        default: return PagesOf::Island;
     }
 }
 
@@ -74358,10 +74597,29 @@ std::vector<PillGroup> DecodePillOrder(std::wstring_view text) {
     return order;
 }
 
+// The order until another one is chosen: what's open and the tray, the
+// controls, the notifications, what's playing, and after a line the battery
+// and the clock, which ends it.
+std::vector<PillGroup> VitraPillOrder() {
+    constexpr PillGroup kLast[] = {
+        PillGroup::Bell,         PillGroup::Media,
+        PillGroup::MediaTitle,   PillGroup::MediaButtons,
+        PillGroup::Lyrics,       (PillGroup)kPillGroups,
+        PillGroup::Pet,          PillGroup::Battery,
+        PillGroup::Clock};
+    std::vector<PillGroup> order = DecodePillOrder({});
+    std::erase_if(order, [&](PillGroup group) {
+        return std::find(std::begin(kLast), std::end(kLast), group) !=
+               std::end(kLast);
+    });
+    order.insert(order.end(), std::begin(kLast), std::end(kLast));
+    return order;
+}
+
 void LoadPillOrder() {
-    g_pillOrder =
-        DecodePillOrder(GetWholeStringValue(
-            L"islandOrder", kPillGroups + kMaxPillSeparators + 1));
+    const std::wstring kept = GetWholeStringValue(
+        L"islandOrder", kPillGroups + kMaxPillSeparators + 1);
+    g_pillOrder = kept.empty() ? VitraPillOrder() : DecodePillOrder(kept);
 }
 
 void SavePillOrder() {
@@ -78095,6 +78353,7 @@ class ControlPanel : public Panel {
     bool OnMouseMove(POINT pt) override;
     bool OnMouseLeave() override;
     bool OnMouseDown(POINT pt) override;
+    bool OnOtherButton(UINT msg, POINT pt) override;
     bool OnMouseUp(POINT pt) override;
     bool OnWheel(int delta) override;
     bool OnKey(WPARAM key) override;
@@ -82278,6 +82537,10 @@ class MediaPanel : public Panel {
     }
     // Called every second while open, for the timeline and audio sessions.
     void Refresh() {
+        if (IsOpen() && InPages()) {
+            RequestFrame();
+            return;
+        }
         if (IsOpen()) {
             // Keep a dragged row's identity and interfaces until release.
             if (m_dragging == Part::None && !m_press.held &&
@@ -82294,6 +82557,7 @@ class MediaPanel : public Panel {
     bool DeferInputDraw() const override { return true; }
     void OnDestroy() override {
         m_volumeWriter.Stop();
+        m_music = nullptr;
         m_thumbnail = nullptr;
         m_previousThumbnail = nullptr;
         m_artShade = nullptr;
@@ -82318,8 +82582,12 @@ class MediaPanel : public Panel {
     bool OnMouseDown(POINT pt) override;
     bool OnMouseUp(POINT pt) override;
     bool OnWheel(int delta) override;
+    bool OnKey(WPARAM key) override;
+    bool OnChar(WCHAR c) override;
+    bool OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam) override;
     bool AnimateContents(double dt) override;
     void OnCaptureLost() override {
+        DropPagesDrag();
         m_dragging = Part::None;
         m_dragApp = -1;
         m_press.Release();
@@ -82330,6 +82598,31 @@ class MediaPanel : public Panel {
     }
 
    private:
+    // Spotify's pages (see MusicPages): the strip that goes between them is
+    // under the player; on one of them, the player is a row at the top.
+    std::shared_ptr<struct MusicPages> m_music;
+    bool PagesOn() const;
+    bool InPages() const;
+    void ShowPage(int page, const struct MusicRow* row = nullptr);
+    bool PageBack();
+    void AskPage(bool again);
+    void AskMusic(const std::wstring& ask, bool action);
+    void AskNow();
+    void ReadPage(const std::wstring& answer, bool added);
+    void PageToast(const std::wstring& text);
+    float LayoutStrip(float y);
+    void LayoutPages();
+    float PanelLimit() const;
+    int PageHit(POINT pt) const;
+    void PageClick(int hit);
+    void DropPagesDrag();
+    void DrawStrip(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush);
+    void DrawPages(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush,
+                   ID2D1Bitmap* cover);
+    void DrawToast(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush);
+    bool PagesMove(POINT pt);
+    bool PagesDown(POINT pt);
+    bool PagesUp(POINT pt);
     enum class Part {
         None,
         Previous,
@@ -129793,7 +130086,8 @@ void ControlPanel::DrawTile(ID2D1RenderTarget* target,
     const float textLeft = center.x + circle + std::round(9 * s);
     const float middle = (rect.top + rect.bottom) / 2;
     // Long names scroll (under the mouse) instead of being cut.
-    brush->SetColor(white ? Accent(1) : Fg(0.95f));
+    (void)white;
+    brush->SetColor(Fg(0.95f));
     DrawMarquee(target, brush, title, m_titleFormat.get(),
                 {textLeft, middle - std::round(17 * s),
                  rect.right - std::round(8 * s), middle});
@@ -129848,6 +130142,41 @@ void ControlPanel::DrawMarquee(ID2D1RenderTarget* target,
             {text, format, format->GetFontSize(), height, layout, textWidth});
     }
     float x = rect.left;
+    // A little too long: a little smaller, whole.
+    constexpr float kMostSqueezed = 0.78f;
+    if (textWidth > width && textWidth * kMostSqueezed <= width) {
+        const float k = width / textWidth;
+        D2D1_MATRIX_3X2_F was;
+        target->GetTransform(&was);
+        target->SetTransform(
+            D2D1::Matrix3x2F::Scale(
+                k, k, {rect.left, rect.top + height * 0.58f}) *
+            *D2D1::Matrix3x2F::ReinterpretBaseType(&was));
+        target->DrawTextLayout({x, rect.top}, layout.get(), brush,
+                               D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+        target->SetTransform(was);
+        return;
+    }
+    // Much too long: its end fades until the mouse is on it.
+    if (textWidth > width && !ScrollsHere(target, rect)) {
+        const D2D1_COLOR_F ink = brush->GetColor();
+        const D2D1_GRADIENT_STOP ends[] = {
+            {0, ink}, {1, {ink.r, ink.g, ink.b, 0}}};
+        winrt::com_ptr<ID2D1GradientStopCollection> stops;
+        winrt::com_ptr<ID2D1LinearGradientBrush> fading;
+        if (SUCCEEDED(target->CreateGradientStopCollection(ends, 2,
+                                                           stops.put())) &&
+            SUCCEEDED(target->CreateLinearGradientBrush(
+                {{rect.right - std::round(22 * m_scale), 0}, {rect.right, 0}},
+                {brush->GetOpacity(), D2D1::Matrix3x2F::Identity()},
+                stops.get(), fading.put()))) {
+            target->PushAxisAlignedClip(rect, D2D1_ANTIALIAS_MODE_ALIASED);
+            target->DrawTextLayout({x, rect.top}, layout.get(), fading.get(),
+                                   D2D1_DRAW_TEXT_OPTIONS_NO_SNAP);
+            target->PopAxisAlignedClip();
+            return;
+        }
+    }
     if (textWidth <= width) {
         if (centered) {
             x += (width - textWidth) / 2;
@@ -137910,6 +138239,49 @@ bool ToggleIslandQuiet(bool on) {
     return true;
 }
 
+// A right click on a control: its pages in Windows' Settings.
+bool ControlPanel::OnOtherButton(UINT msg, POINT pt) {
+    if (msg != WM_RBUTTONUP || m_windowed || m_editing) {
+        return false;
+    }
+    PagesOf about = PagesOf::Island;
+    switch (m_view) {
+        case View::Main:
+            for (const auto& [id, rect] : m_controlRects) {
+                if (PointInRect(pt, rect)) {
+                    about = PagesOfControl(id);
+                    break;
+                }
+            }
+            break;
+        case View::Wifi: {
+            const Hit hit = HitTest(pt);
+            about = hit.part == Part::HotspotToggle    ? PagesOf::Hotspot
+                    : hit.part == Part::AirplaneToggle ? PagesOf::Airplane
+                                                       : PagesOf::Network;
+            break;
+        }
+        case View::Bluetooth: about = PagesOf::Bluetooth; break;
+        case View::Settings: return false;
+        default: {
+            const Hit hit = HitTest(pt);
+            about = hit.part == Part::AppIcon || hit.part == Part::AppSlider ||
+                            hit.part == Part::Output
+                        ? PagesOf::Mixer
+                    : hit.part == Part::HotspotName || hit.part == Part::HotspotSave
+                        ? PagesOf::Hotspot
+                    : hit.part == Part::AccessibilityRow ? PagesOf::Accessibility
+                    : hit.part == Part::ProjectRow       ? PagesOf::Project
+                    : hit.part == Part::PowerPlanRow     ? PagesOf::Battery
+                                                         : PagesOf::Island;
+        }
+    }
+    POINT at;
+    GetCursorPos(&at);
+    ShowWindowsMenu(g_islandWnd, at, WindowsPages(about), Fg(1).r > 0.5f);
+    return false;
+}
+
 bool ControlPanel::OnMouseUp(POINT pt) {
     if (m_barDrag) {
         m_barDrag = 0;
@@ -143998,6 +144370,260 @@ void OpenWindowsMixer() {
 constexpr float kMediaWidth = 400;
 constexpr WCHAR kMediaAutomaticGlyph = 0xE8B1;  // Shuffle: Windows picks the source.
 
+////////////////////////////////////////////////////////////////////////////////
+// Spotify's pages in the media panel: the queue, the playlists, the search,
+// what was heard and the devices, one at a time under a small player, with a
+// way back. Vitra's app talks to Spotify and keeps its sign-in: here only
+// questions go to it, by a pipe of the user's (see MusicService.cs), one line
+// with a verb and its values, tabs between them, and rows come back.
+
+constexpr UINT WM_APP_MUSIC_ANSWER = WM_APP + 178;
+constexpr UINT_PTR kMusicSearchTimer = 0x4D62;
+constexpr UINT_PTR kMusicAgainTimer = 0x4D63;
+constexpr UINT_PTR kMusicPictureTimer = 0x4D64;
+
+struct MusicRow {
+    // head, playing, queued, song, liked, playlist, artist, album, device,
+    // target (a playlist to add to), foot.
+    std::wstring kind, id, uri, title, sub, picture;
+    bool active = false, mine = false;
+    D2D1_RECT_F rect{};
+    bool IsSong() const {
+        return kind == L"playing" || kind == L"queued" || kind == L"song";
+    }
+    bool IsList() const {
+        return kind == L"playlist" || kind == L"album" || kind == L"artist" ||
+               kind == L"liked";
+    }
+    bool Takes() const { return kind != L"head" && kind != L"playing"; }
+};
+
+struct MusicJob {
+    HWND window;
+    std::wstring ask, answer;
+    // An answer asked for before another page was opened isn't shown.
+    unsigned serial;
+    bool action;
+    bool added;
+};
+
+struct MusicPages {
+    enum Page { Now, Queue, Playlists, Search, Recent, Devices, List, Pick };
+    static constexpr int kTabs = 6;
+    // What the mouse can be on: a tab, then these, then the rows (their
+    // place times 8, plus 0 for the row or 1 to 4 for its buttons).
+    enum Hit {
+        Nothing = -1,
+        Heart = kTabs,
+        Back,
+        PlayAll,
+        MixAll,
+        SearchBox,
+        Button,
+        Previous,
+        PlayPause,
+        Next,
+        Mini,
+        Volume,
+        Rows = 100
+    };
+    struct Place {
+        int page = Now;
+        MusicRow of;
+        double scroll = 0;
+    };
+    std::vector<Place> stack{Place{}};
+    const Place& At() const { return stack.back(); }
+
+    std::vector<MusicRow> rows;
+    // The last answers, shown at once while they are asked for again.
+    std::map<std::wstring, std::wstring> kept;
+    int more = -1;
+    bool loading = false;
+    // Instead of rows: what is wrong, and what its button does ("connect",
+    // "permit", "again" or nothing).
+    std::wstring message, remedy;
+    unsigned serial = 0;
+
+    // Of the song now (from Spotify): whether it's liked (-1 not known), and
+    // the device's volume.
+    std::wstring song, device;
+    int liked = -1, volume = 0;
+    bool canVolume = false, dragging = false;
+
+    std::wstring query;
+    TextEdit queryEdit;
+
+    D2D1_RECT_F tabs[kTabs]{};
+    D2D1_RECT_F heart{}, back{}, playAll{}, mixAll{}, title{}, searchBox{},
+        button{}, list{}, volumeBar{}, mini{};
+    float stripBottom = 0;
+    int hover = Nothing, pressed = Nothing;
+    SmoothScroll scroll;
+    double slide = 0, slideVelocity = 0;
+    std::wstring toast;
+    double toastUntil = 0, toastShown = 0, toastVelocity = 0;
+
+    ThumbnailCache covers;
+    std::set<std::wstring> here;
+    int pictureTries = 0;
+    // The texts of the rows shown, cut with "..." where their room ends.
+    struct Cut {
+        winrt::com_ptr<IDWriteTextLayout> layout;
+        float room;
+        IDWriteTextFormat* format;
+    };
+    std::map<std::wstring, Cut> cuts;
+    void DrawCut(ID2D1RenderTarget* target, ID2D1Brush* brush,
+                 IDWriteFactory* factory, const std::wstring& text,
+                 IDWriteTextFormat* format, const D2D1_RECT_F& rect) {
+        const float room = std::max(0.0f, rect.right - rect.left);
+        if (text.empty() || !factory || !format || room < 1) {
+            return;
+        }
+        if (cuts.size() > 300) {
+            cuts.clear();
+        }
+        // (The same words may be a title and what is under it.)
+        Cut& cut = cuts[text + (format == rowTitle.get() ? L"\1" : L"\2")];
+        if (!cut.layout || cut.format != format) {
+            cut.layout = nullptr;
+            if (FAILED(factory->CreateTextLayout(
+                    text.c_str(), (UINT32)text.size(), format, room,
+                    rect.bottom - rect.top, cut.layout.put()))) {
+                return;
+            }
+            const DWRITE_TRIMMING trimming{
+                DWRITE_TRIMMING_GRANULARITY_CHARACTER, 0, 0};
+            winrt::com_ptr<IDWriteInlineObject> dots;
+            factory->CreateEllipsisTrimmingSign(format, dots.put());
+            cut.layout->SetWordWrapping(DWRITE_WORD_WRAPPING_NO_WRAP);
+            cut.layout->SetTrimming(&trimming, dots.get());
+            cut.format = format;
+            cut.room = room;
+        }
+        if (cut.room != room) {
+            cut.layout->SetMaxWidth(room);
+            cut.room = room;
+        }
+        target->DrawTextLayout({rect.left, rect.top}, cut.layout.get(), brush,
+                               D2D1_DRAW_TEXT_OPTIONS_CLIP |
+                                   D2D1_DRAW_TEXT_OPTIONS_ENABLE_COLOR_FONT);
+    }
+    winrt::com_ptr<IDWriteTextFormat> smallIcon, rowTitle, label, wrapped;
+
+    ~MusicPages() { covers.Stop(); }
+
+    // The panel opens on the player.
+    void Open() {
+        stack.assign(1, Place{});
+        rows.clear();
+        message.clear();
+        loading = dragging = false;
+        serial++;
+        hover = pressed = Nothing;
+        slide = slideVelocity = 0;
+        toastUntil = toastShown = toastVelocity = 0;
+        covers.ForgetBitmaps();
+        covers.ForgetFailed();
+    }
+};
+
+std::wstring MusicText(const std::string& text) {
+    const int size = MultiByteToWideChar(CP_UTF8, 0, text.data(),
+                                         (int)text.size(), nullptr, 0);
+    std::wstring wide(size, 0);
+    MultiByteToWideChar(CP_UTF8, 0, text.data(), (int)text.size(), wide.data(),
+                        size);
+    return wide;
+}
+
+std::vector<std::wstring> MusicFields(const std::wstring& line) {
+    std::vector<std::wstring> fields;
+    size_t from = 0;
+    for (;;) {
+        const size_t tab = line.find(L'\t', from);
+        fields.push_back(line.substr(from, tab - from));
+        if (tab == std::wstring::npos) {
+            return fields;
+        }
+        from = tab + 1;
+    }
+}
+
+// The question to Vitra's app, started if it isn't running (without a
+// window of its own).
+std::wstring AskMusicPipe(const std::wstring& ask) {
+    DWORD session = 0;
+    ProcessIdToSessionId(GetCurrentProcessId(), &session);
+    const std::wstring name =
+        L"\\\\.\\pipe\\Vitra-music-" + std::to_wstring(session);
+    HANDLE pipe = INVALID_HANDLE_VALUE;
+    bool started = false;
+    const double until = NowSeconds() + 12;
+    while (NowSeconds() < until) {
+        pipe = CreateFileW(name.c_str(), GENERIC_READ | GENERIC_WRITE, 0,
+                           nullptr, OPEN_EXISTING,
+                           SECURITY_SQOS_PRESENT | SECURITY_IDENTIFICATION,
+                           nullptr);
+        if (pipe != INVALID_HANDLE_VALUE) {
+            break;
+        }
+        if (GetLastError() == ERROR_PIPE_BUSY) {
+            WaitNamedPipeW(name.c_str(), 1000);
+            continue;
+        }
+        if (!started) {
+            started = true;
+            const std::wstring arguments =
+                L"\"" + VitraPlayerPath() + L"\" --music";
+            ShellExecuteW(nullptr, nullptr, L"wscript.exe", arguments.c_str(),
+                          nullptr, SW_SHOWNORMAL);
+        }
+        Sleep(150);
+    }
+    if (pipe == INVALID_HANDLE_VALUE) {
+        return std::wstring(L"error\t") +
+               Tr(L"Vitra's app didn't answer.",
+                  L"O aplicativo do Vitra não respondeu.");
+    }
+    const int size = WideCharToMultiByte(CP_UTF8, 0, ask.data(),
+                                         (int)ask.size(), nullptr, 0, nullptr,
+                                         nullptr);
+    std::string bytes(size, 0);
+    WideCharToMultiByte(CP_UTF8, 0, ask.data(), (int)ask.size(), bytes.data(),
+                        size, nullptr, nullptr);
+    bytes += '\n';
+    std::string answer;
+    DWORD done;
+    if (WriteFile(pipe, bytes.data(), (DWORD)bytes.size(), &done, nullptr)) {
+        char part[4096];
+        while (answer.size() < (4u << 20) &&
+               ReadFile(pipe, part, sizeof(part), &done, nullptr) && done) {
+            answer.append(part, done);
+        }
+    }
+    CloseHandle(pipe);
+    return MusicText(answer);
+}
+
+DWORD WINAPI MusicThreadProc(LPVOID parameter) {
+    std::unique_ptr<MusicJob> job((MusicJob*)parameter);
+    job->answer = AskMusicPipe(job->ask);
+    if (PostMessage(job->window, WM_APP_MUSIC_ANSWER, 0, (LPARAM)job.get())) {
+        job.release();
+    }
+    return 0;
+}
+
+bool MediaPanel::PagesOn() const {
+    return g_settings.islandMediaMore && !VitraPlayerPath().empty();
+}
+
+bool MediaPanel::InPages() const {
+    return m_music && m_music->At().page != MusicPages::Now && PagesOn();
+}
+
 void MediaPanel::SetState(const MediaState& state) {
     const bool otherApp = state.appId != m_state.appId;
     const bool sourcesChanged = state.sources.size() != m_state.sources.size() ||
@@ -144054,6 +144680,11 @@ void MediaPanel::SetState(const MediaState& state) {
             m_state.repeat = m_askedRepeat;
         }
     }
+    if (IsOpen() && changed && m_music) {
+        // (Spotify's servers know of the new song a moment later.)
+        m_music->liked = -1;
+        SetTimer(m_hwnd, kMusicAgainTimer, 900, nullptr);
+    }
     if (IsOpen()) {
         if (otherApp && m_dragging == Part::None && !m_press.held &&
             !m_volumeWriter.Busy()) {
@@ -144074,7 +144705,26 @@ void MediaPanel::Prepare(float scale) {
         CoCreateInstance(CLSID_WICImagingFactory, nullptr, CLSCTX_INPROC_SERVER,
                          IID_PPV_ARGS(m_wic.put()));
     }
+    if (!m_music) {
+        m_music = std::make_shared<MusicPages>();
+    }
     if (FormatsStale(scale)) {
+        m_music->covers.ForgetBitmaps();
+        m_music->cuts.clear();
+        m_music->smallIcon = MakeFormat(IconFont(), DWRITE_FONT_WEIGHT_NORMAL,
+                                        14 * scale);
+        m_music->rowTitle =
+            MakeFormat(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_NORMAL,
+                       13 * scale, DWRITE_TEXT_ALIGNMENT_LEADING);
+        m_music->label =
+            MakeFormat(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_SEMI_BOLD,
+                       12 * scale, DWRITE_TEXT_ALIGNMENT_LEADING);
+        m_music->wrapped =
+            MakeFormat(L"Segoe UI Variable Text", DWRITE_FONT_WEIGHT_NORMAL,
+                       12.5f * scale);
+        if (m_music->wrapped) {
+            m_music->wrapped->SetWordWrapping(DWRITE_WORD_WRAPPING_WRAP);
+        }
         m_appIcons.clear();
         m_texts.clear();
         for (auto& app : m_apps) {
@@ -144116,6 +144766,8 @@ void MediaPanel::Prepare(float scale) {
 }
 
 void MediaPanel::OnOpen() {
+    m_music->Open();
+    AskNow();
     m_hover = Part::None;
     m_dragging = Part::None;
     m_press = {};
@@ -144155,6 +144807,20 @@ void MediaPanel::OnOpen() {
 
 bool MediaPanel::AnimateContents(double dt) {
     bool moving = m_press.Animate(NowSeconds());
+    if (m_music) {
+        moving |= m_music->scroll.Animate(dt);
+        moving |= SpringTowards(m_music->slide, m_music->slideVelocity, 0,
+                                0.38, dt);
+        moving |= SpringTowards(m_music->toastShown, m_music->toastVelocity,
+                                NowSeconds() < m_music->toastUntil ? 1 : 0,
+                                0.3, dt);
+        // (The caret, and the message until it goes.)
+        if (NowSeconds() < m_music->toastUntil ||
+            (InPages() && m_music->At().page == MusicPages::Search &&
+             CaretBlinking())) {
+            moving = true;
+        }
+    }
     moving |= m_scroll.Animate(dt);
     const double revealBefore = m_mixerReveal;
     const double volumeBefore = m_volumeShow;
@@ -144726,6 +145392,10 @@ void MediaPanel::Layout() {
                                             std::max(1.0f, available)));
     const float padding = std::round(16 * s);
     float y = padding;
+    if (InPages()) {
+        LayoutPages();
+        return;
+    }
     // All sources, wrapped rather than squeezed into a single row.
     m_sourceChips.clear();
     if (m_state.sources.size() > 1) {
@@ -144772,9 +145442,8 @@ void MediaPanel::Layout() {
     y = player.bottom;
     m_playerBottom = y;
     m_more = {};
-    if (g_settings.islandMediaMore && !VitraPlayerPath().empty()) {
-        m_more = {padding, y, width - padding, y + std::round(30 * s)};
-        y = m_more.bottom + std::round(12 * s);
+    if (PagesOn()) {
+        y = LayoutStrip(y);
     }
     m_volumeTop = y;
     m_playingVolume = m_playingVolumeIcon = {};
@@ -144822,6 +145491,9 @@ void MediaPanel::Layout() {
 }
 
 void MediaPanel::LayoutMixer() {
+    if (InPages()) {
+        return;
+    }
     const float s = m_scale;
     const float width = m_mixerToggle.right + std::round(16 * s);
     const float padding = std::round(16 * s);
@@ -144845,16 +145517,7 @@ void MediaPanel::LayoutMixer() {
     m_pillTitle = {padding, m_pillButtons.bottom, width - padding,
                    m_pillButtons.bottom + row};
     y = tail.bottom;
-    float limit = MaxHeight();
-    if (m_workRect.bottom > m_workRect.top) {
-        const float room = m_direction == Direction::Down
-            ? (float)(m_workRect.bottom - m_anchor.y)
-            : m_direction == Direction::Up
-                ? (float)(m_anchor.y - m_workRect.top)
-                : (float)(m_workRect.bottom - m_workRect.top);
-        limit = std::min(limit, std::max(1.0f, room - std::round(24 * s)));
-    }
-    const float height = std::min(y, limit);
+    const float height = std::min(y, PanelLimit());
     m_size = {(LONG)width, (LONG)std::ceil(height)};
     m_viewport = {0, 0, width, height};
     m_scroll.SetSizes(height, y);
@@ -146041,6 +146704,11 @@ void MediaPanel::Draw(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush) {
     target->FillRectangle(
         {-tintOver, 0, width + tintOver,
          std::max((float)m_size.cy, (float)m_shownHeight)}, brush);
+    if (InPages()) {
+        DrawPages(target, brush, coverBitmap);
+        DrawToast(target, brush);
+        return;
+    }
     BeginScrollArea(target, m_viewport, m_scroll);
     // The chosen source is lit; paused apps keep their own icon, dimmed.
     for (size_t i = 0; i < m_sourceChips.size() && m_chipFormat; i++) {
@@ -146139,25 +146807,8 @@ void MediaPanel::Draw(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush) {
     }
     drawPlayerLayer(m_state, coverBitmap, blend, 8 * s * (1 - blend), true);
 
-    if (m_more.right > m_more.left && m_chipFormat) {
-        const float round = (m_more.bottom - m_more.top) / 2;
-        const float lit = Hover(m_more, m_hover == Part::More);
-        brush->SetColor(Fg(0.08f + 0.08f * lit));
-        GlassFill(target, {m_more, round, round}, brush);
-        const WCHAR glyph = 0xE93C;
-        brush->SetColor(Fg(0.85f));
-        const float left = m_more.left + std::round(12 * s);
-        const float size = std::round(16 * s);
-        const float top = (m_more.top + m_more.bottom - size) / 2;
-        DrawGlyph(target, &glyph, 1, m_iconFormat.get(),
-                  {left, top, left + size, top + size}, brush,
-                  D2D1_DRAW_TEXT_OPTIONS_CLIP);
-        DrawScrolling(target, brush,
-                      Tr(L"Queue, playlists and search",
-                         L"Fila, playlists e busca"),
-                      m_chipFormat.get(),
-                      {left + size + std::round(9 * s), m_more.top,
-                       m_more.right - std::round(12 * s), m_more.bottom});
+    if (PagesOn()) {
+        DrawStrip(target, brush);
     }
 
     // The volume part (with the mixer) and the pill's switches ease out, or
@@ -146195,6 +146846,1244 @@ void MediaPanel::Draw(ID2D1RenderTarget* target, ID2D1SolidColorBrush* brush) {
                         m_hover == Part::Repeat && tipWaited));
     EndScrollArea(target);
     DrawScrollBar(target, brush, m_viewport, m_scroll);
+    DrawToast(target, brush);
+}
+
+void MediaPanel::AskMusic(const std::wstring& ask, bool action) {
+    if (!m_hwnd || !PagesOn()) {
+        return;
+    }
+    auto* job = new MusicJob{m_hwnd, ask, {}, m_music->serial, action,
+                             !action && m_music->more > 0 &&
+                                 !m_music->rows.empty()};
+    const HANDLE thread =
+        CreateThread(nullptr, 0, MusicThreadProc, job, 0, nullptr);
+    if (thread) {
+        CloseHandle(thread);
+    } else {
+        delete job;
+    }
+}
+
+// The song's heart, and the device's volume. (Only for Spotify's songs.)
+void MediaPanel::AskNow() {
+    const std::wstring app = [&] {
+        std::wstring id = m_state.appId;
+        CharLowerBuffW(id.data(), (DWORD)id.size());
+        return id;
+    }();
+    if (app.find(L"spotify") != std::wstring::npos ||
+        (InPages() && m_music->At().page == MusicPages::Devices)) {
+        AskMusic(L"now", true);
+    } else {
+        m_music->liked = -1;
+    }
+}
+
+// What the page shows asked for: what came last time at once, meanwhile.
+// `again`: what is shown stays until the answer.
+void MediaPanel::AskPage(bool again) {
+    MusicPages& m = *m_music;
+    const MusicPages::Place& at = m.At();
+    std::wstring ask;
+    switch (at.page) {
+        case MusicPages::Queue:
+            ask = L"queue";
+            break;
+        case MusicPages::Playlists:
+            ask = L"playlists";
+            break;
+        case MusicPages::Search:
+            ask = m.query.find_first_not_of(L' ') == std::wstring::npos
+                      ? L""
+                      : L"search\t" + m.query;
+            break;
+        case MusicPages::Recent:
+            ask = L"recent";
+            break;
+        case MusicPages::Devices:
+            ask = L"devices";
+            break;
+        case MusicPages::List:
+            ask = at.of.kind + L"\t" + at.of.id;
+            break;
+        case MusicPages::Pick:
+            ask = L"pick";
+            break;
+        default:
+            return;
+    }
+    m.serial++;
+    m.more = -1;
+    if (!again) {
+        m.rows.clear();
+        m.message.clear();
+    }
+    m.loading = !ask.empty();
+    if (ask.empty()) {
+        m.rows.clear();
+        m.message.clear();
+    } else {
+        if (const auto kept = m.kept.find(ask);
+            !again && kept != m.kept.end()) {
+            ReadPage(kept->second, false);
+            m.more = -1;
+            m.loading = true;
+        }
+        AskMusic(ask, false);
+    }
+    Layout();
+    RequestFrame();
+}
+
+void MediaPanel::ReadPage(const std::wstring& answer, bool added) {
+    MusicPages& m = *m_music;
+    if (!added) {
+        m.rows.clear();
+    }
+    m.message.clear();
+    m.remedy.clear();
+    m.more = -1;
+    m.loading = false;
+    size_t from = 0;
+    while (from < answer.size()) {
+        size_t end = answer.find(L'\n', from);
+        if (end == std::wstring::npos) {
+            end = answer.size();
+        }
+        const auto f = MusicFields(answer.substr(from, end - from));
+        from = end + 1;
+        if (f[0] == L"row" && f.size() >= 8) {
+            MusicRow row{f[1], f[2], f[3], f[4], f[5], f[6]};
+            row.active = f[7].find(L'a') != std::wstring::npos;
+            row.mine = f[7].find(L'm') != std::wstring::npos;
+            m.rows.push_back(std::move(row));
+        } else if (f[0] == L"more" && f.size() >= 2) {
+            m.more = _wtoi(f[1].c_str());
+        } else if ((f[0] == L"error" || f[0] == L"connect" ||
+                    f[0] == L"permit") &&
+                   f.size() >= 2) {
+            m.message = f[1];
+            m.remedy = f[0] == L"error" ? L"again" : f[0];
+            m.rows.clear();
+        }
+    }
+    const int page = m.At().page;
+    if (m.message.empty() && m.rows.empty()) {
+        m.message =
+            page == MusicPages::Devices
+                ? Tr(L"No device found. Open Spotify on this computer or on "
+                     L"another device.",
+                     L"Nenhum aparelho encontrado. Abra o Spotify neste "
+                     L"computador ou em outro aparelho.")
+            : page == MusicPages::Queue
+                ? Tr(L"Nothing in the queue. Play something on Spotify.",
+                     L"Nada na fila. Toque algo no Spotify.")
+            : page == MusicPages::Search
+                ? Tr(L"Nothing found.", L"Nada encontrado.")
+                : Tr(L"Nothing here yet.", L"Nada por aqui ainda.");
+    }
+    if (page == MusicPages::Queue && !m.rows.empty()) {
+        MusicRow foot;
+        foot.kind = L"foot";
+        foot.title = Tr(L"Reorder or remove in Spotify itself",
+                        L"Reordenar ou remover: no próprio Spotify");
+        m.rows.push_back(foot);
+    }
+}
+
+void MediaPanel::PageToast(const std::wstring& text) {
+    if (text.empty()) {
+        return;
+    }
+    m_music->toast = text;
+    m_music->toastUntil =
+        NowSeconds() + std::clamp(1.4 + text.size() * 0.045, 1.8, 5.5);
+    RequestFrame();
+}
+
+void MediaPanel::ShowPage(int page, const MusicRow* row) {
+    MusicPages& m = *m_music;
+    const int before = m.At().page;
+    if (page == before && !row) {
+        return;
+    }
+    m.stack.back().scroll = m.scroll.target;
+    double from;
+    if (row) {
+        const MusicRow of = *row;
+        m.stack.push_back({page, of});
+        from = 1;
+    } else {
+        // (Another tab: only the player is behind it.)
+        m.stack.assign(1, {});
+        if (page != MusicPages::Now) {
+            m.stack.push_back({page});
+        }
+        from = page > before ? 1 : -1;
+    }
+    m.toastUntil = 0;
+    m.slide = from * 28;
+    m.slideVelocity = 0;
+    m.scroll.Reset();
+    m.hover = m.pressed = MusicPages::Nothing;
+    m_hover = Part::None;
+    g_lastTyped = NowSeconds();
+    if (page == MusicPages::Now) {
+        m.serial++;
+        Layout();
+    } else {
+        AskPage(false);
+        if (page == MusicPages::Devices) {
+            AskNow();
+        }
+    }
+    PrepareAssets();
+    PulseContents();
+    RequestFrame();
+}
+
+bool MediaPanel::PageBack() {
+    if (!InPages()) {
+        return false;
+    }
+    MusicPages& m = *m_music;
+    m.stack.pop_back();
+    m.slide = -28;
+    m.slideVelocity = 0;
+    m.scroll.Reset();
+    m.hover = m.pressed = MusicPages::Nothing;
+    if (InPages()) {
+        AskPage(false);
+        // (Where it was.)
+        m.scroll.offset = m.scroll.target =
+            std::clamp(m.At().scroll, 0.0, (double)m.scroll.Max());
+    } else {
+        m.serial++;
+        Layout();
+    }
+    PrepareAssets();
+    PulseContents();
+    RequestFrame();
+    return true;
+}
+
+float MediaPanel::PanelLimit() const {
+    const float s = m_scale;
+    float limit = MaxHeight();
+    if (m_workRect.bottom > m_workRect.top) {
+        const float room = m_direction == Direction::Down
+            ? (float)(m_workRect.bottom - m_anchor.y)
+            : m_direction == Direction::Up
+                ? (float)(m_anchor.y - m_workRect.top)
+                : (float)(m_workRect.bottom - m_workRect.top);
+        limit = std::min(limit, std::max(1.0f, room - std::round(24 * s)));
+    }
+    return limit;
+}
+
+struct MusicTab {
+    WCHAR glyph;
+    PCWSTR en, pt;
+};
+constexpr MusicTab kMusicTabs[MusicPages::kTabs] = {
+    {0xE8D6, L"Now", L"Tocando"},        {0xE8FD, L"Queue", L"Fila"},
+    {0xE93C, L"Playlists", L"Playlists"}, {0xE721, L"Search", L"Buscar"},
+    {0xE81C, L"Recent", L"Recentes"},     {0xE7F5, L"Devices", L"Aparelhos"},
+};
+
+// The tabs as icons, the one open with its name; the song's heart at the end.
+float MediaPanel::LayoutStrip(float y) {
+    MusicPages& m = *m_music;
+    const float s = m_scale;
+    const float padding = std::round(16 * s);
+    const float width =
+        std::round(std::min(kMediaWidth * s,
+                            std::max(1.0f, m_monitorRect.right > m_monitorRect.left
+                                               ? (float)(m_monitorRect.right -
+                                                         m_monitorRect.left) -
+                                                     std::round(32 * s)
+                                               : kMediaWidth * s)));
+    const float height = std::round(32 * s);
+    const float inset = std::round(3 * s);
+    m_more = {padding, y, width - padding - height - std::round(8 * s),
+              y + height};
+    m.heart = {width - padding - height, y, width - padding, y + height};
+    const int lit = std::min(m.stack.size() > 1 ? m.stack[1].page : 0,
+                             MusicPages::kTabs - 1);
+    // (The open one has room for its name.)
+    const float room = m_more.right - m_more.left - inset * 2;
+    const float wide = std::round(98 * s);
+    const float one = (room - wide) / (MusicPages::kTabs - 1);
+    float x = m_more.left + inset;
+    for (int i = 0; i < MusicPages::kTabs; i++) {
+        const float w = i == lit ? wide : one;
+        m.tabs[i] = {x, y + inset, x + w, y + height - inset};
+        x += w;
+    }
+    m.stripBottom = y + height;
+    return m.stripBottom + std::round(12 * s);
+}
+
+void MediaPanel::LayoutPages() {
+    MusicPages& m = *m_music;
+    const float s = m_scale;
+    const float padding = std::round(16 * s);
+    const float width =
+        std::round(std::min(kMediaWidth * s,
+                            m_monitorRect.right > m_monitorRect.left
+                                ? std::max(1.0f, (float)(m_monitorRect.right -
+                                                         m_monitorRect.left) -
+                                                     std::round(32 * s))
+                                : kMediaWidth * s));
+    // What is only on the player's page takes nothing.
+    m_sourceChips.clear();
+    m_card = m_strip = m_timeline = m_shuffle = m_repeat = {};
+    // The song, small: its cover, names and buttons in one row.
+    float y = std::round(14 * s);
+    const float cover = std::round(44 * s);
+    m.mini = {padding, y, width - padding, y + cover};
+    m_cover = {padding, y, padding + cover, y + cover};
+    const float button = std::round(34 * s);
+    const float middle = y + cover / 2;
+    float right = width - padding;
+    for (D2D1_RECT_F* rect : {&m_next, &m_playPause, &m_previous}) {
+        *rect = {right - button, middle - button / 2, right,
+                 middle + button / 2};
+        right -= button;
+    }
+    m_titleRect = {m_cover.right + std::round(12 * s), y + std::round(3 * s),
+                   right - std::round(8 * s), y + std::round(23 * s)};
+    m_artistRect = {m_titleRect.left, m_titleRect.bottom, m_titleRect.right,
+                    y + std::round(42 * s)};
+    y = LayoutStrip(m_cover.bottom + std::round(12 * s));
+    // Above the rows: the way back with the list's name, or the search.
+    const MusicPages::Place& at = m.At();
+    m.back = m.playAll = m.mixAll = m.title = m.searchBox = m.button = {};
+    m.volumeBar = {};
+    if (at.page == MusicPages::List || at.page == MusicPages::Pick) {
+        const float row = std::round(32 * s);
+        m.back = {padding - std::round(4 * s), y,
+                  padding - std::round(4 * s) + row, y + row};
+        float end = width - padding;
+        if (at.page == MusicPages::List) {
+            m.playAll = {end - row, y, end, y + row};
+            end -= row + std::round(6 * s);
+            m.mixAll = {end - row, y, end, y + row};
+            end -= row + std::round(6 * s);
+        }
+        m.title = {m.back.right + std::round(6 * s), y, end, y + row};
+        y += row + std::round(8 * s);
+    } else if (at.page == MusicPages::Search) {
+        m.searchBox = {padding, y, width - padding, y + std::round(36 * s)};
+        y = m.searchBox.bottom + std::round(8 * s);
+    }
+    const float top = y;
+    const float side = std::round(8 * s);
+    float listY = 0;
+    for (auto& row : m.rows) {
+        const float height = std::round((row.kind == L"head"   ? 26
+                                         : row.kind == L"foot" ? 36
+                                                               : 48) *
+                                        s);
+        row.rect = {side, listY, width - side, listY + height};
+        listY += height;
+    }
+    float bottom = std::round(10 * s);
+    const bool volume = at.page == MusicPages::Devices && m.canVolume &&
+                        !m.rows.empty();
+    if (volume) {
+        bottom += std::round(40 * s);
+    }
+    float content = listY;
+    if (m.rows.empty()) {
+        content = m.loading && m.message.empty() ? std::round(144 * s)
+                  : m.message.empty()            ? std::round(44 * s)
+                  : m.remedy.empty()             ? std::round(84 * s)
+                                                 : std::round(128 * s);
+    }
+    const float limit = PanelLimit();
+    const float shown = std::max(
+        std::min(std::round(60 * s), content),
+        std::min({content, std::round(336 * s), limit - top - bottom}));
+    m.list = {0, top, width, top + shown};
+    if (m.rows.empty() && !m.message.empty() && !m.remedy.empty()) {
+        const float w = std::round(176 * s);
+        const float at = top + std::round(84 * s);
+        m.button = {std::round((width - w) / 2), at,
+                    std::round((width + w) / 2), at + std::round(32 * s)};
+    }
+    if (volume) {
+        const float line = m.list.bottom + std::round(20 * s);
+        m.volumeBar = {padding + std::round(34 * s), line - std::round(3 * s),
+                       width - padding - std::round(40 * s),
+                       line + std::round(3 * s)};
+    }
+    m.scroll.SetSizes(shown, listY);
+    m.scroll.offset =
+        std::clamp(m.scroll.offset, 0.0, (double)m.scroll.Max());
+    m_viewport = {0, 0, width, m.list.bottom + bottom};
+    m_size = {(LONG)width, (LONG)std::ceil(m.list.bottom + bottom)};
+}
+
+// A row's buttons, from its right: what each does with it, as a glyph.
+std::vector<std::pair<int, WCHAR>> MusicRowButtons(const MusicRow& row,
+                                                   const MusicPages& m) {
+    std::vector<std::pair<int, WCHAR>> buttons;
+    if (row.IsSong() && !row.uri.empty()) {
+        if (row.kind == L"song") {
+            buttons.push_back({1, 0xE8FD});
+        }
+        if (row.uri.starts_with(L"spotify:track:")) {
+            const MusicRow& of = m.At().of;
+            const bool liked = m.At().page == MusicPages::List &&
+                               of.kind == L"liked";
+            buttons.push_back({2, liked ? (WCHAR)0xEB52 : (WCHAR)0xEB51});
+            buttons.push_back({3, 0xE710});
+            if (m.At().page == MusicPages::List && of.kind == L"playlist" &&
+                of.mine) {
+                buttons.push_back({4, 0xE74D});
+            }
+        }
+    } else if (row.IsList()) {
+        if (!row.uri.empty()) {
+            buttons.push_back({1, 0xE768});
+        }
+    }
+    return buttons;
+}
+
+D2D1_RECT_F MusicRowButton(const MusicRow& row, size_t place, float s) {
+    const float size = std::round(30 * s);
+    const float right = row.rect.right - std::round(8 * s) - size * place;
+    const float middle = (row.rect.top + row.rect.bottom) / 2;
+    return {right - size, middle - size / 2, right, middle + size / 2};
+}
+
+int MediaPanel::PageHit(POINT pt) const {
+    const MusicPages& m = *m_music;
+    const bool pages = InPages();
+    if (!pages) {
+        pt = ContentPoint(pt);
+    }
+    for (int i = 0; i < MusicPages::kTabs; i++) {
+        if (PointInRect(pt, m.tabs[i])) {
+            return i;
+        }
+    }
+    if (m.liked >= 0 && PointInRect(pt, m.heart)) {
+        return MusicPages::Heart;
+    }
+    if (!pages) {
+        return MusicPages::Nothing;
+    }
+    const std::pair<const D2D1_RECT_F*, int> parts[] = {
+        {&m.back, MusicPages::Back},
+        {&m.playAll, MusicPages::PlayAll},
+        {&m.mixAll, MusicPages::MixAll},
+        {&m.searchBox, MusicPages::SearchBox},
+        {&m.button, MusicPages::Button},
+        {&m_previous, MusicPages::Previous},
+        {&m_playPause, MusicPages::PlayPause},
+        {&m_next, MusicPages::Next},
+        {&m.mini, MusicPages::Mini}};
+    for (const auto& [rect, hit] : parts) {
+        if (PointInRect(pt, *rect)) {
+            return hit;
+        }
+    }
+    if (m.volumeBar.right > m.volumeBar.left &&
+        PointInRect(pt, {m.volumeBar.left - 4,
+                         m.volumeBar.top - 10 * m_scale,
+                         m.volumeBar.right + 4,
+                         m.volumeBar.bottom + 10 * m_scale})) {
+        return MusicPages::Volume;
+    }
+    if (!PointInRect(pt, m.list)) {
+        return MusicPages::Nothing;
+    }
+    const POINT in{pt.x, (LONG)(pt.y - m.list.top + m.scroll.Offset())};
+    for (size_t i = 0; i < m.rows.size(); i++) {
+        if (!PointInRect(in, m.rows[i].rect)) {
+            continue;
+        }
+        const auto buttons = MusicRowButtons(m.rows[i], m);
+        for (size_t b = 0; b < buttons.size(); b++) {
+            if (PointInRect(in, MusicRowButton(m.rows[i], b, m_scale))) {
+                return MusicPages::Rows + (int)i * 8 + buttons[b].first;
+            }
+        }
+        return MusicPages::Rows + (int)i * 8;
+    }
+    return MusicPages::Nothing;
+}
+
+// These take the mouse from the player's own parts: true if it was theirs.
+bool MediaPanel::PagesMove(POINT pt) {
+    if (!m_music || !PagesOn()) {
+        return false;
+    }
+    MusicPages& m = *m_music;
+    if (m.dragging) {
+        m.volume = (int)std::lround(
+            100 * std::clamp((pt.x - m.volumeBar.left) /
+                                 (m.volumeBar.right - m.volumeBar.left),
+                             0.0f, 1.0f));
+        RequestFrame();
+        return true;
+    }
+    const int hit = m_dragging != Part::None ? (int)MusicPages::Nothing
+                                             : PageHit(pt);
+    if (hit != m.hover) {
+        m.hover = hit;
+        RequestFrame();
+    }
+    return InPages();
+}
+
+bool MediaPanel::PagesDown(POINT pt) {
+    if (!m_music || !PagesOn()) {
+        return false;
+    }
+    MusicPages& m = *m_music;
+    m.pressed = PageHit(pt);
+    if (m.pressed == MusicPages::Volume) {
+        m.dragging = true;
+        SetCapture(m_hwnd);
+        PagesMove(pt);
+        return true;
+    }
+    if (m.pressed == MusicPages::SearchBox) {
+        EditTextClick(m.query, m.queryEdit, pt);
+        g_lastTyped = NowSeconds();
+        RequestFrame();
+    }
+    return InPages() || m.pressed != MusicPages::Nothing;
+}
+
+void MediaPanel::DropPagesDrag() {
+    if (m_music) {
+        m_music->dragging = false;
+        m_music->pressed = MusicPages::Nothing;
+    }
+}
+
+bool MediaPanel::PagesUp(POINT pt) {
+    if (!m_music || !PagesOn()) {
+        return false;
+    }
+    MusicPages& m = *m_music;
+    if (m.dragging) {
+        m.dragging = false;
+        AskMusic(L"volume\t" + std::to_wstring(m.volume), true);
+        ReleaseCapture();
+        RequestFrame();
+        return true;
+    }
+    const int pressed = m.pressed;
+    m.pressed = MusicPages::Nothing;
+    if (pressed == MusicPages::Nothing) {
+        return InPages();
+    }
+    if (PageHit(pt) == pressed) {
+        PageClick(pressed);
+    }
+    return true;
+}
+
+void MediaPanel::PageClick(int hit) {
+    MusicPages& m = *m_music;
+    if (hit < MusicPages::kTabs) {
+        // (The open one, from a list inside it: back to its start.)
+        if (m.stack.size() > 2 && m.stack[1].page == hit) {
+            m.stack.resize(3);
+            PageBack();
+        } else {
+            ShowPage(hit);
+        }
+        return;
+    }
+    const auto play = [&](const std::wstring& ask) {
+        AskMusic(ask, true);
+        SetTimer(m_hwnd, kMusicAgainTimer, 1500, nullptr);
+    };
+    // The liked songs have no address to play from: the ones listed are
+    // given, from one of them on.
+    const auto playListed = [&](size_t first, bool mix) {
+        std::wstring ask = mix ? L"songs\t1" : L"songs\t0";
+        for (size_t i = first, n = 0; i < m.rows.size() && n < 50; i++) {
+            if (m.rows[i].kind == L"song") {
+                ask += L"\t" + m.rows[i].uri;
+                n++;
+            }
+        }
+        play(ask);
+    };
+    if (hit < MusicPages::Rows) {
+        const MusicRow& of = m.At().of;
+        switch (hit) {
+            case MusicPages::Heart:
+                m.liked = m.liked ? 0 : 1;
+                AskMusic(L"like\t" + m.song + (m.liked ? L"\t1" : L"\t0"),
+                         true);
+                break;
+            case MusicPages::Back:
+                PageBack();
+                break;
+            case MusicPages::PlayAll:
+            case MusicPages::MixAll:
+                if (of.uri.empty()) {
+                    playListed(0, hit == MusicPages::MixAll);
+                } else {
+                    play((hit == MusicPages::PlayAll ? L"play\t\t"
+                                                     : L"mix\t") +
+                         of.uri);
+                }
+                break;
+            case MusicPages::Button:
+                if (m.remedy == L"connect") {
+                    OpenVitraPlayer();
+                } else if (m.remedy == L"permit") {
+                    m.message = Tr(L"Waiting for your answer in the browser...",
+                                   L"Aguardando sua resposta no navegador...");
+                    AskMusic(L"permit", true);
+                } else {
+                    AskPage(false);
+                }
+                break;
+            case MusicPages::Previous:
+                SendMediaCommand(MediaCommand::Previous);
+                break;
+            case MusicPages::PlayPause:
+                SendMediaCommand(MediaCommand::PlayPause);
+                break;
+            case MusicPages::Next:
+                SendMediaCommand(MediaCommand::Next);
+                break;
+            case MusicPages::Mini:
+                ShowPage(MusicPages::Now);
+                break;
+        }
+        RequestFrame();
+        return;
+    }
+    const size_t index = (hit - MusicPages::Rows) / 8;
+    const int part = (hit - MusicPages::Rows) % 8;
+    if (index >= m.rows.size()) {
+        return;
+    }
+    const MusicRow row = m.rows[index];
+    const MusicPages::Place at = m.At();
+    if (row.kind == L"foot") {
+        ShellExecuteW(nullptr, L"open", L"spotify:", nullptr, nullptr,
+                      SW_SHOWNORMAL);
+        return;
+    }
+    if (row.kind == L"target") {
+        AskMusic(L"add\t" + row.id + L"\t" + at.of.uri, true);
+        PageBack();
+        return;
+    }
+    if (row.kind == L"device") {
+        if (!row.active) {
+            play(L"use\t" + row.id);
+        }
+        return;
+    }
+    if (row.IsList()) {
+        if (part == 1) {
+            play(L"play\t\t" + row.uri);
+        } else {
+            ShowPage(MusicPages::List, &row);
+        }
+        return;
+    }
+    switch (part) {
+        case 1:
+            AskMusic(L"enqueue\t" + row.uri, true);
+            return;
+        case 2: {
+            const bool out = at.page == MusicPages::List &&
+                             at.of.kind == L"liked";
+            AskMusic(L"like\t" + row.uri + (out ? L"\t0" : L"\t1"), true);
+            if (out) {
+                m.rows.erase(m.rows.begin() + index);
+                m.kept.erase(L"liked\tliked");
+                Layout();
+            }
+            return;
+        }
+        case 3:
+            ShowPage(MusicPages::Pick, &row);
+            return;
+        case 4:
+            AskMusic(L"remove\t" + at.of.id + L"\t" + row.uri, true);
+            m.kept.erase(L"playlist\t" + at.of.id);
+            SetTimer(m_hwnd, kMusicAgainTimer, 1200, nullptr);
+            return;
+    }
+    if (row.kind == L"queued") {
+        int songs = 0;
+        for (size_t i = 0; i <= index; i++) {
+            songs += m.rows[i].kind == L"queued";
+        }
+        play(L"jump\t" + std::to_wstring(songs));
+    } else if (row.kind == L"song") {
+        if (at.page == MusicPages::List && at.of.kind == L"liked") {
+            playListed(index, false);
+            return;
+        }
+        // (In a playlist or an album, it goes on from that song.)
+        play(L"play\t" + row.uri +
+             (at.page == MusicPages::List && !at.of.uri.empty()
+                  ? L"\t" + at.of.uri
+                  : L""));
+    }
+}
+
+bool MediaPanel::OnKey(WPARAM key) {
+    if (!InPages()) {
+        return false;
+    }
+    MusicPages& m = *m_music;
+    if (key == VK_ESCAPE) {
+        return PageBack();
+    }
+    if (m.At().page != MusicPages::Search) {
+        return key == VK_BACK && PageBack();
+    }
+    const std::wstring before = m.query;
+    const bool taken = EditTextKey(m.query, m.queryEdit, key);
+    if (m.query != before) {
+        SetTimer(m_hwnd, kMusicSearchTimer, 380, nullptr);
+    }
+    if (taken) {
+        RequestFrame();
+    }
+    return taken;
+}
+
+bool MediaPanel::OnChar(WCHAR c) {
+    if (!InPages() || m_music->At().page != MusicPages::Search || c == L'\t' ||
+        c == 0x1B) {
+        return false;
+    }
+    MusicPages& m = *m_music;
+    if (c == L'\r' || c == 0x0A) {
+        KillTimer(m_hwnd, kMusicSearchTimer);
+        AskPage(true);
+        return true;
+    }
+    const std::wstring before = m.query;
+    const bool taken = EditTextChar(m.query, m.queryEdit, c, 120, m_hwnd);
+    if (m.query != before) {
+        SetTimer(m_hwnd, kMusicSearchTimer, 380, nullptr);
+    }
+    if (taken) {
+        RequestFrame();
+    }
+    return taken;
+}
+
+bool MediaPanel::OnAppMessage(UINT msg, WPARAM, LPARAM lParam) {
+    if (msg == WM_APP_FILE_THUMBNAIL && m_music) {
+        m_music->covers.Take(lParam);
+        RequestFrame();
+        return true;
+    }
+    if (msg != WM_APP_MUSIC_ANSWER) {
+        return false;
+    }
+    std::unique_ptr<MusicJob> job((MusicJob*)lParam);
+    if (!m_music || !IsOpen()) {
+        return true;
+    }
+    MusicPages& m = *m_music;
+    if (job->action) {
+        const auto f = MusicFields(job->answer.substr(
+            0, job->answer.find(L'\n')));
+        if (f[0] == L"now" && f.size() >= 7) {
+            const bool could = m.canVolume;
+            m.song = f[1];
+            m.liked = f[1].starts_with(L"spotify:track:") ? _wtoi(f[2].c_str())
+                                                          : -1;
+            m.device = f[3];
+            if (!m.dragging) {
+                m.volume = std::clamp(_wtoi(f[4].c_str()), 0, 100);
+            }
+            m.canVolume = f[5] == L"1";
+            if (InPages() && could != m.canVolume) {
+                Layout();
+            }
+        } else if (job->ask == L"now") {
+            // (Nothing to say: the heart just isn't there.)
+            m.liked = -1;
+        } else if (f.size() >= 2) {
+            PageToast(f[1]);
+            if (f[0] != L"ok") {
+                // What was shown as done wasn't.
+                AskNow();
+            }
+            if (job->ask == L"permit" && InPages() &&
+                m.At().page == MusicPages::Pick) {
+                AskPage(false);
+            }
+        }
+        RequestFrame();
+        return true;
+    }
+    if (job->serial != m.serial || !InPages()) {
+        return true;
+    }
+    const bool empty = m.rows.empty();
+    ReadPage(job->answer, job->added);
+    if (m.message.empty() && !job->added) {
+        if (m.kept.size() > 40) {
+            m.kept.clear();
+        }
+        m.kept[job->ask] = job->answer;
+    }
+    m.pictureTries = 0;
+    Layout();
+    if (empty) {
+        PulseContents();
+    }
+    RequestFrame();
+    return true;
+}
+
+void MediaPanel::DrawStrip(ID2D1RenderTarget* target,
+                           ID2D1SolidColorBrush* brush) {
+    const MusicPages& m = *m_music;
+    if (!m.smallIcon || !m.label) {
+        return;
+    }
+    const float s = m_scale;
+    const float round = (m_more.bottom - m_more.top) / 2;
+    brush->SetColor(Fg(0.07f));
+    GlassFill(target, {m_more, round, round}, brush);
+    const int lit = std::min(m.stack.size() > 1 ? m.stack[1].page : 0,
+                             MusicPages::kTabs - 1);
+    for (int i = 0; i < MusicPages::kTabs; i++) {
+        const D2D1_RECT_F& tab = m.tabs[i];
+        const float radius = (tab.bottom - tab.top) / 2;
+        const float on = Hover(HoverKey(6301, i), i == lit);
+        const float hover = Hover(HoverKey(6302, i), m.hover == i);
+        const float fill = 0.15f * on + 0.07f * hover * (1 - on);
+        if (fill > 0.004f) {
+            brush->SetColor(Fg(fill));
+            GlassFill(target, {tab, radius, radius}, brush);
+        }
+        brush->SetColor(Fg(0.62f + 0.33f * std::max(on, hover)));
+        const float icon = std::round(28 * s);
+        if (i != lit) {
+            DrawGlyph(target, &kMusicTabs[i].glyph, 1, m.smallIcon.get(), tab,
+                      brush);
+            continue;
+        }
+        DrawGlyph(target, &kMusicTabs[i].glyph, 1, m.smallIcon.get(),
+                  {tab.left + std::round(3 * s), tab.top,
+                   tab.left + std::round(3 * s) + icon, tab.bottom},
+                  brush);
+        PCWSTR name = Tr(kMusicTabs[i].en, kMusicTabs[i].pt);
+        target->DrawText(name, (UINT32)wcslen(name), m.label.get(),
+                         {tab.left + icon + std::round(3 * s), tab.top,
+                          tab.right, tab.bottom},
+                         brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+    if (m.liked < 0) {
+        return;
+    }
+    const float hover = Hover(HoverKey(6303, 0),
+                              m.hover == MusicPages::Heart);
+    brush->SetColor(Fg(0.07f + 0.08f * hover));
+    GlassFill(target, {m.heart, round, round}, brush);
+    const WCHAR heart = m.liked ? 0xEB52 : 0xEB51;
+    brush->SetColor(m.liked ? D2D1_COLOR_F{0.98f, 0.36f, 0.48f, 1}
+                            : Fg(0.7f + 0.25f * hover));
+    DrawGlyph(target, &heart, 1, m.smallIcon.get(), m.heart, brush);
+}
+
+// The message of what was just done, over the panel's bottom.
+void MediaPanel::DrawToast(ID2D1RenderTarget* target,
+                           ID2D1SolidColorBrush* brush) {
+    if (!m_music || m_music->toastShown < 0.01 || !m_music->wrapped) {
+        return;
+    }
+    const MusicPages& m = *m_music;
+    const float s = m_scale;
+    const float shown = (float)std::clamp(m.toastShown, 0.0, 1.0);
+    winrt::com_ptr<IDWriteTextLayout> text;
+    const float room = m_size.cx - std::round(72 * s);
+    if (!m_dwrite ||
+        FAILED(m_dwrite->CreateTextLayout(m.toast.c_str(),
+                                          (UINT32)m.toast.size(),
+                                          m.wrapped.get(), room,
+                                          std::round(200 * s), text.put()))) {
+        return;
+    }
+    DWRITE_TEXT_METRICS size{};
+    text->GetMetrics(&size);
+    const float w = size.width + std::round(32 * s);
+    const float h = size.height + std::round(16 * s);
+    const float bottom = (float)std::min<double>(m_size.cy, m_shownHeight) -
+                         std::round(12 * s) + (1 - shown) * std::round(14 * s);
+    const D2D1_RECT_F box{(m_size.cx - w) / 2, bottom - h,
+                          (m_size.cx + w) / 2, bottom};
+    const float radius = std::min(h / 2, std::round(16 * s));
+    const float light = std::clamp(g_theme.light, 0.0f, 1.0f);
+    brush->SetColor({0.13f + 0.84f * light, 0.14f + 0.83f * light,
+                     0.17f + 0.81f * light, 0.96f * shown});
+    target->FillRoundedRectangle({box, radius, radius}, brush);
+    brush->SetColor(Fg(0.14f * shown));
+    DrawInsetEdge(target, box, radius, brush);
+    brush->SetColor(Fg(0.95f * shown));
+    text->SetMaxHeight(size.height);
+    target->DrawTextLayout({(m_size.cx - room) / 2, box.top + std::round(8 * s)},
+                           text.get(), brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+}
+
+void MediaPanel::DrawPages(ID2D1RenderTarget* target,
+                           ID2D1SolidColorBrush* brush,
+                           ID2D1Bitmap* cover) {
+    MusicPages& m = *m_music;
+    if (!m.smallIcon || !m.rowTitle || !m.label || !m.wrapped) {
+        return;
+    }
+    const float s = m_scale;
+    bool missing = false;
+    // A picture with round corners (a circle for an artist), or a glyph.
+    auto picture = [&](ID2D1Bitmap* bitmap, const D2D1_RECT_F& rect,
+                       float radius, WCHAR glyph) {
+        if (bitmap) {
+            const D2D1_SIZE_F size = bitmap->GetSize();
+            if (auto paint = SmoothBitmapBrush(target, bitmap);
+                paint && size.width > 0 && size.height > 0) {
+                // (Filled, whatever its shape.)
+                const float scale =
+                    std::max((rect.right - rect.left) / size.width,
+                             (rect.bottom - rect.top) / size.height);
+                paint->SetTransform(
+                    D2D1::Matrix3x2F::Scale(scale, scale) *
+                    D2D1::Matrix3x2F::Translation(
+                        (rect.left + rect.right - size.width * scale) / 2,
+                        (rect.top + rect.bottom - size.height * scale) / 2));
+                target->FillRoundedRectangle({rect, radius, radius},
+                                             paint.get());
+                return;
+            }
+        }
+        brush->SetColor(Fg(0.09f));
+        target->FillRoundedRectangle({rect, radius, radius}, brush);
+        brush->SetColor(Fg(0.6f));
+        DrawGlyph(target, &glyph, 1, m.smallIcon.get(), rect, brush);
+    };
+    auto round = [&](const D2D1_RECT_F& rect, WCHAR glyph, int hit,
+                     float rest, bool main) {
+        const float radius = (rect.bottom - rect.top) / 2;
+        const float hover = Hover(HoverKey(6304, hit), m.hover == hit);
+        if (main) {
+            brush->SetColor(Accent(0.9f + 0.1f * hover));
+            target->FillRoundedRectangle({rect, radius, radius}, brush);
+        } else if (rest + hover > 0.01f) {
+            brush->SetColor(Fg(rest + 0.1f * hover));
+            GlassFill(target, {rect, radius, radius}, brush);
+        }
+        brush->SetColor(main ? AccentInk(1) : Fg(0.8f + 0.18f * hover));
+        DrawGlyph(target, &glyph, 1, m.smallIcon.get(), rect, brush);
+    };
+
+    // The song.
+    if (m_state.present) {
+        picture(cover, m_cover, std::round(9 * s), kGlyphMusic);
+        brush->SetColor(Fg(0.96f));
+        m.DrawCut(target, brush, m_dwrite, m_state.title, m_titleFormat.get(),
+                  m_titleRect);
+        brush->SetColor(Fg(0.6f));
+        m.DrawCut(target, brush, m_dwrite, m_state.artist, m_textFormat.get(),
+                  m_artistRect);
+        round(m_previous, kGlyphPreviousTrack, MusicPages::Previous, 0, false);
+        round(m_playPause, m_state.playing ? kGlyphPause : kGlyphPlay,
+              MusicPages::PlayPause, 0.09f, false);
+        round(m_next, kGlyphNextTrack, MusicPages::Next, 0, false);
+    } else {
+        picture(nullptr, m_cover, std::round(9 * s), kGlyphMusic);
+        brush->SetColor(Fg(0.6f));
+        m.DrawCut(target, brush, m_dwrite,
+                      Tr(L"Nothing playing", L"Nada tocando"),
+                      m_textFormat.get(),
+                      {m_titleRect.left, m_cover.top, m_next.right,
+                       m_cover.bottom});
+    }
+    DrawStrip(target, brush);
+
+    // The page comes in from its side.
+    D2D1_MATRIX_3X2_F base;
+    target->GetTransform(&base);
+    target->SetTransform(
+        D2D1::Matrix3x2F::Translation((float)m.slide * s, 0) *
+        *D2D1::Matrix3x2F::ReinterpretBaseType(&base));
+    const MusicPages::Place& at = m.At();
+    if (m.back.right > m.back.left) {
+        round(m.back, 0xE72B, MusicPages::Back, 0.06f, false);
+        const std::wstring name =
+            at.page == MusicPages::Pick
+                ? std::wstring(Tr(L"Add to a playlist",
+                                  L"Adicionar a uma playlist"))
+                : at.of.title;
+        brush->SetColor(Fg(0.96f));
+        m.DrawCut(target, brush, m_dwrite, name, m_titleFormat.get(), m.title);
+        if (at.page == MusicPages::List) {
+            round(m.mixAll, kGlyphShuffle, MusicPages::MixAll, 0.08f, false);
+            round(m.playAll, kGlyphPlay, MusicPages::PlayAll, 0, true);
+        }
+    }
+    if (m.searchBox.right > m.searchBox.left) {
+        DrawEditBox(target, brush, m.searchBox, m.query, m.queryEdit,
+                    Tr(L"Songs, artists, albums and playlists",
+                       L"Músicas, artistas, álbuns e playlists"),
+                    true, m.rowTitle.get(), true);
+    }
+
+    if (m.rows.empty()) {
+        const float width = m.list.right;
+        if (!m.message.empty()) {
+            brush->SetColor(Fg(0.72f));
+            target->DrawText(
+                m.message.c_str(), (UINT32)m.message.size(), m.wrapped.get(),
+                {std::round(32 * s), m.list.top + std::round(6 * s),
+                 width - std::round(32 * s),
+                 m.button.right > m.button.left
+                     ? m.button.top - std::round(4 * s)
+                     : m.list.bottom - std::round(6 * s)},
+                brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            if (m.button.right > m.button.left) {
+                const float hover = Hover(HoverKey(6305, 0),
+                                          m.hover == MusicPages::Button);
+                const float radius = (m.button.bottom - m.button.top) / 2;
+                brush->SetColor(Accent(0.88f + 0.12f * hover));
+                target->FillRoundedRectangle({m.button, radius, radius},
+                                             brush);
+                brush->SetColor(AccentInk(1));
+                PCWSTR text =
+                    m.remedy == L"connect"
+                        ? Tr(L"Connect Spotify", L"Conectar o Spotify")
+                    : m.remedy == L"permit"
+                        ? Tr(L"Allow in the browser", L"Permitir no navegador")
+                        : Tr(L"Try again", L"Tentar de novo");
+                DrawAlignedText(target, brush, m.label.get(),
+                                DWRITE_TEXT_ALIGNMENT_CENTER, text, m.button,
+                                D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            }
+        } else if (m.loading) {
+            // The rows to come, as faint shapes.
+            for (int i = 0; i < 3; i++) {
+                const float y = m.list.top + std::round((48 * i + 6) * s);
+                const float left = std::round(16 * s);
+                const float side = std::round(36 * s);
+                const float r = std::round(7 * s);
+                brush->SetColor(Fg(0.08f - 0.02f * i));
+                target->FillRoundedRectangle(
+                    {{left, y, left + side, y + side}, r, r}, brush);
+                target->FillRoundedRectangle(
+                    {{left + side + 12 * s, y + 6 * s,
+                      left + side + (170 - 30 * i) * s, y + 14 * s},
+                     4 * s, 4 * s},
+                    brush);
+                target->FillRoundedRectangle(
+                    {{left + side + 12 * s, y + 22 * s,
+                      left + side + (110 - 14 * i) * s, y + 29 * s},
+                     3.5f * s, 3.5f * s},
+                    brush);
+            }
+        } else if (at.page == MusicPages::Search) {
+            brush->SetColor(Fg(0.5f));
+            DrawAlignedText(target, brush, m_textFormat.get(),
+                            DWRITE_TEXT_ALIGNMENT_CENTER,
+                            Tr(L"Type to search Spotify",
+                               L"Digite para buscar no Spotify"),
+                            m.list, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+        }
+        target->SetTransform(base);
+        return;
+    }
+
+    BeginScrollArea(target, m.list, m.scroll);
+    const float top = m.scroll.Offset();
+    const float bottom = top + (m.list.bottom - m.list.top);
+    const int hovered = m.hover >= MusicPages::Rows
+                            ? (m.hover - MusicPages::Rows) / 8
+                            : -1;
+    const int part = m.hover >= MusicPages::Rows
+                         ? (m.hover - MusicPages::Rows) % 8
+                         : 0;
+    for (size_t i = 0; i < m.rows.size(); i++) {
+        const MusicRow& row = m.rows[i];
+        if (row.rect.bottom < top || row.rect.top > bottom) {
+            continue;
+        }
+        const float inner = std::round(16 * s);
+        if (row.kind == L"head") {
+            brush->SetColor(Fg(0.55f));
+            target->DrawText(row.title.c_str(), (UINT32)row.title.size(),
+                             m.label.get(),
+                             {inner, row.rect.top + 2 * s, row.rect.right,
+                              row.rect.bottom},
+                             brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            continue;
+        }
+        const bool on = hovered == (int)i;
+        const float hover = Hover(HoverKey(6306, (long long)i), on);
+        if (row.kind == L"foot") {
+            brush->SetColor(Fg(0.45f + 0.4f * hover));
+            DrawAlignedText(target, brush, m_textFormat.get(),
+                            DWRITE_TEXT_ALIGNMENT_CENTER, row.title, row.rect,
+                            D2D1_DRAW_TEXT_OPTIONS_CLIP);
+            continue;
+        }
+        const bool playingNow = row.kind == L"playing" ||
+                                (row.IsSong() && !m.song.empty() &&
+                                 row.uri == m.song) ||
+                                row.active;
+        if (hover > 0.01f || row.active) {
+            const float radius = std::round(11 * s);
+            const D2D1_RECT_F back{row.rect.left, row.rect.top + 1,
+                                   row.rect.right, row.rect.bottom - 1};
+            brush->SetColor(Fg(0.08f * hover + (row.active ? 0.05f : 0)));
+            GlassFill(target, {back, radius, radius}, brush);
+        }
+        const float side = std::round(36 * s);
+        const float middle = (row.rect.top + row.rect.bottom) / 2;
+        const D2D1_RECT_F art{inner, middle - side / 2, inner + side,
+                              middle + side / 2};
+        const bool artist = row.kind == L"artist";
+        if (row.kind == L"liked") {
+            brush->SetColor({0.86f, 0.29f, 0.45f, 1});
+            target->FillRoundedRectangle(
+                {art, std::round(7 * s), std::round(7 * s)}, brush);
+            const WCHAR heart = 0xEB52;
+            brush->SetColor({1, 1, 1, 1});
+            DrawGlyph(target, &heart, 1, m.smallIcon.get(), art, brush);
+        } else {
+            ID2D1Bitmap* bitmap = nullptr;
+            if (!row.picture.empty()) {
+                // (The app may still be getting it.)
+                if (!m.here.contains(row.picture) &&
+                    GetFileAttributesW(row.picture.c_str()) !=
+                        INVALID_FILE_ATTRIBUTES) {
+                    m.here.insert(row.picture);
+                }
+                if (m.here.contains(row.picture)) {
+                    bitmap = m.covers.Get(target, m_wic.get(), m_hwnd,
+                                          row.picture, (int)side);
+                } else {
+                    missing = true;
+                }
+            }
+            const WCHAR glyph =
+                row.kind == L"device"
+                    ? (row.sub == L"Smartphone"  ? (WCHAR)0xE8EA
+                       : row.sub == L"Computer"  ? (WCHAR)0xE7F8
+                       : row.sub == L"TV"        ? (WCHAR)0xE7F4
+                       : row.sub == L"Tablet"    ? (WCHAR)0xE70A
+                                                 : (WCHAR)0xE7F5)
+                : artist ? (WCHAR)0xE77B
+                         : kGlyphMusic;
+            picture(bitmap, art, artist ? side / 2 : std::round(7 * s), glyph);
+        }
+        // Its buttons show with the mouse on it (a list's way in always).
+        const auto buttons = MusicRowButtons(row, m);
+        float right = row.rect.right - std::round(12 * s);
+        if (hover > 0.01f && !buttons.empty()) {
+            for (size_t b = 0; b < buttons.size(); b++) {
+                const D2D1_RECT_F rect = MusicRowButton(row, b, s);
+                const float lit =
+                    Hover(HoverKey(6307, (long long)i * 8 + buttons[b].first),
+                          on && part == buttons[b].first);
+                if (lit > 0.01f) {
+                    const float radius = (rect.bottom - rect.top) / 2;
+                    brush->SetColor(Fg(0.12f * lit));
+                    GlassFill(target, {rect, radius, radius}, brush);
+                }
+                brush->SetColor(Fg((0.6f + 0.36f * lit) * hover));
+                DrawGlyph(target, &buttons[b].second, 1, m.smallIcon.get(),
+                          rect, brush);
+                right = rect.left - std::round(4 * s);
+            }
+        } else if (row.IsList()) {
+            const D2D1_RECT_F rect = MusicRowButton(row, 0, s);
+            const WCHAR in = 0xE76C;
+            brush->SetColor(Fg(0.3f));
+            DrawGlyph(target, &in, 1, m.smallIcon.get(), rect, brush);
+            right = rect.left - std::round(4 * s);
+        }
+        const float left = art.right + std::round(12 * s);
+        std::wstring sub = row.sub;
+        if (row.kind == L"device") {
+            sub = row.active ? Tr(L"In use", L"Em uso")
+                  : row.sub == L"Computer"
+                      ? Tr(L"Computer", L"Computador")
+                  : row.sub == L"Smartphone"
+                      ? Tr(L"Phone", L"Celular")
+                  : row.sub == L"Speaker" ? Tr(L"Speaker", L"Caixa de som")
+                                          : row.sub.c_str();
+        }
+        const bool two = !sub.empty();
+        // (The accent, nearer the text's own color: it is read over glass.)
+        D2D1_COLOR_F ink = Fg(0.95f);
+        if (playingNow) {
+            const D2D1_COLOR_F accent = Accent(1);
+            ink = {accent.r * 0.6f + ink.r * 0.4f,
+                   accent.g * 0.6f + ink.g * 0.4f,
+                   accent.b * 0.6f + ink.b * 0.4f, 1};
+        }
+        brush->SetColor(ink);
+        m.DrawCut(target, brush, m_dwrite, row.title, m.rowTitle.get(),
+                      {left, middle - (two ? 19 : 10) * s, right,
+                       middle + (two ? 1 : 10) * s});
+        if (two) {
+            brush->SetColor(Fg(0.55f));
+            m.DrawCut(target, brush, m_dwrite, sub, m_textFormat.get(),
+                          {left, middle, right, middle + 19 * s});
+        }
+    }
+    EndScrollArea(target);
+    DrawScrollBar(target, brush, m.list, m.scroll);
+
+    if (m.volumeBar.right > m.volumeBar.left) {
+        const float middle = (m.volumeBar.top + m.volumeBar.bottom) / 2;
+        const WCHAR glyph = 0xE767;
+        brush->SetColor(Fg(0.75f));
+        DrawGlyph(target, &glyph, 1, m.smallIcon.get(),
+                  {std::round(16 * s), middle - 14 * s, std::round(44 * s),
+                   middle + 14 * s},
+                  brush);
+        const float hover = Hover(HoverKey(6308, 0),
+                                  m.hover == MusicPages::Volume || m.dragging);
+        DrawVolumeBar(target, brush, m.volumeBar, m.volume / 100.0, hover,
+                      true);
+        const std::wstring text = std::to_wstring(m.volume);
+        brush->SetColor(Fg(0.65f));
+        DrawAlignedText(target, brush, m_timeFormat.get(),
+                        DWRITE_TEXT_ALIGNMENT_TRAILING, text,
+                        {m.volumeBar.right, middle - 9 * s,
+                         m.list.right - std::round(16 * s), middle + 9 * s},
+                        D2D1_DRAW_TEXT_OPTIONS_CLIP);
+    }
+    target->SetTransform(base);
+    // The next rows, a little before the end is seen.
+    if (m.more > 0 && bottom > m.scroll.content - 300 * s) {
+        const std::wstring from = std::to_wstring(m.more);
+        const MusicRow& of = at.of;
+        AskMusic(at.page == MusicPages::Playlists
+                     ? L"playlists\t" + from
+                     : of.kind + L"\t" + of.id + L"\t" + from,
+                 false);
+        m.more = -1;
+    }
+    if (missing && m.pictureTries++ < 40) {
+        SetTimer(m_hwnd, kMusicPictureTimer, 250, nullptr);
+    }
 }
 
 // What was pressed on shuffle or repeat holds for a moment at most, then the
@@ -146223,8 +148112,16 @@ void MediaPanel::SettleAsked() {
 bool MediaPanel::OnTimer(UINT_PTR id) {
     if (id == kMediaAskTimerId) {
         SettleAsked();
-    } else if (id == kMediaTipTimerId) {
+    } else if (id == kMediaTipTimerId || id == kMusicPictureTimer) {
         RequestFrame();
+    } else if (id == kMusicSearchTimer || id == kMusicAgainTimer) {
+        KillTimer(m_hwnd, id);
+        if (InPages()) {
+            AskPage(true);
+        }
+        if (id == kMusicAgainTimer) {
+            AskNow();
+        }
     }
     return false;
 }
@@ -146339,6 +148236,9 @@ void MediaPanel::ApplyDrag(POINT pt) {
 }
 
 bool MediaPanel::OnMouseMove(POINT pt) {
+    if (PagesMove(pt)) {
+        return true;
+    }
     pt = ContentPoint(pt);
     // Moved off a pressed button: it lets go.
     if (m_press.held &&
@@ -146376,6 +148276,7 @@ bool MediaPanel::OnMouseMove(POINT pt) {
 }
 
 bool MediaPanel::OnMouseLeave() {
+    PagesMove({-100000, -100000});
     if (m_press.held) {
         m_press.Release();
         RequestFrame();
@@ -146391,6 +148292,9 @@ bool MediaPanel::OnMouseLeave() {
 }
 
 bool MediaPanel::OnMouseDown(POINT pt) {
+    if (PagesDown(pt)) {
+        return true;
+    }
     pt = ContentPoint(pt);
     const Part hit = HitTest(pt);
     if (hit != Part::None && hit != Part::Timeline &&
@@ -146421,6 +148325,9 @@ bool MediaPanel::OnMouseDown(POINT pt) {
 }
 
 bool MediaPanel::OnMouseUp(POINT pt) {
+    if (PagesUp(pt)) {
+        return true;
+    }
     pt = ContentPoint(pt);
     if (m_dragging != Part::None) {
         if (m_dragging == Part::Timeline) {
@@ -146524,6 +148431,9 @@ bool MediaPanel::OnMouseUp(POINT pt) {
 // A long modal scrolls over its app list; the output row still controls
 // the device. In a short modal, the wheel also controls an app under it.
 bool MediaPanel::OnWheel(int delta) {
+    if (InPages()) {
+        return m_music->scroll.Wheel(delta, std::round(92 * m_scale));
+    }
     if (m_dragging != Part::None || m_press.held) {
         return false;
     }
@@ -146704,7 +148614,7 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::AutoHide, &IslandSettings::islandAutoHide, 0},
     {IslandPref::AllMonitors, &IslandSettings::islandAllMonitors, 0},
     {IslandPref::VolumePercent, &IslandSettings::islandVolumePercent, 0},
-    {IslandPref::BatteryPercent, &IslandSettings::islandBatteryPercent, 0},
+    {IslandPref::BatteryPercent, &IslandSettings::islandBatteryPercent, 1},
     {IslandPref::Brightness, &IslandSettings::islandBrightness, 0},
     {IslandPref::Clipboard, &IslandSettings::islandClipboard, 0},
     {IslandPref::Frosted, &IslandSettings::islandFrosted, 0},
@@ -146756,7 +148666,7 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::KomorebiHideEmpty, &IslandSettings::komorebiHideEmpty, 1},
     {IslandPref::FolderDrag, &IslandSettings::islandFolderDrag, 0,
      kFolderDragAskAlways},
-    {IslandPref::LiquidGlass, &IslandSettings::islandLiquidGlass, 0},
+    {IslandPref::LiquidGlass, &IslandSettings::islandLiquidGlass, 1},
     {IslandPref::Tips, &IslandSettings::islandTips, 1},
     {IslandPref::HoverHighlight, &IslandSettings::islandHoverHighlight, 1},
     {IslandPref::MinimizeButton, &IslandSettings::islandMinimizeButton, 1},
@@ -146848,13 +148758,13 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::LineClick, &IslandSettings::islandLineClick, 0, 1},
     {IslandPref::ExternalBrightness, &IslandSettings::islandExternalBrightness,
      1},
-    {IslandPref::GlassLight, &IslandSettings::islandGlassLight, 0},
+    {IslandPref::GlassLight, &IslandSettings::islandGlassLight, 1},
     {IslandPref::ActionTouchKeyboard},
     {IslandPref::ActionWindowsSettings},
     {IslandPref::LyricsIcon, &IslandSettings::islandLyricsIcon, 0},
     {IslandPref::ArrowPins, &IslandSettings::islandArrowPins, 0},
     {IslandPref::ZoneAsPill, &IslandSettings::islandZoneAsPill, 0},
-    {IslandPref::MediaAlways, &IslandSettings::islandMediaAlways, 0},
+    {IslandPref::MediaAlways, &IslandSettings::islandMediaAlways, 1},
     {IslandPref::MediaPlayOnly, &IslandSettings::islandMediaPlayOnly, 0},
     {IslandPref::BarFixedSides, &IslandSettings::islandBarFixedSides, 0},
     {IslandPref::PowerSleep, &IslandSettings::islandPowerSleep, 1},
@@ -152002,7 +153912,7 @@ bool Island::Create() {
         g_mediaButtonsInPill =
             Wh_GetIntValue(L"mediaButtons",
                            g_settings.islandMediaButtons ? 1 : 0) != 0;
-        g_mediaTitleInPill = Wh_GetIntValue(L"mediaTitle", 0) != 0;
+        g_mediaTitleInPill = Wh_GetIntValue(L"mediaTitle", 1) != 0;
     }
     m_mediaButtonsAmount = m_mediaButtonsRoom = g_mediaButtonsInPill ? 1 : 0;
     m_mediaTitleRoom = g_mediaTitleInPill ? 1 : 0;
@@ -159583,7 +161493,7 @@ void Island::Layout() {
                 addIcon(IslandItem::Battery, m_batteryGlyph);
                 if (g_settings.islandBatteryPercent &&
                     !m_batteryGlyph.empty()) {
-                    addSideText(IslandItem::Battery, m_batteryText);
+                    addSideText(IslandItem::Battery, m_batteryText, -4 * scale);
                 }
                 break;
             case PillGroup::Clock:
@@ -160605,7 +162515,23 @@ void Island::Layout() {
         if (ArrowPinsOn()) {
             glyph = ArrowPinned() ? (WCHAR)0xE77A : (WCHAR)0xE718;
         }
-        addIcon(IslandItem::Minimize, {glyph});
+        // (At the start, small and faint, so that the clock ends the pill;
+        // at the end where the clock is kept in the middle.)
+        if (!m_bar && !m_vertical && m_notch < 0 &&
+            !PlaceClockCenter(orderPlace)) {
+            const float narrow = std::round(iconSlot * 0.62f);
+            for (auto& slot : m_slots) {
+                slot.rect.left += narrow;
+                slot.rect.right += narrow;
+            }
+            m_slots.insert(m_slots.begin(), {IslandItem::Minimize,
+                                             {0, 0, narrow, height},
+                                             {glyph},
+                                             1});
+            x += narrow;
+        } else {
+            addIcon(IslandItem::Minimize, {glyph});
+        }
     }
     float contentWidth = x - spacing;
     float clockMiddle = -1;
@@ -162845,6 +164771,14 @@ void Island::DrawBubbleBack(ID2D1RenderTarget* target,
                             float opacity,
                             bool lit) {
     D2D1_COLOR_F fill = BgSolid(1);
+    // (Over the glass: a smoked one, still easy to read.)
+    if (LiquidGlassOn()) {
+        const D2D1_COLOR_F ink = Fg(1);
+        fill.r += (ink.r - fill.r) * 0.12f;
+        fill.g += (ink.g - fill.g) * 0.12f;
+        fill.b += (ink.b - fill.b) * 0.13f;
+        fill.a *= 0.84f;
+    }
     fill.a *= opacity;
     brush->SetColor(fill);
     target->FillRoundedRectangle({bubble, radius, radius}, brush);
@@ -164933,7 +166867,7 @@ void Island::Render(bool force) {
             brush->SetColor(
                 ink((slot.item == IslandItem::Minimize &&
                              !(ArrowPinned() && ArrowPinsOn())
-                         ? 0.6f
+                         ? (m_hover == IslandItem::Minimize ? 0.9f : 0.34f)
                          : 0.95f) *
                     contentOpacity * glyphOpacity));
             // Charging (its glyph with the bolt, see BatteryGlyph): green,
@@ -175164,14 +177098,52 @@ void Island::OnMouseButton(UINT msg, LPARAM lParam) {
             return;
         }
     }
-    // The bell's right click: the notifications, with their switches open
-    // (the middle button still switches "Do not disturb").
-    if (msg == WM_RBUTTONUP && item == IslandItem::Bell) {
-        m_notifications.ShowSettings();
-        if (!m_notifications.IsOpen()) {
-            TogglePanel(m_notifications, item);
+    // The items about something of Windows': its pages in Settings.
+    if (msg == WM_RBUTTONUP) {
+        PagesOf about = PagesOf::Island;
+        switch (item) {
+            case IslandItem::Network: about = PagesOf::Network; break;
+            case IslandItem::Volume: about = PagesOf::Sound; break;
+            case IslandItem::Battery: about = PagesOf::Battery; break;
+            case IslandItem::Clock: about = PagesOf::Clock; break;
+            case IslandItem::Bell: about = PagesOf::Notifications; break;
+            case IslandItem::Brightness: about = PagesOf::Display; break;
+            case IslandItem::Microphone:
+            case IslandItem::PrivacyMicrophone: about = PagesOf::Microphone; break;
+            case IslandItem::PrivacyCamera:
+            case IslandItem::PrivacyLocation: about = PagesOf::Privacy; break;
+            case IslandItem::ThemeSwitch: about = PagesOf::Colors; break;
+            case IslandItem::InputMethod: about = PagesOf::Keyboard; break;
+            case IslandItem::Updates: about = PagesOf::Updates; break;
+            case IslandItem::Media:
+            case IslandItem::MediaPrevious:
+            case IslandItem::MediaPlayPause:
+            case IslandItem::MediaNext: about = PagesOf::Mixer; break;
+            case IslandItem::QuickAction: {
+                const int action = key.empty() ? -1 : _wtoi(key.c_str());
+                if (action >= 0 && action < (int)ARRAYSIZE(kPillActions)) {
+                    about = PagesOfControl(kPillActions[action].id);
+                }
+                break;
+            }
+            default: break;
         }
-        return;
+        if (about != PagesOf::Island) {
+            HideGearBubble();
+            ShowTrayTip({});
+            POINT at;
+            GetCursorPos(&at);
+            if (!m_vertical) {
+                const RECT pill = PillOnScreen();
+                at.y = AtBottom() ? pill.top - (LONG)std::lround(6 * m_scale)
+                                  : pill.bottom + (LONG)std::lround(6 * m_scale);
+            }
+            KillTimer(m_hwnd, kTipTimerId);
+            m_pendingTipKey.clear();
+            ShowTrayTip({});
+            ShowWindowsMenu(m_hwnd, at, WindowsPages(about), Fg(1).r > 0.5f);
+            return;
+        }
     }
     // Faísca's right click, with islandFaiscaMenu: her quick menu, not the
     // settings bubble (a left click still opens her panel).
@@ -176421,6 +178393,22 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
     switch (msg) {
         case WM_APP_USAGE:
             OnUsage();
+            return 0;
+        case WM_APP_VITRA_MENU:
+            if (!wParam) {
+                for (Panel* panel : Panels()) {
+                    panel->Close();
+                }
+                return 0;
+            }
+            if (wParam == kMenuNotificationOptions) {
+                m_notifications.ShowSettings();
+                if (!m_notifications.IsOpen()) {
+                    TogglePanel(m_notifications, IslandItem::Bell);
+                }
+            } else {
+                OpenSettingsWindow();
+            }
             return 0;
         case WM_APP_USAGE_PANEL:
             OnUsagePanelChanged();
@@ -178524,7 +180512,7 @@ void LoadSettings() {
     const int style = Wh_GetIntValue(L"islandBar", 0);
     g_settings.islandBar = style == 1;
     g_settings.islandReserve = style == 2;
-    g_settings.islandMediaButtons = Wh_GetIntValue(L"mediaButtons", 0) != 0;
+    g_settings.islandMediaButtons = Wh_GetIntValue(L"mediaButtons", 1) != 0;
     g_settings.islandBanner = Wh_GetIntValue(L"bannerEnabled", 1) != 0;
     g_settings.islandBannerMinimized =
         Wh_GetIntValue(L"bannerMinimized", 0) != 0;
@@ -178558,7 +180546,8 @@ void LoadSettings() {
     g_fullscreenShortcut = ReadShortcut(L"islandShortcut3", 0);
     g_settings.pillActions = 0;
     for (const auto& action : kPillActions) {
-        if (Wh_GetIntValue(kIslandPrefs[(int)action.pref].key, 0)) {
+        if (Wh_GetIntValue(kIslandPrefs[(int)action.pref].key,
+                           action.pref == IslandPref::ActionNetwork)) {
             SetPillActionBit(action.pref, true);
         }
     }

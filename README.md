@@ -46,10 +46,17 @@ Liquid glass, porcelain, chrome, gold, ice, neon, fire, ink, origami, pixels, a 
 - Effects are drawn in a window that takes no clicks or focus. The app only listens to the mouse, without a hook, and sleeps while nothing moves. They pause in full screen, and in the apps you list.
 - The cursors work without the app running; the effects need it.
 
+## Island
+- The glass look is the default. The preset *Original* brings back the black island and its simple player.
+- The order, the visibility and the behavior of each item on the pill are in the island's options.
+- Right click on an item, on the pill or in the control center, opens its page in Windows' Settings: Wi-Fi, Ethernet, mobile hotspot, Bluetooth, sound, display, battery, notifications, clock and accessibility.
+
 ## Player
 Play, pause, skip, seek and volume work with any app that tells Windows what it plays, browsers included, without an account.
 
-The queue, playlists, search and devices use Spotify's official Web API and are optional. They need a Premium account and a Client ID of your own, made for free in [Spotify's developer dashboard](https://developer.spotify.com/dashboard). The sign-in happens in your browser: the app never sees your password. The API can add to the queue, but not reorder or remove from it. YouTube has no official API for its queue or playback, so it only gets the common controls.
+The island's own player has pages for the queue, playlists, search, recent songs and devices. Vitra's app has to be installed: it talks to Spotify and keeps the sign-in, encrypted for your Windows user, and the island only asks it for rows.
+
+The queue, playlists, search and devices use Spotify's official Web API and are optional. They need a Premium account and a Client ID of your own, made for free in [Spotify's developer dashboard](https://developer.spotify.com/dashboard). The sign-in happens in your browser: the app never sees your password. The API can add to the queue and skip ahead to one of its songs, but not reorder or remove from it. Adding to playlists needs one more permission, which Spotify asks for once in the browser. YouTube has no official API for its queue or playback, so it only gets the common controls.
 
 ## Compatibility
 - Turn off *Mouse Cursor Themes*, or any other mod that changes the cursors, while Vitra's are on.

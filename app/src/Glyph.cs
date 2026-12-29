@@ -44,6 +44,10 @@ namespace MuteFlow
             new StylePreset { Key = "minimal", Label = "Minimal", Hint = "Sem brilho",
                 Speaker = Hex("#F2F4F8"), Active = Hex("#DCE3EE"), Mixed = Hex("#FFC56B"), Muted = Hex("#FF7A7A"),
                 Stroke = 1.0, Glow = 0.0, SpeakerGlow = 0.0 },
+            // The colors of the island and of the center.
+            new StylePreset { Key = "liquid", Label = "Liquid", Hint = "Vidro, azul da ilha",
+                Speaker = Hex("#F4F7FD"), Active = Hex("#5AA9FF"), Mixed = Hex("#FFC56B"), Muted = Hex("#FA5C7A"),
+                Stroke = 1.15, Glow = 0.6, SpeakerGlow = 0.15 },
         };
 
         public static StylePreset Get(string key)

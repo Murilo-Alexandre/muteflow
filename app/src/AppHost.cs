@@ -45,6 +45,8 @@ namespace MuteFlow
             if (AudioOn) SetAudioWindows(true);
             if (BrightnessOn) OpenBrightness();
             StartCursors();
+            // Another program with the same pipe name can only be this one.
+            new Vitra.Music.MusicService(Vitra.Music.Spotify.Shared).Start();
 
             Audio.Updated += OnAudioUpdated;
             Audio.Failed += ids =>
@@ -68,8 +70,11 @@ namespace MuteFlow
         public bool AudioOn { get { return Vitra.Store.App("audio") != "0"; } }
         public bool BrightnessOn { get { return Vitra.Store.App("brightness") == "1"; } }
 
+        /// <summary>The island started it, for Spotify's pages.</summary>
+        public bool KeepMusic;
+
         /// <summary>Something here still has work to do when the center closes.</summary>
-        public bool Needed { get { return AudioOn || BrightnessOn || Vitra.Store.Get("Cursors").Enabled; } }
+        public bool Needed { get { return KeepMusic || AudioOn || BrightnessOn || Vitra.Store.Get("Cursors").Enabled; } }
 
         public Vitra.Pointers.Engine Cursors;
 

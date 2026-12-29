@@ -41,7 +41,7 @@ namespace Vitra.Music
 
         public PlayerWindow(AppHost host, Spotify spotify = null)
         {
-            this.host = host; this.spotify = spotify ?? new Spotify();
+            this.host = host; this.spotify = spotify ?? Spotify.Shared;
             Title = "Vitra · Player"; Width = 430; Height = 600; MinWidth = 360; MinHeight = 380;
             WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.CanResize; ShowInTaskbar = false; Topmost = true;
             Background = Brushes.Transparent; FontFamily = Theme.Font; UseLayoutRounding = true;
@@ -220,8 +220,8 @@ namespace Vitra.Music
                 {
                     string pid = id.Substring(9); var songs = await spotify.Playlist(pid);
                     rows.Add(Push("‹ Playlists", () => Go("playlists")));
-                    foreach (var e in songs) rows.Add(SongRow(e, "spotify:playlist:" + pid, null));
-                    if (songs.Count == 100) More(rows, pid, 100);
+                    foreach (var e in songs.Item1) rows.Add(SongRow(e, "spotify:playlist:" + pid, null));
+                    if (songs.Item2) More(rows, pid, 50);
                 }
                 else if (id == "recent") foreach (var e in await spotify.Recent()) rows.Add(SongRow(e, null, null));
                 else foreach (var x in await spotify.Devices()) { var dev = x; rows.Add(Row(null, dev.Title, dev.Active ? Lang.T("In use", "Em uso") : dev.Sub, () => Do(async () => { await spotify.UseDevice(dev.Id); await Task.Delay(700); Go("devices"); }))); }
@@ -243,8 +243,8 @@ namespace Vitra.Music
                     var next = await spotify.Playlist(pid, from);
                     if (mine != turn) return;
                     list.Children.Remove(more);
-                    foreach (var e in next) list.Children.Add(SongRow(e, "spotify:playlist:" + pid, null));
-                    var tail = new List<UIElement>(); if (next.Count == 100) More(tail, pid, from + 100);
+                    foreach (var e in next.Item1) list.Children.Add(SongRow(e, "spotify:playlist:" + pid, null));
+                    var tail = new List<UIElement>(); if (next.Item2) More(tail, pid, from + 50);
                     foreach (var r in tail) list.Children.Add(r);
                 });
                 more.IsEnabled = true;

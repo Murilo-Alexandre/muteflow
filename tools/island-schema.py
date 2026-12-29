@@ -41,7 +41,7 @@ for m in re.finditer(r'\{IslandPref::(\w+),\s*&IslandSettings::\w+,\s*([^}]*)\}'
     a = [x.strip() for x in m[2].split(',') if x.strip()]
     prefs[m[1]]['usual'] = num(a[0])
     if len(a) > 1: prefs[m[1]]['color' if a[1] == 'kPrefColor' else 'max'] = True
-extra = {'MediaButtons': 0, 'MediaTitle': 0, 'Banner': 1, 'BannerMinimized': 0, 'ClockSeconds': 0}
+extra = {'ActionNetwork': 1, 'MediaButtons': 1, 'MediaTitle': 1, 'Banner': 1, 'BannerMinimized': 0, 'ClockSeconds': 0}
 for k, v in extra.items(): prefs[k].setdefault('usual', v)
 
 sliders = [[num(x) for x in m.split(',')] for m in re.findall(r'\{(k[^{}]+)\}', block('constexpr IslandSlider kIslandSliders'))]
