@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Vidro
 // @description     Real blur, acrylic, mica and tint for app windows, with rules per app
 // @description:pt-BR Desfoque real, acrílico, mica e tom nas janelas dos aplicativos, com regras por aplicativo
-// @version         1.0.0
+// @version         1.0.1
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         *
@@ -595,9 +595,8 @@ std::wstring GetWindowClass(HWND hWnd)
 
 BOOL IsWindowClass(HWND hWnd, LPCWSTR className)
 {
-    if (!hWnd)
-        return FALSE;
-    return GetWindowClass(hWnd) == className;
+    WCHAR name[256];
+    return hWnd && GetClassNameW(hWnd, name, ARRAYSIZE(name)) && wcscmp(name, className) == 0;
 }
 
 BOOL IsWindowCloaked(HWND hwnd) {
@@ -5038,6 +5037,15 @@ HRESULT WINAPI HookedDrawThemeBackground(
             return S_OK;
     }
 
+    // The line between two parts of a status bar: faint, as the rest of the glass.
+    if (g_IsSysThemeDarkMode && ThemeClassName == L"Status" && (iPartId == SP_PANE || iPartId == SP_GRIPPERPANE))
+    {
+        FillRect(hdc, pRect, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        RECT line{pRect->right - 1, pRect->top + 3, pRect->right, pRect->bottom - 3};
+        FillRect(hdc, &line, HookedGetSysColorBrush(COLOR_BTNHIGHLIGHT));
+        return S_OK;
+    }
+
     HRESULT hr = DrawThemeBackground_orig(hTheme, hdc, iPartId, iStateId, pRect, pClipRect);
     
     if((ThemeClassName == L"Rebar" && (iPartId == RP_BAND || iPartId == RP_BACKGROUND) && iStateId == 0)
@@ -5332,6 +5340,38 @@ VOID SetWindowOpacity(HWND hWnd, INT percent)
     SetLayeredWindowAttributes(hWnd, 0, (BYTE)(percent * 255 / 100), LWA_ALPHA);
 }
 
+// What Windows itself paints in light colors inside a classic window, such as
+// Device Manager's: the background of a class that asks for a system color, and
+// the sunken edge around a view. On glass both would be white.
+BOOL PaintClassicPart(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
+{
+    if (msg == WM_ERASEBKGND) {
+        ULONG_PTR brush = GetClassLongPtrW(hWnd, GCLP_HBRBACKGROUND);
+        if (!brush || brush > COLOR_MENUBAR + 1)
+            return FALSE;
+        RECT rc;
+        GetClientRect(hWnd, &rc);
+        FillRect((HDC)wParam, &rc, HookedGetSysColorBrush((INT)brush - 1));
+        return TRUE;
+    }
+    if (!(GetWindowLongPtrW(hWnd, GWL_STYLE) & WS_CHILD))
+        return FALSE;
+    LONG_PTR ex = GetWindowLongPtrW(hWnd, GWL_EXSTYLE);
+    if (!(ex & (WS_EX_CLIENTEDGE | WS_EX_STATICEDGE)))
+        return FALSE;
+    DefWindowProc_orig(hWnd, msg, wParam, lParam);  // the scroll bars
+    if (HDC hdc = GetWindowDC(hWnd)) {
+        RECT rc;
+        GetWindowRect(hWnd, &rc);
+        OffsetRect(&rc, -rc.left, -rc.top);
+        int edge = ex & WS_EX_CLIENTEDGE ? GetSystemMetrics(SM_CXEDGE) : 1;
+        ExcludeClipRect(hdc, edge, edge, rc.right - edge, rc.bottom - edge);
+        FillRect(hdc, &rc, (HBRUSH)GetStockObject(BLACK_BRUSH));
+        ReleaseDC(hWnd, hdc);
+    }
+    return TRUE;
+}
+
 VOID ApplyLook(HWND hWnd, BOOL active);
 static LRESULT WINAPI HookedDefWindowProcW(HWND hWnd, UINT msg, WPARAM wParam, LPARAM lParam)
 {    
@@ -5387,7 +5427,10 @@ static LRESULT WINAPI HookedDefWindowProcW(HWND hWnd, UINT msg, WPARAM wParam, L
         return result;
     }
 
-    if (IsWindowClass(hWnd, L"ViewControlClass") && msg == WM_NCPAINT) {
+    if (g_settings.FillBg && g_IsSysThemeDarkMode && (msg == WM_ERASEBKGND || msg == WM_NCPAINT) && PaintClassicPart(hWnd, msg, wParam, lParam))
+        return 1;
+
+    if (msg == WM_NCPAINT && IsWindowClass(hWnd, L"ViewControlClass")) {
         UINT borderType = DWMWCP_ROUND;
         DwmSetWindowAttribute(hWnd, DWMWA_WINDOW_CORNER_PREFERENCE, &borderType, sizeof(UINT));
     }
@@ -7284,8 +7327,26 @@ VOID LoadSettings()
     }
 }
 
+// Services have no desktop, and these parts of a Chromium app have no window of
+// their own: nothing to do there, so the mod doesn't stay in them. ("utility" is
+// left out of the list: Chrome opens its file dialogs from one.)
+BOOL HasNoWindows()
+{
+    DWORD session = 1;
+    if (ProcessIdToSessionId(GetCurrentProcessId(), &session) && session == 0)
+        return TRUE;
+    LPCWSTR line = GetCommandLineW();
+    for (auto role : {L"--type=renderer", L"--type=gpu-process", L"--type=crashpad-handler"})
+        if (wcsstr(line, role))
+            return TRUE;
+    return FALSE;
+}
+
 BOOL Wh_ModInit(VOID) 
 {
+    if (HasNoWindows())
+        return FALSE;
+
     g_InsideExplorerProc = CheckExplorerProcess();
     if (InTaskManagerProcess())
         g_InsideTaskMgrProc = TRUE;

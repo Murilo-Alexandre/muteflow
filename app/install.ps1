@@ -54,7 +54,7 @@ $s.Save()
 $u = "$apps\Vitra"
 New-Item $u -Force | Out-Null
 $props = @{
-    DisplayName = 'Vitra'; DisplayIcon = (Join-Path $dest 'Vitra.ico'); DisplayVersion = '3.0.0'; Publisher = 'Vitra'; InstallLocation = $dest
+    DisplayName = 'Vitra'; DisplayIcon = (Join-Path $dest 'Vitra.ico'); DisplayVersion = '3.0.1'; Publisher = 'Vitra'; InstallLocation = $dest
     UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dest\uninstall.ps1`""
 }
 foreach ($k in $props.Keys) { Set-ItemProperty $u -Name $k -Value $props[$k] }

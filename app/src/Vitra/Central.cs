@@ -212,7 +212,9 @@ namespace Vitra
             Show(0);
         }
 
-        void Show(double offset)
+        void Show(double offset) { using (Module.Reading()) Fill(offset); }
+
+        void Fill(double offset)
         {
             live.Clear(); page.Children.Clear(); search = null;
             UIElement body;
@@ -252,7 +254,7 @@ namespace Vitra
             Show(sv == null ? 0 : sv.VerticalOffset);
         }
 
-        void Touched() { seen = State(); foreach (var f in live.ToList()) f(); }
+        void Touched() { using (Module.Reading()) { seen = State(); foreach (var f in live.ToList()) f(); } }
 
         // ------------------------------------------------------------------ pieces
 

@@ -117,7 +117,7 @@ namespace Vitra
             var r = new Rect(0, 0, ActualWidth, ActualHeight);
             dc.PushClip(new RectangleGeometry(r, 13, 13));
             dc.DrawRectangle(Scene.Wallpaper(), null, r);
-            Scene.Dock(dc, k => m.Get(k), ActualWidth, ActualHeight - 10, 1.3, mouse, amount);
+            using (Module.Reading()) Scene.Dock(dc, k => m.Get(k), ActualWidth, ActualHeight - 10, 1.3, mouse, amount);
             dc.Pop();
         }
     }

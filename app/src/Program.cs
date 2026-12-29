@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -17,8 +17,8 @@ using System.Windows.Media.Imaging;
 [assembly: AssemblyDescription("Vitra: Windows, reimagined.")]
 [assembly: AssemblyProduct("Vitra")]
 [assembly: AssemblyCopyright("Vitra")]
-[assembly: AssemblyVersion("3.0.0.0")]
-[assembly: AssemblyFileVersion("3.0.0.0")]
+[assembly: AssemblyVersion("3.0.1.0")]
+[assembly: AssemblyFileVersion("3.0.1.0")]
 
 namespace MuteFlow
 {
@@ -114,6 +114,7 @@ namespace MuteFlow
                     return 0;
                 }
                 case "--center": return Preview.Center(arg1, arg2);
+                case "--bench": return Preview.Bench(arg1);
                 case "--shots": return Preview.Shots(arg1);
                 case "--export-icon": return Preview.ExportIcon(arg1);
                 default: return 2;
@@ -219,6 +220,33 @@ namespace MuteFlow
                 w.Close();
             }
             return 0;
+        }
+
+        /// <summary>--bench file: how long each page of the center takes to be ready, first and again, and what a frame costs while scrolling.</summary>
+        public static int Bench(string file)
+        {
+            var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Theme.Install(app); var o = new System.Text.StringBuilder();
+            using (var audio = new AudioHub())
+            {
+                var clock = System.Diagnostics.Stopwatch.StartNew(); var w = new Vitra.CentralWindow(new AppHost(app, Config.Load(), audio)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
+                Action settle = () => w.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ContextIdle);
+                w.Show(); settle(); o.AppendLine("window: " + clock.ElapsedMilliseconds + " ms");
+                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "Cursors", "widgets", "windows", "about" })
+                {
+                    var t = new long[3]; for (int i = 0; i < 3; i++) { clock.Restart(); w.Go(page); w.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Loaded); long seen = clock.ElapsedMilliseconds; settle(); if (i == 0) o.Append(page + " on the screen in " + seen + " ms; ready: "); t[i] = clock.ElapsedMilliseconds; }
+                    o.AppendLine(t[0] + " / " + t[1] + " / " + t[2] + " ms");
+                }
+                foreach (var m in Vitra.Store.Modules) { m.Snapshot(); clock.Restart(); for (int i = 0; i < 10; i++) m.Snapshot(); o.AppendLine("reading " + m.Id + ": " + (clock.Elapsed.TotalMilliseconds / 10).ToString("0.0") + " ms"); }
+                clock.Restart(); for (int i = 0; i < 10; i++) audio.Refresh(); o.AppendLine("reading the sound devices: " + (clock.Elapsed.TotalMilliseconds / 10).ToString("0.0") + " ms");
+                w.Go("Cursors"); settle(); var find = new Stack<DependencyObject>(); find.Push(w); ScrollViewer sv = null;
+                while (find.Count > 0 && sv == null) { var e = find.Pop(); var x = e as ScrollViewer; if (x != null && x.ScrollableHeight > 400) sv = x; else for (int i = 0; i < VisualTreeHelper.GetChildrenCount(e); i++) find.Push(VisualTreeHelper.GetChild(e, i)); }
+                var cpu = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime; clock.Restart(); int n = 0;
+                EventHandler tick = delegate { n++; sv.ScrollToVerticalOffset((n * 14) % sv.ScrollableHeight); }; CompositionTarget.Rendering += tick;
+                while (clock.ElapsedMilliseconds < 3000) w.Dispatcher.Invoke(new Action(() => Thread.Sleep(1)), System.Windows.Threading.DispatcherPriority.Background); CompositionTarget.Rendering -= tick;
+                o.AppendLine("scrolling the cursors: " + (n / clock.Elapsed.TotalSeconds).ToString("0") + " frames/s, " + ((System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime - cpu).TotalMilliseconds / clock.ElapsedMilliseconds * 100).ToString("0") + "% of a core");
+                w.Close();
+            }
+            File.WriteAllText(file, o.ToString()); return 0;
         }
 
         public static int Shots(string dir)

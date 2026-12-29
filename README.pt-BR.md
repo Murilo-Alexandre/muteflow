@@ -7,7 +7,7 @@ Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no t
 ![A central](docs/center.png)
 
 ## Instalar
-Baixe o `Vitra-3.0.0.zip` da [versão mais recente](https://github.com/Murilo-Alexandre/muteflow/releases/latest), extraia e, na pasta extraída:
+Baixe o `Vitra-3.0.1.zip` da [versão mais recente](https://github.com/Murilo-Alexandre/muteflow/releases/latest), extraia e, na pasta extraída:
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1

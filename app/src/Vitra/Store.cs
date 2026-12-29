@@ -34,6 +34,39 @@ namespace Vitra
             return i > 0 && byKey.TryGetValue(key.Substring(0, i), out r) && r.Kind == FieldKind.List ? r : null;
         }
 
+        // While something reads many options at once (a page, the check for changes
+        // made elsewhere), each key is read a single time, whole.
+        [ThreadStatic] static Dictionary<string, Dictionary<string, object>> read;
+        [ThreadStatic] static int reading;
+        sealed class Once : IDisposable { public void Dispose() { if (--reading == 0) read = null; } }
+        public static IDisposable Reading() { if (reading++ == 0) read = new Dictionary<string, Dictionary<string, object>>(); return new Once(); }
+
+        static Dictionary<string, object> Values(string path, bool machine)
+        {
+            Dictionary<string, object> all; string at = (machine ? "M" : "U") + path;
+            if (read != null && read.TryGetValue(at, out all)) return all;
+            using (var k = machine ? Machine(path) : Registry.CurrentUser.OpenSubKey(path))
+            {
+                all = k == null ? null : new Dictionary<string, object>(StringComparer.OrdinalIgnoreCase);
+                if (k != null) foreach (var n in k.GetValueNames()) all[n] = k.GetValue(n);
+            }
+            if (read != null) read[at] = all;
+            return all;
+        }
+
+        static object Value(string path, bool machine, string name)
+        {
+            if (reading == 0) using (var k = machine ? Machine(path) : Registry.CurrentUser.OpenSubKey(path)) return k == null ? null : k.GetValue(name);
+            object o; var all = Values(path, machine);
+            return all != null && all.TryGetValue(name, out o) ? o : null;
+        }
+
+        static bool Exists(string path)
+        {
+            if (reading > 0) return Values(path, true) != null;
+            using (var k = Machine(path)) return k != null;
+        }
+
         static RegistryKey Machine(string path)
         {
             using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) return root.OpenSubKey(path);
@@ -43,8 +76,7 @@ namespace Vitra
         string Installed()
         {
             foreach (var id in new[] { "local@" + ModId, ModId })
-                using (var k = Machine(@"SOFTWARE\Windhawk\Engine\Mods\" + id))
-                    if (k != null) return id;
+                if (Exists(@"SOFTWARE\Windhawk\Engine\Mods\" + id)) return id;
             return null;
         }
 
@@ -57,7 +89,7 @@ namespace Vitra
                 if (BuiltIn) return false;
                 string id = Installed();
                 if (id == null) return true;
-                using (var k = Machine(@"SOFTWARE\Windhawk\Engine\Mods\" + id)) return Convert.ToInt32(k.GetValue("Disabled", 0)) != 0;
+                return Convert.ToInt32(Value(@"SOFTWARE\Windhawk\Engine\Mods\" + id, true, "Disabled") ?? 0) != 0;
             }
         }
 
@@ -69,7 +101,7 @@ namespace Vitra
 
         public string User(string key)
         {
-            using (var k = Registry.CurrentUser.OpenSubKey(UserPath)) return k == null ? null : k.GetValue(key) as string;
+            return Value(UserPath, false, key) as string;
         }
 
         public string Get(string key)
@@ -82,11 +114,8 @@ namespace Vitra
                 string path = Id == "Island" && !key.StartsWith("glass.")
                     ? @"SOFTWARE\Windhawk\Engine\ModsWritable\" + id + @"\LocalStorage" : @"SOFTWARE\Windhawk\Engine\Mods\" + id + @"\Settings";
                 string name = Id == "Island" && key.StartsWith("glass.") ? "vitraGlass." + key.Substring(6) : key;
-                using (var k = Machine(path))
-                {
-                    object o = k == null ? null : k.GetValue(name);
-                    if (o != null) return o.ToString();
-                }
+                object o = Value(path, true, name);
+                if (o != null) return o.ToString();
             }
             var f = Find(key);
             return f == null || f.Kind == FieldKind.List ? "" : f.Default;
@@ -99,8 +128,9 @@ namespace Vitra
             return f != null && Get(key) != f.Default;
         }
 
-        void Write(string key, string value) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.SetValue(key, value, RegistryValueKind.String); Say(); }
-        void Delete(string key) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.DeleteValue(key, false); Say(); }
+        void Write(string key, string value) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.SetValue(key, value, RegistryValueKind.String); Again(); Say(); }
+        void Delete(string key) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.DeleteValue(key, false); Again(); Say(); }
+        static void Again() { if (read != null) read.Clear(); }
         void Say() { var c = Changed; if (c != null) c(); }
 
         public void Set(string key, string value) { Write(key, value); }
@@ -150,6 +180,7 @@ namespace Vitra
         public string Snapshot()
         {
             var sb = new StringBuilder();
+            using (Reading())
             foreach (var f in Fields)
                 if (f.Kind == FieldKind.List) foreach (var i in List(f)) sb.Append(string.Join("|", i.Values)).Append(';');
                 else sb.Append(Get(f.Key)).Append(';');

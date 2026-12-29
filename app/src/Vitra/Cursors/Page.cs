@@ -5,6 +5,7 @@ using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using MuteFlow;
 
@@ -15,8 +16,12 @@ namespace Vitra.Pointers
     {
         readonly Func<Look> look; readonly Role role; readonly DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
         double at, click = -1;
-        public CursorPicture(Func<Look> look, Role role, double size, FrameworkElement card)
+        // Still, it is a picture kept from one page to the next: only in motion is it drawn again and again.
+        static readonly Dictionary<Tuple<Family, Role, int>, ImageSource> kept = new Dictionary<Tuple<Family, Role, int>, ImageSource>();
+        readonly bool keep; bool asked;
+        public CursorPicture(Func<Look> look, Role role, double size, FrameworkElement card, bool keep = false)
         {
+            this.keep = keep;
             this.look = look; this.role = role; Width = Height = size; IsHitTestVisible = false;
             t.Tick += delegate { at = (at + 0.033 / (role == Role.Arrow ? 2.0 : 1.3)) % 1; if (click >= 0) { click += 0.033 / 0.4; if (click > 1) click = -1; } InvalidateVisual(); };
             card.MouseEnter += delegate { t.Start(); }; card.MouseLeave += delegate { t.Stop(); at = 0; click = -1; InvalidateVisual(); };
@@ -26,6 +31,26 @@ namespace Vitra.Pointers
         protected override void OnRender(DrawingContext dc)
         {
             var l = look(); if (l == null) return;
+            if (keep && !t.IsEnabled)
+            {
+                var from = PresentationSource.FromVisual(this); double scale = from == null ? 1 : from.CompositionTarget.TransformToDevice.M11;
+                var key = Tuple.Create(l.Family, role, (int)Math.Round(Width * scale)); ImageSource still;
+                if (kept.TryGetValue(key, out still)) { dc.DrawImage(still, new Rect(0, 0, Width, Height)); return; }
+                // The page first, then its pictures, a few at a time.
+                if (!asked) { asked = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { asked = false; if (!kept.ContainsKey(key)) kept[key] = Still(l, key.Item3); InvalidateVisual(); })); }
+                return;
+            }
+            Paint(dc, l);
+        }
+
+        ImageSource Still(Look l, int pixels)
+        {
+            var v = new DrawingVisual(); using (var dc = v.RenderOpen()) Paint(dc, l);
+            var b = new RenderTargetBitmap(pixels, pixels, 96 * pixels / Width, 96 * pixels / Height, PixelFormats.Pbgra32); b.Render(v); b.Freeze(); return b;
+        }
+
+        void Paint(DrawingContext dc, Look l)
+        {
             dc.PushTransform(new ScaleTransform(Width / 64, Height / 64));
             // The pixel collection needs a whole number of pixels.
             var a = l.Art(dc, (int)Width); a.T = at > 0 ? at : role == Role.Wait || role == Role.AppStarting ? l.Family.Still : 0; a.P = click;
@@ -60,7 +85,7 @@ namespace Vitra.Pointers
                 var f = one; var box = new StackPanel { Width = 176 }; var row = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
                 var card = Tile(box, f == now, () => { m.Set("cursors.family", f.Key); done(); }); card.Padding = new Thickness(10, 12, 10, 10);
                 Func<Look> look = () => new Look { Family = f };
-                foreach (var r in new[] { Role.Arrow, Role.Hand, Role.Wait }) row.Children.Add(new CursorPicture(look, r, 48, card) { Margin = new Thickness(5, 0, 5, 0), Visibility = f.Has(r) ? Visibility.Visible : Visibility.Hidden });
+                foreach (var r in new[] { Role.Arrow, Role.Hand, Role.Wait }) row.Children.Add(new CursorPicture(look, r, 48, card, true) { Margin = new Thickness(5, 0, 5, 0), Visibility = f.Has(r) ? Visibility.Visible : Visibility.Hidden });
                 box.Children.Add(row);
                 var name = Ui.Text(f.Name.ToString(), 13, "#F4F7FD", FontWeights.SemiBold); name.Margin = new Thickness(2, 9, 0, 1); box.Children.Add(name);
                 var hint = Ui.Text(f.Hint.ToString(), 11, "#A3ACC2", FontWeights.Normal); hint.TextWrapping = TextWrapping.Wrap; hint.Height = 45; hint.Margin = new Thickness(2, 0, 0, 0); box.Children.Add(hint);
