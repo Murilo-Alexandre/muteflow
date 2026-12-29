@@ -110,7 +110,7 @@ português.
     - mirage: "Miragem: ondulação"
     - stipple: "Pontilhado"
     - swell: "Expansão: cresce e some"
-  - duration: 360
+  - duration: 500
     $name: "Duration (ms)"
     $name:pt-BR: "Duração (ms)"
     $description: "From 100 to 2000"
@@ -121,7 +121,7 @@ português.
   - enabled: true
     $name: "Animate"
     $name:pt-BR: "Animar"
-  - style: same
+  - style: genie
     $name: "Style"
     $name:pt-BR: "Estilo"
     $options:
@@ -157,7 +157,7 @@ português.
     $name:pt-BR: "Animar"
     $description: "Plays when an app window first appears"
     $description:pt-BR: "Quando a janela de um aplicativo aparece pela primeira vez"
-  - style: swell
+  - style: ink_splash
     $name: "Style"
     $name:pt-BR: "Estilo"
     $options:

@@ -2,6 +2,7 @@ name=Performance
 name:pt-BR=Desempenho
 description=Solid colors and short animations, for modest computers and the battery
 description:pt-BR=Cores sólidas e animações curtas, para computadores modestos e bateria
+defaults=2
 [Dock]
 enabled=1
 appearance.background=solid
@@ -18,12 +19,17 @@ restore.duration=180
 open.enabled=0
 close.enabled=0
 switch.enabled=0
+restore.style=same
+open.style=swell
 [Glass]
 enabled=0
-
+effect.opacity=45
 [Cursors]
 cursors.family=beacon
 cursors.animated=0
 clicks.react=0
 clicks.left=none
 clicks.right=none
+trail.enabled=0
+trail.length=100
+trail.intensity=100

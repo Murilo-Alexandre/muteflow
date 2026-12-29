@@ -116,7 +116,7 @@ Arquivos recebe o efeito na janela toda, com chave própria.
   - colorLight: "#F3F3F3"
     $name: "Tint in light mode"
     $name:pt-BR: "Tom no modo claro"
-  - opacity: 45
+  - opacity: 35
     $name: "Tint strength (%)"
     $name:pt-BR: "Força do tom (%)"
     $description: "From 0 to 100. Higher values are easier to read. Blur and solid color only"

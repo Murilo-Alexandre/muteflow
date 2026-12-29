@@ -104,6 +104,8 @@ for m in re.finditer(r'\{\(int\)SettingKind::(\w+),\s*([^,]+),\s*(kSection\w+)',
         if p and o and what in choiceText or (p and o and what == 'kChoiceTheme'):
             add(section, p['key'], p.get('usual', 0), *choiceText[what][:2], opts=o)
         else: skipped.append(what)
+# Where the island appears: a card of its own there, two switches here.
+for k in ('AllMonitors', 'FollowMouse'): add('kSectionPlace', prefs[k]['key'], 'true' if prefs[k].get('usual') else 'false', prefs[k]['en'], prefs[k]['pt'])
 # The control center's items and the actions on the pill come by themselves.
 adj = s[s.index('- vitraGlass:'):]; adj = adj[:adj.index('  $name: "Liquid Glass"')].replace('- vitraGlass:\n', '').replace('  - ', '  - glass.')
 adj = re.sub(r'(\$description: "From 0 to (\d+))', r'$range: 0 \2 5\n    \1', re.sub(r'(tint: 100\n.*\n.*\n)', r'\1    $range: 0 200 5\n', adj, count=1))

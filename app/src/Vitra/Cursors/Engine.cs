@@ -95,7 +95,7 @@ namespace Vitra.Pointers
                 if (Applied != null) Applied();
                 return;
             }
-            int size = (int)Math.Max(Smallest, Math.Min(128, Number(module, "cursors.size", 40)));
+            int size = (int)Math.Max(Smallest, Math.Min(128, Number(module, "cursors.size", 32)));
             var from = Roles.ToDictionary(r => r, r => { var f = Of(module, r); return f == null ? null : LookOf(module, f); });
             var fx = Settings(module, size);
             bool react = On(module, "clicks.react");
@@ -145,7 +145,7 @@ namespace Vitra.Pointers
                 Main = c(l.Main ?? f.Main), Second = c(l.Edge ?? f.Edge), Glow = c(l.Glow ?? f.Glow),
                 ClickColor = click.HasValue ? c(click.Value) : (System.Drawing.Color?)null, TrailColor = trail.HasValue ? c(trail.Value) : (System.Drawing.Color?)null,
                 Intensity = Number(m, "clicks.intensity", 100) / 100, Duration = Math.Max(0.3, Number(m, "clicks.duration", 100) / 100),
-                TrailLength = Math.Max(0.3, Number(m, "trail.length", 100) / 100), TrailIntensity = Math.Max(0.3, Number(m, "trail.intensity", 100) / 100), Size = size,
+                TrailLength = Math.Max(0.3, Number(m, "trail.length", 30) / 100), TrailIntensity = Math.Max(0.3, Number(m, "trail.intensity", 30) / 100), Size = size,
                 PauseFullscreen = On(m, "comfort.fullscreen"), PauseBattery = On(m, "comfort.battery"),
                 Except = m.List(m.Find("comfort.except")).Select(i => { string s = i[""].Trim().ToLowerInvariant(); return s.EndsWith(".exe") ? s : s + ".exe"; }).ToList(),
             };
@@ -331,7 +331,7 @@ namespace Vitra.Pointers
             var families = Collection.All.Select(f => new Choice { Value = f.Key, Name = f.Name }).ToList();
             m.Groups.Add(Group("cursors", "Collection", "Coleção",
                 Pick(F("cursors.family", FieldKind.Choice, "liquid", "Collection", "Coleção", "Used for every state that has no choice of its own", "Usada em todo estado que não tenha uma escolha própria"), families),
-                N("cursors.size", "40", Smallest, 128, 1, "Size", "Tamanho", "In pixels at 100%. It grows with each monitor's scale", "Em pixels a 100%. Acompanha a escala de cada monitor"),
+                N("cursors.size", "32", Smallest, 128, 1, "Size", "Tamanho", "In pixels at 100%. It grows with each monitor's scale", "Em pixels a 100%. Acompanha a escala de cada monitor"),
                 F("cursors.main", FieldKind.Color, "", "Main color", "Cor principal", "Empty: the collection's own", "Vazio: a da própria coleção"),
                 F("cursors.edge", FieldKind.Color, "", "Outline color", "Cor do contorno", "Empty: the collection's own", "Vazio: a da própria coleção"),
                 F("cursors.glow", FieldKind.Color, "", "Light color", "Cor da luz", "Energy, reflections and details. Empty: the collection's own", "Energia, reflexos e detalhes. Vazio: a da própria coleção"),
@@ -348,8 +348,8 @@ namespace Vitra.Pointers
                 N("clicks.intensity", "100", 20, 200, 5, "Intensity (%)", "Intensidade (%)"), N("clicks.duration", "100", 40, 250, 5, "Duration (%)", "Duração (%)"),
                 F("clicks.color", FieldKind.Color, "", "Color", "Cor", "Empty: the collection's own", "Vazio: a da própria coleção")));
             m.Groups.Add(Group("trail", "Trail", "Rastro",
-                F("trail.enabled", FieldKind.Toggle, "0", "Trail behind the cursor", "Rastro atrás do cursor"), Pick(F("trail.style", FieldKind.Choice, "auto", "Style", "Estilo"), new[] { auto }.Concat(Effects.Trails.Select(x => new Choice { Value = x, Name = EffectNames[x] }))),
-                N("trail.length", "100", 30, 250, 5, "Length (%)", "Comprimento (%)"), N("trail.intensity", "100", 30, 200, 5, "Intensity (%)", "Intensidade (%)"), F("trail.color", FieldKind.Color, "", "Color", "Cor", "Empty: the collection's own", "Vazio: a da própria coleção")));
+                F("trail.enabled", FieldKind.Toggle, "1", "Trail behind the cursor", "Rastro atrás do cursor"), Pick(F("trail.style", FieldKind.Choice, "auto", "Style", "Estilo"), new[] { auto }.Concat(Effects.Trails.Select(x => new Choice { Value = x, Name = EffectNames[x] }))),
+                N("trail.length", "30", 30, 250, 5, "Length (%)", "Comprimento (%)"), N("trail.intensity", "30", 30, 200, 5, "Intensity (%)", "Intensidade (%)"), F("trail.color", FieldKind.Color, "", "Color", "Cor", "Empty: the collection's own", "Vazio: a da própria coleção")));
             m.Groups.Add(Group("comfort", "When to pause", "Quando pausar",
                 F("comfort.fullscreen", FieldKind.Toggle, "1", "Pause in full screen", "Pausar em tela cheia", "Games, videos and presentations: no reaction, effect or trail", "Jogos, vídeos e apresentações: sem reação, efeito nem rastro"),
                 F("comfort.battery", FieldKind.Toggle, "0", "Pause on battery", "Pausar na bateria"),

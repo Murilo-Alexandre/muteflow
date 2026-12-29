@@ -19,7 +19,8 @@ namespace Vitra.Setup
 
         static bool Runs(string name) { using (var k = Registry.CurrentUser.OpenSubKey(Run)) return k != null && k.GetValue(name) != null; }
 
-        static bool Before { get { return Where.Installed != null || File.Exists(Path.Combine(Local, @"Programs\Vitra\Vitra.ps1")) || File.Exists(Path.Combine(Local, @"Programs\MuteFlow\MuteFlow.dll")); } }
+        static bool Old { get { return File.Exists(Path.Combine(Local, @"Programs\Vitra\Vitra.ps1")) || File.Exists(Path.Combine(Local, @"Programs\MuteFlow\MuteFlow.dll")); } }
+        static bool Before { get { return Where.Installed != null || Old; } }
 
         /// <summary>As it is now, for who already has the app; on, for who installs it for the first time.</summary>
         public static bool StartsWithWindows { get { return Before ? Runs("Vitra") || Runs("MuteFlow") : true; } }
@@ -55,7 +56,7 @@ namespace Vitra.Setup
 
         public static void Installed(bool startWithWindows, bool desktop, bool open, bool start)
         {
-            StopApp(); OldCopies();
+            StopApp(); if (Old) { Store.Load(); Store.KeepBefore(); } OldCopies();
             Environment.SetEnvironmentVariable("VITRA_ROOT", Where.Root);
             AutoStart.Set(startWithWindows);
             if (desktop) Shortcut(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vitra.lnk"));

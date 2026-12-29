@@ -149101,8 +149101,8 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::Animations},
     {IslandPref::FollowMouse, &IslandSettings::islandFollowMouse, 0},
     {IslandPref::Profiles, &IslandSettings::islandProfiles, 0},
-    {IslandPref::AutoHide, &IslandSettings::islandAutoHide, 0},
-    {IslandPref::AllMonitors, &IslandSettings::islandAllMonitors, 0},
+    {IslandPref::AutoHide, &IslandSettings::islandAutoHide, 1},
+    {IslandPref::AllMonitors, &IslandSettings::islandAllMonitors, 1},
     {IslandPref::VolumePercent, &IslandSettings::islandVolumePercent, 0},
     {IslandPref::BatteryPercent, &IslandSettings::islandBatteryPercent, 1},
     {IslandPref::Brightness, &IslandSettings::islandBrightness, 0},
@@ -149352,7 +149352,7 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::UsageCpuTemp, &IslandSettings::usageCpuTemp, 0},
     {IslandPref::MediaPanelVolume, &IslandSettings::islandMediaPanelVolume, 1},
     {IslandPref::MediaPanelPillSwitches,
-     &IslandSettings::islandMediaPanelPillSwitches, 1},
+     &IslandSettings::islandMediaPanelPillSwitches, 0},
     {IslandPref::TimerFill, &IslandSettings::islandTimerFill, 0},
     {IslandPref::TimerFillOnly, &IslandSettings::islandTimerFillOnly, 0},
     {IslandPref::TaskDates, &IslandSettings::islandTaskDates, 0},
@@ -149457,7 +149457,7 @@ constexpr PrefField kPrefFields[] = {
     {IslandPref::LineHover, &IslandSettings::islandLineHover, 0},
     {IslandPref::LineWait, &IslandSettings::islandLineWait, kLineWaitDefault,
      kLineWaitMax},
-    {IslandPref::Expand, &IslandSettings::islandExpand, 0, kExpandWays - 1},
+    {IslandPref::Expand, &IslandSettings::islandExpand, 2, kExpandWays - 1},
     {IslandPref::MediaMore, &IslandSettings::islandMediaMore, 1},
 };
 static_assert(std::size(kPrefFields) ==
@@ -181469,7 +181469,7 @@ bool VitraRead(HKEY key, bool* restart) {
             if (known && Wh_GetIntValue(name, INT_MIN) != value) {
                 Wh_SetIntValue(name, value);
                 changed = true;
-                *restart = *restart || wcscmp(name, L"islandBar") == 0;
+                *restart = *restart || wcscmp(name, L"islandBar") == 0 || wcscmp(name, L"islandAllMonitors") == 0;
                 way = way || wcscmp(name, L"islandExpand") == 0;
                 for (const ExpandPart& part : kExpandParts) {
                     parts = parts || wcscmp(name, part.key) == 0;
@@ -181479,7 +181479,7 @@ bool VitraRead(HKEY key, bool* restart) {
     }
     // How the island opens: the options it stands for, or the other way round.
     if (way) {
-        const int chosen = std::clamp(Wh_GetIntValue(L"islandExpand", 0), 0, kExpandWays - 1);
+        const int chosen = std::clamp(Wh_GetIntValue(L"islandExpand", 2), 0, kExpandWays - 1);
         for (const ExpandPart& part : kExpandParts) {
             if (part.values[chosen] >= 0) {
                 Wh_SetIntValue(part.key, part.values[chosen]);
@@ -181487,7 +181487,7 @@ bool VitraRead(HKEY key, bool* restart) {
             }
         }
     } else if (parts) {
-        const int now = ExpandFrom(Wh_GetIntValue(L"islandAutoHide", 0), Wh_GetIntValue(L"islandLineClick", 0),
+        const int now = ExpandFrom(Wh_GetIntValue(L"islandAutoHide", 1), Wh_GetIntValue(L"islandLineClick", 0),
                                    Wh_GetIntValue(L"islandLineHover", 0), Wh_GetIntValue(L"islandMinimizeButton", 1));
         Wh_SetIntValue(L"islandExpand", now);
         VitraShare(L"islandExpand", now);

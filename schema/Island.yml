@@ -112,8 +112,8 @@
     $name: "Hide a notch with nothing in it"
     $name:pt-BR: "Esconder o entalhe vazio"
   - islandFreeDrag: true
-    $name: "Move the pill by dragging it"
-    $name:pt-BR: "Mover a pílula arrastando"
+    $name: "Move the island by dragging it"
+    $name:pt-BR: "Mover a ilha arrastando"
   - islandOrderDrag: true
     $name: "Change the order with Ctrl + drag on the island"
     $name:pt-BR: "Mudar a ordem com Ctrl + arrastar na ilha"
@@ -123,7 +123,7 @@
   $name: "Style"
   $name:pt-BR: "Estilo"
 - Hide:
-  - islandExpand: 0
+  - islandExpand: 2
     $name: "How the island opens"
     $name:pt-BR: "Como a ilha se expande"
     $options:
@@ -142,7 +142,7 @@
     $name: "Wait before the mouse opens it"
     $name:pt-BR: "Espera para abrir com o mouse"
     $range: 0 1500 50
-  - islandAutoHide: false
+  - islandAutoHide: true
     $name: "Hide as its line until the mouse reaches it"
     $name:pt-BR: "Esconder na linha até o mouse chegar nela"
   - islandBarAutoHide: false
@@ -348,6 +348,12 @@
     $name: "Edge distance"
     $name:pt-BR: "Distância da borda"
     $range: 0 48 2
+  - islandAllMonitors: true
+    $name: "On every monitor"
+    $name:pt-BR: "Em todos os monitores"
+  - islandFollowMouse: false
+    $name: "On the monitor with the mouse"
+    $name:pt-BR: "No monitor onde está o mouse"
   $name: "Place"
   $name:pt-BR: "Posição"
 - Bar:
@@ -927,7 +933,7 @@
   - islandMediaMore: true
     $name: "Player: Spotify's queue, playlists, search, recent songs and devices"
     $name:pt-BR: "Player: fila, playlists, busca, recentes e aparelhos do Spotify"
-  - islandMediaPanelPillSwitches: true
+  - islandMediaPanelPillSwitches: false
     $name: "Pill switches in the panel"
     $name:pt-BR: "Chaves da pílula no painel"
   - islandVisualizer: false

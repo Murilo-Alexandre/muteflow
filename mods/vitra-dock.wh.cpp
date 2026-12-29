@@ -86,7 +86,7 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
 // ==WindhawkModSettings==
 /*
 - appearance:
-  - background: glass
+  - background: liquid
     $name: Background
     $name:pt-BR: Fundo
     $options:

@@ -11,7 +11,7 @@ namespace Vitra
     public sealed class Module
     {
         public string Id, ModId;
-        public bool BuiltIn;            // done by the app itself, and off until it is chosen
+        public bool BuiltIn;            // done by the app itself
         public event Action Changed;
         public Words Name, Hint;
         public List<Field> Groups = new List<Field>();
@@ -95,8 +95,8 @@ namespace Vitra
 
         public bool Enabled
         {
-            get { return BuiltIn ? User("enabled") == "1" : User("enabled") != "0"; }
-            set { if (value == !BuiltIn) Delete("enabled"); else Write("enabled", value ? "1" : "0"); }
+            get { return User("enabled") != "0"; }
+            set { if (value) Delete("enabled"); else Write("enabled", "0"); }
         }
 
         public string User(string key)
@@ -135,6 +135,15 @@ namespace Vitra
 
         public void Set(string key, string value) { Write(key, value); }
 
+        /// <summary>The value that an option had before it was born with another one, for who never touched it.</summary>
+        public void Hold(string key, string value)
+        {
+            if (User(key) != null) return;
+            string id = BuiltIn ? null : Installed();
+            if (id != null && key != "enabled" && Value(@"SOFTWARE\Windhawk\Engine\" + (Id == "Island" ? "ModsWritable\\" + id + @"\LocalStorage" : "Mods\\" + id + @"\Settings"), true, key) != null) return;
+            Write(key, value);
+        }
+
         public void Reset(string key)
         {
             var f = Find(key);
@@ -146,7 +155,7 @@ namespace Vitra
         public void ResetAll()
         {
             foreach (var f in Fields) if (IsChanged(f.Key)) Reset(f.Key);
-            Enabled = !BuiltIn;
+            Enabled = true;
         }
 
         static string ItemKey(Field f, int i, Field part) { return f.Key + "[" + i + "]" + (part == null ? "" : "." + part.Key); }
@@ -199,7 +208,7 @@ namespace Vitra
         public static Profile Read(string path)
         {
             var p = new Profile { Path = path };
-            Dictionary<string, string> cur = null;
+            Dictionary<string, string> cur = null; bool old = true;
             foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
             {
                 string l = raw.Trim();
@@ -209,16 +218,18 @@ namespace Vitra
                 if (i <= 0) continue;
                 string k = l.Substring(0, i).Trim(), v = l.Substring(i + 1).Trim();
                 if (cur != null) { cur[k] = v; continue; }
-                if (k == "name") p.Name.En = v; else if (k == "name:pt-BR") p.Name.Pt = v;
+                if (k == "defaults") old = false; else if (k == "name") p.Name.En = v; else if (k == "name:pt-BR") p.Name.Pt = v;
                 else if (k == "description") p.Hint.En = v; else if (k == "description:pt-BR") p.Hint.Pt = v;
             }
+            // Written when these were born otherwise: what it leaves out is what they were then.
+            if (old) foreach (var o in Store.Before) { Dictionary<string, string> v; if (o[1] != "enabled" && p.Values.TryGetValue(o[0], out v) && !v.ContainsKey(o[1])) v[o[1]] = o[2]; }
             if (p.Name.En == null) p.Name.En = System.IO.Path.GetFileNameWithoutExtension(path);
             return p;
         }
 
         public void Write(string path)
         {
-            var sb = new StringBuilder("; Vitra\r\n");
+            var sb = new StringBuilder("; Vitra\r\n"); sb.AppendLine("defaults=2");
             sb.AppendLine("name=" + Name.En);
             if (Name.Pt != null) sb.AppendLine("name:pt-BR=" + Name.Pt);
             foreach (var m in Values)
@@ -258,6 +269,23 @@ namespace Vitra
             }
         }
 
+        /// <summary>What 3.0.2 changed in how options are born: module, option and the value until then.</summary>
+        public static readonly string[][] Before =
+        {
+            new[] { "Dock", "appearance.background", "glass" },
+            new[] { "Island", "islandExpand", "0" }, new[] { "Island", "islandAutoHide", "0" }, new[] { "Island", "islandAllMonitors", "0" }, new[] { "Island", "islandMediaPanelPillSwitches", "1" },
+            new[] { "Animations", "minimize.duration", "360" }, new[] { "Animations", "restore.style", "same" }, new[] { "Animations", "open.style", "swell" },
+            new[] { "Glass", "effect.opacity", "45" },
+            new[] { "Cursors", "enabled", "0" }, new[] { "Cursors", "cursors.size", "40" }, new[] { "Cursors", "trail.enabled", "0" }, new[] { "Cursors", "trail.length", "100" }, new[] { "Cursors", "trail.intensity", "100" },
+        };
+
+        /// <summary>For who comes from before 3.0.2: everything stays as they see it.</summary>
+        public static void KeepBefore()
+        {
+            foreach (var o in Before) Get(o[0]).Hold(o[1], o[2]);
+            if (!MuteFlow.Config.Exists) { var c = MuteFlow.Config.Load(); c.Style = "clean"; c.Save(); }
+        }
+
         public static Module Get(string id) { return Modules.First(m => m.Id == id); }
 
         // ------------------------------------------------------------------ the app's own values
@@ -292,7 +320,7 @@ namespace Vitra
             foreach (var m in Modules)
             {
                 var v = p.Values[m.Id] = new Dictionary<string, string>();
-                if (m.Enabled == m.BuiltIn) v["enabled"] = m.Enabled ? "1" : "0";
+                if (m.BuiltIn || !m.Enabled) v["enabled"] = m.Enabled ? "1" : "0";
                 foreach (var f in m.Fields)
                 {
                     if (!m.IsChanged(f.Key)) continue;

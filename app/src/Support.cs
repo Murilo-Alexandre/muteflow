@@ -56,7 +56,7 @@ namespace MuteFlow
     /// <summary>Everything the user can change. Stored as a small INI file in %LOCALAPPDATA%\MuteFlow.</summary>
     public sealed class Config
     {
-        public string Style = "clean";
+        public string Style = "liquid";
         public string Anim = "fluxo";
         public double Size = 2.7;     // DIPs per glyph unit
         public double Glow = 1.0;     // multiplier on the style's glow
@@ -70,6 +70,7 @@ namespace MuteFlow
             get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "MuteFlow"); }
         }
 
+        public static bool Exists { get { return File.Exists(FilePath); } }
         static string FilePath { get { return Path.Combine(Dir, "settings.ini"); } }
 
         public Palette BuildPalette()

@@ -2,6 +2,7 @@ name=macOS classic
 name:pt-BR=macOS clássico
 description=Large magnification, no wave, black island and the Genie
 description:pt-BR=Ampliação grande, sem onda, ilha preta e o efeito Gênio
+defaults=2
 [Dock]
 enabled=1
 appearance.background=glass
@@ -19,6 +20,10 @@ minimize.style=genie
 restore.style=same
 close.style=swell
 close.duration=220
-
+minimize.duration=360
+open.style=swell
 [Cursors]
 cursors.family=pebble
+trail.enabled=0
+trail.length=100
+trail.intensity=100

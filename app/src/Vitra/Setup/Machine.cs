@@ -233,6 +233,7 @@ namespace Vitra.Setup
             else { Tasks.Delete(); Unregister(); Files.Drop(Where.Current); }
             Mods.CleanAll();
             Files.Drop(Path.Combine(Where.Versions, (string)j["to"]));
+            foreach (var d in new[] { "work", "previous" }) Files.Drop(Path.Combine(Where.Data, d));
             File.Delete(Where.JournalFile);
         }
 

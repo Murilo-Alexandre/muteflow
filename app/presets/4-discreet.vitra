@@ -2,6 +2,7 @@ name=Discreet
 name:pt-BR=Discreto
 description=Small icons, almost no background and quick, quiet animations
 description:pt-BR=Ícones menores, quase sem fundo e animações rápidas e silenciosas
+defaults=2
 [Dock]
 enabled=1
 appearance.background=glass
@@ -24,12 +25,17 @@ open.duration=180
 close.style=swell
 close.duration=180
 motion.intensity=70
+restore.style=same
+open.style=swell
 [Glass]
 effect.type=mica
+effect.opacity=45
 [MuteFlow]
 Anim=sutil
-
 [Cursors]
 cursors.family=pebble
 clicks.left=none
 clicks.right=none
+trail.enabled=0
+trail.length=100
+trail.intensity=100

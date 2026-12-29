@@ -2,6 +2,7 @@ name=Liquid Glass
 name:pt-BR=Liquid Glass
 description=Clear, vivid glass that rises with the icons, on the dock and on the island
 description:pt-BR=Vidro claro e vivo que sobe junto com os ícones, na dock e na ilha
+defaults=2
 [Dock]
 enabled=1
 appearance.background=liquid
@@ -13,11 +14,16 @@ mediaTitle=1
 mediaButtons=1
 [Animations]
 enabled=1
+minimize.duration=360
+restore.style=same
+open.style=swell
 [Glass]
 effect.type=blur
 effect.opacity=35
 [MuteFlow]
 Style=liquid
-
 [Cursors]
 cursors.family=liquid
+trail.enabled=0
+trail.length=100
+trail.intensity=100

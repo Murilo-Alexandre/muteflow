@@ -78,6 +78,7 @@ function Mine($when) {
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$t\9.0.0\install.ps1" -Quiet -From "file:///$($t.Replace('\', '/'))/9.0.0/"
 Check 'install.ps1 ends well' ($LASTEXITCODE -eq 0)
 Whole '9.0.0'; Mine 'installed over 3.0.1'
+Check 'what the user never touched looks as before' ((Val 'HKCU:\Software\Vitra\Cursors' 'enabled') -eq '0' -and (Val 'HKCU:\Software\Vitra\Island' 'islandAllMonitors') -eq '0')
 Check 'the copy in the user''s folder is gone' (-not (Test-Path "$env:LOCALAPPDATA\Programs\Vitra"))
 Check 'still doesn''t start with Windows' (-not (Val $run 'Vitra'))
 Check 'the mod that does the same is paused' ((Val "$wh\mac-island-dock" 'Disabled') -eq 1)
