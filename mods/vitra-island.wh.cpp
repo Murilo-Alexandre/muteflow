@@ -59152,8 +59152,25 @@ void GlassLayer::UpdateBlurredShape(size_t index, const GlassShape& shape) {
     if (v.hasShape && SameGlassShape(shape, v.made)) {
         return;
     }
-    // Its place changed: cut again.
-    const D2D1_RECT_F& rect = shape.rect;
+    // Its place changed: cut again. At rest its edges are on whole pixels: a
+    // glass with an odd width, in the middle of the screen, had its sides'
+    // line across two, fainter than the top's. Little by little as it slows
+    // down, so that it doesn't end in a jump.
+    D2D1_RECT_F rect = shape.rect;
+    if (m_light && shape.shoulder < 0) {
+        float moved = 0;
+        if (v.hasShape) {
+            const D2D1_RECT_F& last = v.made.rect;
+            moved = std::max({std::abs(rect.left - last.left),
+                              std::abs(rect.right - last.right),
+                              std::abs(rect.top - last.top),
+                              std::abs(rect.bottom - last.bottom)});
+        }
+        const float still = std::clamp(1.0f - moved * 2, 0.0f, 1.0f);
+        for (float* side : {&rect.left, &rect.right, &rect.top, &rect.bottom}) {
+            *side += (std::floor(*side + 0.5f) - *side) * still;
+        }
+    }
     Composition::CompositionGeometry fill{nullptr};
     Composition::CompositionGeometry edge{nullptr};
     Composition::CompositionGeometry hair{nullptr};
