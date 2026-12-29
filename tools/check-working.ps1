@@ -13,6 +13,7 @@ public static class V {
   [DllImport("user32.dll")] static extern void keybd_event(byte k, byte s, uint f, IntPtr e); [DllImport("user32.dll")] static extern void mouse_event(uint f, int x, int y, uint d, IntPtr e); [DllImport("user32.dll")] static extern bool SetProcessDpiAwarenessContext(IntPtr c);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int w, int H, uint f); [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h); [DllImport("user32.dll")] public static extern bool PostMessage(IntPtr h, int m, IntPtr w, IntPtr l); [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] static extern IntPtr LoadCursor(IntPtr i, IntPtr n); [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern IntPtr LoadCursorFromFile(string f); [DllImport("user32.dll")] static extern bool DrawIconEx(IntPtr dc, int x, int y, IntPtr i, int w, int h, uint s, IntPtr b, uint f);
+  [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h, out uint p); public static uint Of(IntPtr h) { uint p; GetWindowThreadProcessId(h, out p); return p; }
   public static void Aware() { SetProcessDpiAwarenessContext(new IntPtr(-4)); }
   public static R Rect(IntPtr h) { R r; GetWindowRect(h, out r); return r; }
   public static List<IntPtr> Find(string cls, string title) { var o = new List<IntPtr>(); EnumWindows((h, l) => { if (IsWindowVisible(h)) { var a = new StringBuilder(200); GetClassName(h, a, 200); var b = new StringBuilder(200); GetWindowText(h, b, 200); if ((cls == "" || a.ToString() == cls) && (title == "" || b.ToString() == title) && Rect(h).W > 1) o.Add(h); } return true; }, IntPtr.Zero); return o; }
@@ -38,7 +39,10 @@ public static class V {
   /// The middle of its left, right and bottom sides, while it changes size: the least that the line stands out there.
   public static double Sides(Bitmap a, R r) { var p = Bytes(a); double least = 999; foreach (int k in new[] { 0, 1, 2 }) { double top = 0; Func<double, double> z = d => k == 0 ? At(p, a.Width, a.Height, r.L + d, (r.T + r.B) / 2.0) : k == 1 ? At(p, a.Width, a.Height, r.Rr - d, (r.T + r.B) / 2.0) : At(p, a.Width, a.Height, r.L + r.W * .3, r.B - d); for (double d = 0; d < 3.5; d += .25) top = Math.Max(top, z(d)); least = Math.Min(least, top - z(6)); } return Math.Round(least, 1); }
   public static void Save(string f) { var b = SystemInformation.VirtualScreen; using (var i = Grab(b.X, b.Y, b.Width, b.Height)) i.Save(f); }
-  public static Bitmap Arrow(string file) { var b = new Bitmap(48, 48, PixelFormat.Format32bppArgb); using (var g = Graphics.FromImage(b)) { g.Clear(Color.Gray); var dc = g.GetHdc(); DrawIconEx(dc, 0, 0, file == null ? LoadCursor(IntPtr.Zero, new IntPtr(32512)) : LoadCursorFromFile(file), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); } return b; }
+  /// How different two cursors are (0 to 100), whatever their sizes: each one cut to what it draws.
+  public static double Unlike(Bitmap a, Bitmap b) { return Diff(Cut(a), Cut(b)); }
+  static Bitmap Cut(Bitmap a) { var p = Bytes(a); int l = 999, t = 999, r = 0, m = 0; for (int y = 0; y < a.Height; y++) for (int x = 0; x < a.Width; x++) { int i = (y * a.Width + x) * 4; if (Math.Abs(p[i] - 128) + Math.Abs(p[i + 1] - 128) + Math.Abs(p[i + 2] - 128) > 60) { l = Math.Min(l, x); t = Math.Min(t, y); r = Math.Max(r, x + 1); m = Math.Max(m, y + 1); } } var o = new Bitmap(24, 24, PixelFormat.Format32bppArgb); if (r > l) using (var g = Graphics.FromImage(o)) { g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBilinear; g.DrawImage(a, new Rectangle(0, 0, 24, 24), new Rectangle(l, t, r - l, m - t), GraphicsUnit.Pixel); } return o; }
+  public static Bitmap Arrow(string file) { var b = new Bitmap(48, 48, PixelFormat.Format32bppArgb); using (var g = Graphics.FromImage(b)) { g.Clear(Color.Gray); var dc = g.GetHdc(); DrawIconEx(dc, 0, 0, string.IsNullOrEmpty(file) ? LoadCursor(IntPtr.Zero, new IntPtr(32512)) : LoadCursorFromFile(file), 0, 0, 0, IntPtr.Zero, 3); g.ReleaseHdc(dc); } return b; }
 }
 '@
 [V]::Aware(); New-Item -ItemType Directory -Force $Shots | Out-Null
@@ -83,7 +87,11 @@ Check 'the island is there' (Wait 30 { [V]::Find('VitraIslandIsland', '').Count 
 Check 'the widget is there' (Wait 40 { [V]::Find('', 'MuteFlow').Count -gt 0 })
 Check 'the app is running' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
 $arrow = { [Environment]::ExpandEnvironmentVariables((Get-ItemProperty 'HKCU:\Control Panel\Cursors').Arrow) }
-Check 'the arrow is Vitra''s' (Wait 20 { $f = & $arrow; $f -like '*\Vitra\Cursors\*' -and (Test-Path $f) -and [V]::Diff([V]::Arrow($null), [V]::Arrow($f)) -lt 2 -and [V]::Diff([V]::Arrow($null), [V]::Arrow("$env:WINDIR\Cursors\aero_arrow.cur")) -gt 2 }) "$(& $arrow)"
+# (What is drawn now is Vitra's file, and not Windows' arrow. The sizes may not be the same: this program and the cursor each have theirs.)
+$unlike = { $f = & $arrow; if (Test-Path $f) { $now = [V]::Arrow($null); [V]::Unlike($now, [V]::Arrow($f)); [V]::Unlike($now, [V]::Arrow("$env:WINDIR\Cursors\aero_arrow.cur")) } else { 100; 0 } }
+$ok = Wait 20 { $u = & $unlike; (& $arrow) -like '*\Vitra\Cursors\*' -and $u[1] -gt 15 -and $u[0] -lt $u[1] / 2 }; $u = & $unlike
+$both = New-Object Drawing.Bitmap 144, 48; $g = [Drawing.Graphics]::FromImage($both); $n = 0; foreach ($c in $null, (& $arrow), "$env:WINDIR\Cursors\aero_arrow.cur") { $g.DrawImage([V]::Arrow($c), $n, 0, 48, 48); $n += 48 }; $g.Dispose(); $both.Save("$Shots\cursor.png")
+Check 'the arrow is Vitra''s' $ok "$(& $arrow)"; "        $($u[0])% unlike Vitra's, $($u[1])% unlike Windows'"
 Check 'Windhawk''s window isn''t open' (-not (Get-Process | Where-Object { $_.Path -like "*\Windhawk\UI\*" }))
 if (-not ($had = Get-ItemProperty HKLM:\SOFTWARE\Vitra).NotLoaded) { "  ok    nothing reported as missing" } else { Check 'nothing reported as missing' $false "$($had.NotLoaded)" }
 if ($Quick) { [V]::To($mid, $scr.Height / 2); Start-Sleep 2; Shot 'after-restart' }
@@ -108,9 +116,13 @@ $theme = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'; $
 $form = New-Object Windows.Forms.Form; $form.FormBorderStyle = 'None'; $form.StartPosition = 'Manual'; $form.Bounds = New-Object Drawing.Rectangle ($mid - 420), 90, 840, ($scr.Height - 260); $form.ShowInTaskbar = $false; $form.BackColor = 'Red'; $form.Show(); [Windows.Forms.Application]::DoEvents()
 foreach ($mode in @(@('light', 1, 1), @('mixed', 1, 0), @('dark', 0, 0))) {
     Set-ItemProperty $theme AppsUseLightTheme $mode[1] -Type DWord; Set-ItemProperty $theme SystemUsesLightTheme $mode[2] -Type DWord; Start-Sleep 2
-    $before = @([V]::Find('', '')); $p = Start-Process winver.exe -PassThru; $ghost = $false; $h = [IntPtr]::Zero
+    # (The first time that a program opens, Windhawk may still be getting to know Windows' files for it: its little window says so. Not counted.)
+    $t = Get-Date; $p = Start-Process winver.exe -PassThru
+    $up = Wait 240 { @([V]::Find('#32770', '') | Where-Object { [V]::Of($_) -eq $p.Id }).Count -gt 0 -and -not [V]::Find('', 'Mod tasks in progress - Windhawk').Count }
+    "  info  $($mode[0]): the first opening took $([int]((Get-Date) - $t).TotalSeconds) s"; if (-not $up) { Check "$($mode[0]): a window opens" $false; Shot 'no-window' }; Stop-Process $p -ErrorAction SilentlyContinue; Start-Sleep 2
+    $p = Start-Process winver.exe -PassThru; $ghost = $false; $h = [IntPtr]::Zero
     for ($i = 0; $i -lt 200; $i++) {
-        foreach ($x in [V]::Find('#32770', '')) { if ($before -notcontains $x) { $h = $x } }
+        foreach ($x in [V]::Find('#32770', '')) { if ([V]::Of($x) -eq $p.Id) { $h = $x } }
         if (-not $ghost -and [V]::Find('Static', '').Count) { $ghost = $true; Shot "animation" }
         if ($h -ne 0 -and $i -gt 60) { break }; Start-Sleep -Milliseconds 15
     }

@@ -128,7 +128,7 @@ def put(path, name=None): shutil.copy(path, WORK / 'files' / (name or os.path.ba
 SEND = f"\nGet-ChildItem C:\\test\\shots -ErrorAction SilentlyContinue | ForEach-Object {{ Invoke-WebRequest \"http://10.0.2.2:{A.port}/shot/$TAG-$($_.Name)\" -Method Post -InFile $_.FullName -UseBasicParsing | Out-Null }}; Remove-Item C:\\test\\shots -Recurse -ErrorAction SilentlyContinue; exit $code"
 def working(tag, quick=False):
     put(REPO / 'tools' / 'check-working.ps1'); say(f'-- each part, seen and used ({tag})')
-    code, text = run(fetch('check-working.ps1') + f"& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File C:\\test\\check-working.ps1 -Shots C:\\test\\shots {'-Quick' if quick else ''}; $code = $LASTEXITCODE; $TAG = '{tag}'" + SEND, wait=600)
+    code, text = run(fetch('check-working.ps1') + f"& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File C:\\test\\check-working.ps1 -Shots C:\\test\\shots {'-Quick' if quick else ''}; $code = $LASTEXITCODE; $TAG = '{tag}'" + SEND, wait=1200)
     print(text, flush=True); screen(f'{tag}-screen')
     if code: bad.append(f'{tag}: {code} part(s)')
 
@@ -181,7 +181,10 @@ BASE = pathlib.Path(A.base).resolve(); KEEP = ('disk.qcow2', 'vars.fd', 'tpm')
 machine = None
 if A.scenario == 'install':
     try:
-        install_windows(); time.sleep(60); start('shutdown.exe /s /t 1', 'admin')
+        install_windows()
+        # There is no graphics card here, and without one Windows turns its transparency off. This has it drawn as in a computer with one.
+        print(run("New-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Windows\\Dwm ForceEffectMode -Value 2 -PropertyType DWord -Force | Out-Null; (Get-ItemProperty HKLM:\\SOFTWARE\\Microsoft\\Windows\\Dwm).ForceEffectMode", 'admin')[1])
+        time.sleep(60); start('shutdown.exe /s /t 1', 'admin')
         try: machine.wait(300)
         except subprocess.TimeoutExpired: screen('off'); raise SystemExit('Windows did not turn off')
         BASE.mkdir(parents=True, exist_ok=True)
