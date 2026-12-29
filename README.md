@@ -20,7 +20,7 @@
 ### Dock
 Your real taskbar, floating in glass. A wave rises under the mouse and carries the icons.
 
-<p align="center"><img src="docs/media/dock.gif" width="660" alt="The dock's wave following the mouse"></p>
+<p align="center"><img src="docs/media/dock.gif" width="720" alt="The dock's wave following the mouse"></p>
 
 ### Dynamic Island
 Clock, control center, brightness of each monitor, volume, mixer, music, notifications and tray icons. It rests as a thin line at the edge, opens with the mouse, and can be on every monitor.

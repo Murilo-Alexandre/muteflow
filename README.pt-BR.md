@@ -20,7 +20,7 @@
 ### Dock
 A sua própria barra de tarefas, flutuando em vidro. Uma onda sobe sob o mouse e leva os ícones junto.
 
-<p align="center"><img src="docs/media/dock.gif" width="660" alt="A onda da dock acompanhando o mouse"></p>
+<p align="center"><img src="docs/media/dock.gif" width="720" alt="A onda da dock acompanhando o mouse"></p>
 
 ### Ilha dinâmica
 Relógio, central de controle, brilho de cada monitor, volume, mixer, música, notificações e ícones da bandeja. Descansa como uma linha fina na borda, abre com o mouse e pode ficar em todos os monitores.
