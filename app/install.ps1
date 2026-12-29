@@ -16,7 +16,7 @@ $progs = [Environment]::GetFolderPath('Programs')
 # The copy that is open, of either name: not one that is running a command.
 Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" |
     Where-Object { $_.CommandLine -like "*$dest\Vitra.ps1*" -or $_.CommandLine -like "*$old\MuteFlow.ps1*" } |
-    Where-Object { ($_.CommandLine -replace '--startup', '') -notlike '*--*' } |
+    Where-Object { ($_.CommandLine -replace '--startup|--music', '') -notlike '*--*' } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
 Start-Sleep -Milliseconds 400
 

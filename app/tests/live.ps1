@@ -35,7 +35,7 @@ public static class U {
 }
 '@
 
-$proc = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Vitra.ps1*' -and $_.CommandLine -notmatch '--(?!startup)' } | Select-Object -First 1
+$proc = Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*Vitra.ps1*' -and $_.CommandLine -notmatch '--(?!startup|music)' } | Select-Object -First 1
 if (-not $proc) { W 'MuteFlow NÃO está rodando'; exit 1 }
 $appPid = [uint32]$proc.ProcessId
 

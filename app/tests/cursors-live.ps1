@@ -15,6 +15,9 @@ public static class CL {
   [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int n, ref BM b);
   [DllImport("gdi32.dll")] static extern int GetBitmapBits(IntPtr h, int n, byte[] b);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  [DllImport("user32.dll")] static extern bool SystemParametersInfo(int a, int n, ref int v, int f);
+  // The size in use. LoadCursor always gives a 32 px picture, whatever the size on the screen.
+  public static int Size() { int v = 0; SystemParametersInfo(0x2028, 0, ref v, 0); return v; }
   // The picture that Windows has now for one of its cursors: size, hotspot and a sum of its pixels.
   public static string Now(int id) {
     II i; if (!GetIconInfo(LoadCursor(IntPtr.Zero, (IntPtr)id), out i)) return "none";
@@ -41,7 +44,7 @@ try {
         while (-not $script:done -and $sw.ElapsedMilliseconds -lt 20000) { Pump 50 }; $en.remove_Applied($h)
         $now = Pictures; '{0}: {1} ms  {2}' -f $f, $sw.ElapsedMilliseconds, $now
         Check "$f applied without a problem $($en.Problem)" ($script:done -and -not $en.Problem)
-        Check "$f is what Windows uses, at $Size px" ($now -ne $was -and $now -like "${Size}x$Size*")
+        Check "$f is what Windows uses, at $Size px" ($now -ne $was -and [CL]::Size() -eq $Size)
         if (-not (Get-Process LogonUI -EA 0)) {
             $rest = [CL]::Now(32512); $n = $en.Effects.Frames; $seen = @{}; $en.Effects.Show($false)
             $c = [Diagnostics.Stopwatch]::StartNew(); while ($c.ElapsedMilliseconds -lt 320) { $seen[[CL]::Now(32512)] = 1; Start-Sleep -Milliseconds 8 }
