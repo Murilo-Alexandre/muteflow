@@ -13,6 +13,21 @@ namespace Vitra
     /// </summary>
     sealed class TitleBar
     {
+        [DllImport("user32.dll")] static extern IntPtr SetThreadDpiAwarenessContext(IntPtr c);
+        /// <summary>
+        /// Shows a window that is drawn for the scale of the monitor where it is, and again when it goes to another one.
+        /// The process is PowerShell's, that only knows the main monitor's scale: this is said for this window alone.
+        /// </summary>
+        public static void ShowSharp(Window w)
+        {
+            IntPtr was = SetThreadDpiAwarenessContext(new IntPtr(-4));
+            try { new WindowInteropHelper(w).EnsureHandle(); } finally { if (was != IntPtr.Zero) SetThreadDpiAwarenessContext(was); }
+            w.Show();
+        }
+
+        [StructLayout(LayoutKind.Sequential)] struct Box { public int L, T, R, B; }
+        [DllImport("user32.dll")] static extern bool GetClientRect(IntPtr h, out Box r);
+        [DllImport("user32.dll")] static extern IntPtr SendMessage(IntPtr h, int m, IntPtr w, IntPtr l);
         const int Caption = 2, MaxButton = 9;
         [StructLayout(LayoutKind.Sequential)] struct Track { public int Size, Flags; public IntPtr Window; public int Hover; }
         [DllImport("user32.dll")] static extern bool TrackMouseEvent(ref Track t);
@@ -56,6 +71,14 @@ namespace Vitra
                     if (w.ToInt32() != MaxButton) { Over(false); break; }
                     if (!over) { var t = new Track { Size = Marshal.SizeOf(typeof(Track)), Flags = 0x12, Window = h }; TrackMouseEvent(ref t); }
                     Over(true); break;
+                case 0x02E0: case 0x0232: // WM_DPICHANGED, WM_EXITSIZEMOVE: in the middle of a change of scale, WPF may keep the size of before
+                    window.Dispatcher.BeginInvoke(new Action(() =>
+                    {
+                        Box b; if (window.WindowState == WindowState.Minimized || !GetClientRect(h, out b)) return;
+                        double s = HwndSource.FromHwnd(h).CompositionTarget.TransformToDevice.M11;
+                        if (Math.Abs(window.ActualWidth * s - b.R) > 2 || Math.Abs(window.ActualHeight * s - b.B) > 2) SendMessage(h, 5, IntPtr.Zero, new IntPtr((b.B << 16) | b.R));
+                    }), System.Windows.Threading.DispatcherPriority.Background);
+                    break;
                 case 0x02A2: Over(false); break; // WM_NCMOUSELEAVE
                 case 0x00A1: case 0x00A3: // WM_NCLBUTTONDOWN, WM_NCLBUTTONDBLCLK: Windows would draw its own button
                     if (w.ToInt32() == MaxButton) { down = true; handled = true; }

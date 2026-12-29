@@ -152,7 +152,7 @@ namespace MuteFlow
             {
                 central = new Vitra.CentralWindow(this);
                 central.Closed += delegate { central = null; if (!Needed && player == null) Quit(); };
-                central.Show();
+                Vitra.TitleBar.ShowSharp(central);
             }
             if (page != null) central.Go(page);
             if (central.WindowState == WindowState.Minimized) central.WindowState = WindowState.Normal;
