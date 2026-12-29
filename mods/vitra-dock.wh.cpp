@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Dock
 // @description     Turns the native Windows 11 taskbar into a floating glass dock: one continuous background that follows the icons, macOS-like magnification without clipping, and options kept in sync with Windows
 // @description:pt-BR Transforma a barra de tarefas nativa do Windows 11 em uma dock flutuante de vidro: fundo contínuo que acompanha os ícones, ampliação estilo macOS sem recortes e opções sincronizadas com o Windows
-// @version         1.0.0
+// @version         1.0.1
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         explorer.exe
@@ -3097,7 +3097,8 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             break;
         case WM_TIMER:
             if (wp == kHoverTimer) {
-                if (b) StartRendering(); else KillTimer(wnd, wp);
+                // (The hover also ends where the taskbar hides under the mouse.)
+                if (b && b->hovering) StartRendering(); else KillTimer(wnd, wp);
                 return 0;
             }
             if (wp == kTimer) {
@@ -3105,10 +3106,21 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                     Sync();
                     // States that change without a new layout (app opened,
                     // rules, native alignment).
-                    for (auto& x : g_bars) { x.dirty = true; CheckBar(x); RegisterHiddenBar(x, false); }
-                    StartRendering();
+                    // Nobody sees a hidden one: it waits for its turn, or to be shown.
+                    static unsigned turn;
+                    turn++;
                     static bool hiding = AutoHideOn();
-                    if (hiding != AutoHideOn()) {
+                    const bool changed = hiding != AutoHideOn();
+                    bool draw = false;
+                    for (auto& x : g_bars) {
+                        RECT w;
+                        if (turn % 5 == 0 || !GetWindowRect(x.wnd, &w) || !WindowHidden(x, w)) x.dirty = draw = true;
+                        CheckBar(x);
+                        // (Registering again is refused as it happens: see WM_COPYDATA.)
+                        if (changed || turn < 5 || turn % 10 == 0) RegisterHiddenBar(x, false);
+                    }
+                    if (draw) StartRendering();
+                    if (changed) {
                         hiding = !hiding;
                         if (g_hidingChanged) SetEvent(g_hidingChanged);
                     }
@@ -3201,6 +3213,7 @@ void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mo
     }
     if (MONITORINFO mi{sizeof(mi)}; mon && GetMonitorInfo(mon, &mi)) b->mon = mon;
     Log(L"Slide %p show=%d animate=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
+    if (show) b->dirty = true;
     if (animate) {
         Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);
     }
