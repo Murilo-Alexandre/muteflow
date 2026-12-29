@@ -45,6 +45,7 @@ Start-Sleep 5
 Check 'the app is open' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
 $loaded = Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -like 'local@vitra*' } | ForEach-Object ModuleName | Sort-Object -Unique
 "  info  loaded in Explorer: $(if ($loaded) { $loaded -join ', ' } else { 'none (or no Explorer here)' })"
+Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1)
 
 Part 'Leaving, with nothing left'
 Check 'the uninstaller ends well' ((App '--uninstall', '--quiet') -eq 0)
@@ -78,6 +79,7 @@ function Mine($when) {
 & powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$t\9.0.0\install.ps1" -Quiet -From "file:///$($t.Replace('\', '/'))/9.0.0/"
 Check 'install.ps1 ends well' ($LASTEXITCODE -eq 0)
 Whole '9.0.0'; Mine 'installed over 3.0.1'
+Check 'the icon of the user''s Windhawk is left alone' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -ne 1)
 Check 'what the user never touched looks as before' ((Val 'HKCU:\Software\Vitra\Cursors' 'enabled') -eq '0' -and (Val 'HKCU:\Software\Vitra\Island' 'islandAllMonitors') -eq '0')
 Check 'the copy in the user''s folder is gone' (-not (Test-Path "$env:LOCALAPPDATA\Programs\Vitra"))
 Check 'still doesn''t start with Windows' (-not (Val $run 'Vitra'))

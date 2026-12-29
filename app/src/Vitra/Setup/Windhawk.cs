@@ -85,8 +85,11 @@ namespace Vitra.Setup
                 if (!p.WaitForExit(10 * 60000)) throw new SetupException("Windhawk's installer took too long.", "O instalador do Windhawk demorou demais.");
             for (int i = 0; i < 60 && !Ready; i++) Thread.Sleep(1000);
             if (!Ready) throw new SetupException("Windhawk couldn't be installed.", "Não foi possível instalar o Windhawk.");
-            if (!had) using (var m = Machine()) using (var k = m.CreateSubKey(Where.Key)) k.SetValue("InstalledWindhawk", 1, RegistryValueKind.DWord);
+            if (!had) using (var m = Machine()) using (var k = m.CreateSubKey(Where.Key)) { k.SetValue("InstalledWindhawk", 1, RegistryValueKind.DWord); Quiet(); }
         }
+
+        /// <summary>Who didn't have it only wanted Vitra: it stays behind, without an icon by the clock. It is still in the Start menu.</summary>
+        static void Quiet() { using (var m = Machine()) using (var k = m.CreateSubKey(@"SOFTWARE\Windhawk\Settings")) k.SetValue("HideTrayIcon", 1, RegistryValueKind.DWord); }
 
         public static bool Ours { get { return Convert.ToInt32(Where.Value("InstalledWindhawk") ?? 0) != 0 && Folder != null && Installed().All(x => x.StartsWith("local@vitra-")); } }
 

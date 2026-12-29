@@ -33,7 +33,8 @@ Relógio, central de controle, brilho de cada monitor, volume, mixer, música, n
 <p align="center"><img src="docs/media/cursors.gif" width="720" alt="Doze das coleções de cursores, em movimento"></p>
 
 ### Janelas que se movem, janelas de vidro
-<!--windows-->
+<p align="center"><img src="docs/media/windows.gif" width="720" alt="Uma janela indo para a barra de tarefas e voltando, no efeito gênio"></p>
+
 Quatorze estilos de animação para abrir, fechar, minimizar e restaurar, como o gênio, um respingo de tinta e poeira. Desfoque, acrílico ou Mica em todas as janelas ou por aplicativo, inclusive no Explorador de Arquivos.
 
 <p align="center"><img src="docs/media/animations-page.png" width="720" alt="A página de animações"></p>
@@ -59,7 +60,7 @@ Chaves, opções, visuais prontos e perfis, em português e inglês. As mudança
 1. Baixe o **[Vitra-Setup.exe](https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe)** e abra.
 2. Clique em **Instalar**. Pronto.
 
-O instalador traz tudo. Se você não tem o [Windhawk](https://windhawk.net), o motor gratuito que faz a dock, a ilha e os efeitos das janelas funcionarem, ele é obtido da publicação oficial. Se outro mod já faz o que uma parte do Vitra faz, o instalador oferece pausá-lo, e o religa se você desinstalar.
+O instalador traz tudo. Se você não tem o [Windhawk](https://windhawk.net), o motor gratuito que faz a dock, a ilha e os efeitos das janelas funcionarem, ele é obtido da publicação oficial e fica nos bastidores: nada para abrir, compilar ou configurar. Se outro mod já faz o que uma parte do Vitra faz, o instalador oferece pausá-lo, e o religa se você desinstalar.
 
 **Requisitos:** Windows 11 de 64 bits, Intel ou AMD.
 

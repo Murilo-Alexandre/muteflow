@@ -33,7 +33,8 @@ Clock, control center, brightness of each monitor, volume, mixer, music, notific
 <p align="center"><img src="docs/media/cursors.gif" width="720" alt="Twelve of the cursor collections, moving"></p>
 
 ### Windows that move, windows of glass
-<!--windows-->
+<p align="center"><img src="docs/media/windows.gif" width="720" alt="A window going to the taskbar and back, as the genie"></p>
+
 Fourteen animation styles to open, close, minimize and restore, such as the genie, an ink splash and dust. Blur, acrylic or Mica for all windows or for each app, File Explorer included.
 
 <p align="center"><img src="docs/media/animations-page.png" width="720" alt="The animations page"></p>
@@ -59,7 +60,7 @@ Switches, options, ready looks and profiles, in English and Brazilian Portuguese
 1. Download **[Vitra-Setup.exe](https://github.com/Murilo-Alexandre/vitra/releases/latest/download/Vitra-Setup.exe)** and open it.
 2. Click **Install**. Done.
 
-The installer brings everything. If you don't have [Windhawk](https://windhawk.net), the free engine that the dock, the island and the windows' effects run on, it gets it from its official release. If another mod already does what a part of Vitra does, it offers to pause that mod, and turns it on again if you uninstall.
+The installer brings everything. If you don't have [Windhawk](https://windhawk.net), the free engine that the dock, the island and the windows' effects run on, it gets it from its official release and keeps it out of your way: nothing to open, compile or set up. If another mod already does what a part of Vitra does, it offers to pause that mod, and turns it on again if you uninstall.
 
 **Requirements:** Windows 11, 64 bits, Intel or AMD.
 
