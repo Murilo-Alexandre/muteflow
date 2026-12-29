@@ -47,6 +47,7 @@ namespace MuteFlow
         static int RunUi(bool probe, bool central, bool player = false, bool music = false)
         {
             bool created;
+            Vitra.Identity.Process();
             using (var mutex = new Mutex(true, probe ? @"Local\MuteFlow-probe" : @"Local\MuteFlow-7E1C2B54", out created))
             {
                 var show = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\Vitra-show-center");
@@ -98,6 +99,7 @@ namespace MuteFlow
             {
                 case "--diag": return Diag(arg1);
                 case "--set": return Set(arg1, arg2);
+                case "--shortcut": return Vitra.Identity.Shortcut(arg1);
                 case "--cursors-off": return Vitra.Pointers.Engine.Restore() ? 0 : 1;
                 case "--cursor-effects":
                 {
@@ -107,7 +109,7 @@ namespace MuteFlow
                 }
                 case "--cursors":
                 {
-                    var all = Vitra.Pointers.Collection.All; int per = 5;
+                    var all = Vitra.Pointers.Collection.All; int per = 5; string only = Environment.GetEnvironmentVariable("VITRA_ONLY"); if (only != null) all = all.Where(f => only.Split(new[] { (char)44 }).Contains(f.Key)).ToList();
                     for (int i = 0; i * per < all.Count; i++) Vitra.Pointers.Files.Sheet(arg1 + i + ".png", all.Skip(i * per).Take(per).ToList(), int.Parse(arg2 ?? "96"), Environment.GetCommandLineArgs().Contains("light"));
                     return 0;
                 }

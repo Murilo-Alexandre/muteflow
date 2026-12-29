@@ -69,7 +69,8 @@ namespace Vitra.Pointers
         public static Family Of(Module m, Role r)
         {
             string v = m.Get("roles." + r);
-            return v == "windows" ? null : Collection.Find(v) ?? FamilyOf(m);
+            var f = v == "windows" ? null : Collection.Find(v) ?? FamilyOf(m);
+            return f != null && f.Has(r) ? f : null; // an imported collection may not have every state
         }
 
         static List<double> Scales()
@@ -94,7 +95,7 @@ namespace Vitra.Pointers
                 if (Applied != null) Applied();
                 return;
             }
-            int size = (int)Math.Max(32, Math.Min(128, Number(module, "cursors.size", 40)));
+            int size = (int)Math.Max(Smallest, Math.Min(128, Number(module, "cursors.size", 40)));
             var from = Roles.ToDictionary(r => r, r => { var f = Of(module, r); return f == null ? null : LookOf(module, f); });
             var fx = Settings(module, size);
             bool react = On(module, "clicks.react");
@@ -150,10 +151,27 @@ namespace Vitra.Pointers
             };
         }
 
-        const string Version = "1"; // of the drawings: a new one makes every file again
+        /// <summary>Windows takes 32 at least: a smaller pointer is drawn small in a picture of 32.</summary>
+        public const int Smallest = 14;
+        static int Base(int size) { return Math.Max(32, size); }
+
+        /// <summary>After an imported collection comes or goes: what can be chosen follows.</summary>
+        public static void Again(Module m)
+        {
+            foreach (var f in m.Fields.Where(f => f.Key == "cursors.family" || f.Key.StartsWith("roles.")))
+            {
+                f.Choices.RemoveAll(c => c.Value != "family" && c.Value != "windows");
+                f.Choices.AddRange(Collection.All.Select(x => new Choice { Value = x.Key, Name = x.Name }));
+                if (!f.Choices.Any(c => c.Value == m.Get(f.Key))) m.Reset(f.Key);
+            }
+        }
+
+        const string Version = "2"; // of the drawings: a new one makes every file again
 
         static Dictionary<Role, string> Make(Dictionary<Role, Look> from, int size, List<double> scales)
         {
+            foreach (var l in from.Values) if (l != null) l.Small = size / (double)Base(size);
+            size = Base(size);
             // Every scale that a monitor may have, so that nothing is made again when one changes.
             var still = new[] { 1, 1.25, 1.5, 1.75, 2, 2.5, 3 }.Concat(scales).Select(s => Math.Min(256, (int)Math.Round(size * s))).Distinct().OrderBy(s => s).ToArray();
             var moving = new[] { 1.0, 1.5, 2 }.Concat(scales).Select(s => Math.Min(256, (int)Math.Round(size * s))).Distinct().OrderBy(s => s).ToArray();
@@ -162,7 +180,7 @@ namespace Vitra.Pointers
             {
                 if (r.Value == null) continue;
                 var l = r.Value;
-                string say = string.Join("|", Version, l.Family.Key, l.Main, l.Edge, l.Glow, l.Shadows, l.Moves, l.Speed.ToString(CultureInfo.InvariantCulture), string.Join(",", still), string.Join(",", moving));
+                string say = string.Join("|", Version, l.Family.Key, l.Main, l.Edge, l.Glow, l.Shadows, l.Moves, l.Speed.ToString(CultureInfo.InvariantCulture), l.Small.ToString(CultureInfo.InvariantCulture), l.Family.Stamp, string.Join(",", still), string.Join(",", moving));
                 string hash; using (var md = SHA1.Create()) hash = BitConverter.ToString(md.ComputeHash(Encoding.UTF8.GetBytes(say))).Replace("-", "").Substring(0, 12);
                 string dir = Path.Combine(Folder, l.Family.Key + "-" + hash); Directory.CreateDirectory(dir);
                 bool ani = l.Moves && l.Family.Frames(r.Key) > 1; string path = Path.Combine(dir, r.Key + (ani ? ".ani" : ".cur"));
@@ -176,7 +194,7 @@ namespace Vitra.Pointers
 
         static Reaction Pictures(Dictionary<Role, Look> from, Dictionary<Role, string> files, int size, List<double> scales)
         {
-            var re = new Reaction(); var sizes = scales.Select(s => Math.Min(256, (int)Math.Round(size * s))).Distinct().OrderBy(s => s).ToList();
+            size = Base(size); var re = new Reaction(); var sizes = scales.Select(s => Math.Min(256, (int)Math.Round(size * s))).Distinct().OrderBy(s => s).ToList();
             foreach (var role in Reacting)
             {
                 var r = role; if (!files.ContainsKey(r)) continue;
@@ -232,9 +250,9 @@ namespace Vitra.Pointers
                     string f; object v = files.TryGetValue(r, out f) ? f : Before(r.ToString()) ?? "";
                     k.SetValue(r.ToString(), v, RegistryValueKind.ExpandString);
                 }
-                k.SetValue("", "Vitra"); k.SetValue("Scheme Source", 1, RegistryValueKind.DWord); k.SetValue("CursorBaseSize", size, RegistryValueKind.DWord);
+                k.SetValue("", "Vitra"); k.SetValue("Scheme Source", 1, RegistryValueKind.DWord); k.SetValue("CursorBaseSize", Base(size), RegistryValueKind.DWord);
             }
-            Reload(size);
+            Reload(Base(size));
         }
 
         static void Reload(int size)
@@ -300,6 +318,7 @@ namespace Vitra.Pointers
 
         static readonly Dictionary<string, Words> EffectNames = new Dictionary<string, Words>
         {
+            { "pow", new Words("Comic punch", "Impacto de quadrinhos") }, { "slash", new Words("Slash", "Corte") }, { "web", new Words("Web", "Teia") },
             { "ripple", new Words("Ripple", "Onda") }, { "ring", new Words("Double ring", "Anel duplo") }, { "wave", new Words("Glass waves", "Ondas de vidro") }, { "shock", new Words("Shock wave", "Onda de choque") }, { "burst", new Words("Burst of light", "Explosão de luz") }, { "sparks", new Words("Sparks", "Faíscas") },
             { "blast", new Words("Energy blast", "Disparo de energia") }, { "shot", new Words("Shot with recoil", "Tiro com recuo") }, { "zoom", new Words("Zoom", "Zoom de mira") }, { "splash", new Words("Splash", "Respingo") }, { "ink", new Words("Ink", "Tinta") }, { "bubbles", new Words("Bubbles", "Bolhas") }, { "fire", new Words("Fire", "Fogo") },
             { "shards", new Words("Shards", "Estilhaços") }, { "snow", new Words("Snow", "Neve") }, { "stars", new Words("Stars", "Estrelas") }, { "hearts", new Words("Hearts", "Corações") }, { "paws", new Words("Paws", "Patinhas") }, { "confetti", new Words("Confetti", "Confete") }, { "bits", new Words("Bits", "Bits") }, { "pixels", new Words("Pixels", "Pixels") },
@@ -312,7 +331,7 @@ namespace Vitra.Pointers
             var families = Collection.All.Select(f => new Choice { Value = f.Key, Name = f.Name }).ToList();
             m.Groups.Add(Group("cursors", "Collection", "Coleção",
                 Pick(F("cursors.family", FieldKind.Choice, "liquid", "Collection", "Coleção", "Used for every state that has no choice of its own", "Usada em todo estado que não tenha uma escolha própria"), families),
-                N("cursors.size", "40", 32, 128, 1, "Size", "Tamanho", "In pixels at 100%. It grows with each monitor's scale", "Em pixels a 100%. Acompanha a escala de cada monitor"),
+                N("cursors.size", "40", Smallest, 128, 1, "Size", "Tamanho", "In pixels at 100%. It grows with each monitor's scale", "Em pixels a 100%. Acompanha a escala de cada monitor"),
                 F("cursors.main", FieldKind.Color, "", "Main color", "Cor principal", "Empty: the collection's own", "Vazio: a da própria coleção"),
                 F("cursors.edge", FieldKind.Color, "", "Outline color", "Cor do contorno", "Empty: the collection's own", "Vazio: a da própria coleção"),
                 F("cursors.glow", FieldKind.Color, "", "Light color", "Cor da luz", "Energy, reflections and details. Empty: the collection's own", "Energia, reflexos e detalhes. Vazio: a da própria coleção"),

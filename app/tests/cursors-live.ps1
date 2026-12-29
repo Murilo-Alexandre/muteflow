@@ -44,7 +44,7 @@ try {
         while (-not $script:done -and $sw.ElapsedMilliseconds -lt 20000) { Pump 50 }; $en.remove_Applied($h)
         $now = Pictures; '{0}: {1} ms  {2}' -f $f, $sw.ElapsedMilliseconds, $now
         Check "$f applied without a problem $($en.Problem)" ($script:done -and -not $en.Problem)
-        Check "$f is what Windows uses, at $Size px" ($now -ne $was -and [CL]::Size() -eq $Size)
+        Check "$f is what Windows uses, at $Size px" ($now -ne $was -and [CL]::Size() -eq [Math]::Max(32, $Size))
         if (-not (Get-Process LogonUI -EA 0)) {
             $rest = [CL]::Now(32512); $n = $en.Effects.Frames; $seen = @{}; $en.Effects.Show($false)
             $c = [Diagnostics.Stopwatch]::StartNew(); while ($c.ElapsedMilliseconds -lt 320) { $seen[[CL]::Now(32512)] = 1; Start-Sleep -Milliseconds 8 }

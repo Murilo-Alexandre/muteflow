@@ -288,7 +288,11 @@ namespace Vitra.Pointers
         {
             new LiquidGlass(), new Pebble(), new Porcelain(), new Gauntlet(), new Scope(), new Ghost(), new Cat(), new Bot(), new NeonTube(), new Ember(),
             new Chrome(), new Jewel(), new Frost(), new Origami(), new Rocket(), new Ink(), new Pixel(), new Synth(), new Beacon(),
+            new Heroes(), new Frontier(), new Duel(), new Realms(), new Dewdrop(), new Corsairs(),
+            new Haunted(), new Racing(), new Cup(), new Dinos(), new Reef(), new Dungeon(), new Grimoire(), new Snacks(), new Seaside(),
+            new Glitch(), new Notebook(), new Carved(), new Marble(), new Sticker(), new Jelly(), new Spectrum(),
         };
+        static Collection() { try { All.AddRange(Imported.Load()); } catch (Exception ex) { MuteFlow.Log.Error("Imported cursors", ex); } }
         public static Family Find(string key) { return All.FirstOrDefault(f => f.Key == key); }
     }
 }

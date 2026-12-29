@@ -68,7 +68,7 @@ namespace Vitra
             Background = Brushes.Transparent; FontFamily = Theme.Font; UseLayoutRounding = true;
             TextOptions.SetTextFormattingMode(this, TextFormattingMode.Ideal);
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 0, GlassFrameThickness = new Thickness(-1), ResizeBorderThickness = new Thickness(6), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
-            Icon = LogoImage(64);
+            Icon = LogoImage(64); Identity.Window(this);
             SourceInitialized += delegate { Backdrop(); };
             StateChanged += delegate { ((FrameworkElement)Content).Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0); };
             KeyDown += (s, e) => { if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && Store.Modules.Any(m => m.Id == current)) { e.Handled = true; if (search != null) search.Focus(); } };
@@ -395,7 +395,10 @@ namespace Vitra
                 if (m.Id == "Cursors")
                 {
                     if (Pointers.Engine.Rival() != null) content.Children.Add(Card(Line(Lang.T("Another mod also changes the cursors", "Outro mod também troca os cursores"), Lang.T("“Mouse Cursor Themes” covers these. Turn it off in Windhawk to see the ones chosen here.", "O “Mouse Cursor Themes” cobre estes. Desligue-o no Windhawk para ver os escolhidos aqui."), new Border())));
-                    if (part.Key == "cursors") { content.Children.Add(Pointers.Page.Gallery(m, () => { Touched(); Show(sv.VerticalOffset); })); }
+                    if (part.Key == "cursors") { 
+                        var bring = Push(Lang.T("Choose files…", "Escolher arquivos…"), () => { if (BringCursors(m)) { Touched(); Show(0); } }, true); bring.Margin = new Thickness(0); bring.VerticalAlignment = VerticalAlignment.Center;
+                        content.Children.Add(Card(Line(Lang.T("Import cursors", "Importar cursores"), Lang.T("Use here the packs that you downloaded: .cur, .ani, .png, or the whole .zip. They stay only in this computer", "Use aqui os pacotes que você baixou: .cur, .ani, .png ou o .zip inteiro. Eles ficam só neste computador"), bring)));
+                        content.Children.Add(Pointers.Page.Gallery(m, Heading, f => !(f is Pointers.Imported) ? null : Remove(m, f, () => { Touched(); Show(0); }), () => { Touched(); Show(sv.VerticalOffset); })); }
                     content.Children.Add(Heading(Lang.T("Try them here", "Experimente aqui"), Lang.T("Move over each one, and click with both buttons.", "Passe por cima de cada um e clique com os dois botões.")));
                     content.Children.Add(Pointers.Page.Try(m, part.Key == "roles"));
                 }
@@ -667,6 +670,60 @@ namespace Vitra
             all.HorizontalAlignment = HorizontalAlignment.Left;
             sp.Children.Add(all);
             return Scroll(sp);
+        }
+
+        UIElement Remove(Module m, Pointers.Family f, Action done)
+        {
+            var b = Push(Lang.T("Delete", "Excluir"), () =>
+            {
+                if (!Ask(string.Format(Lang.T("Delete the imported collection “{0}”? The files that you downloaded aren't touched.", "Excluir a coleção importada “{0}”? Os arquivos que você baixou não são alterados."), f.Name))) return;
+                try { Pointers.Imported.Remove(f); } catch (Exception ex) { Log.Error("Remove cursors", ex); }
+                Pointers.Engine.Again(m); done();
+            });
+            b.MouseLeftButtonUp += (s, e) => e.Handled = true; b.Padding = new Thickness(10, 3, 10, 4); b.Margin = new Thickness(0, 4, 0, 0); return b;
+        }
+
+        /// <summary>Cursor files of the user's: what each one is for, a name, and they become a collection.</summary>
+        bool BringCursors(Module m)
+        {
+            var d = new Microsoft.Win32.OpenFileDialog { Multiselect = true, Title = Lang.T("Import cursors", "Importar cursores"), Filter = Lang.T("Cursors", "Cursores") + " (*.cur;*.ani;*.png;*.zip;*.inf)|*.cur;*.ani;*.png;*.ico;*.zip;*.inf" };
+            if (d.ShowDialog(this) != true) return false;
+            List<Pointers.Imported.Item> items; string title;
+            try { items = Pointers.Imported.Offer(d.FileNames, out title); } catch (Exception ex) { Log.Error("Import cursors", ex); items = new List<Pointers.Imported.Item>(); title = ""; }
+            if (items.Count == 0) { Tell(Lang.T("There are no cursors that can be read in these files.", "Não há cursores que possam ser lidos nestes arquivos.")); return false; }
+            bool yes = false; var w = CursorSheet(items, title, name =>
+            {
+                try { var f = Pointers.Imported.Save(name, items); Pointers.Engine.Again(m); m.Set("cursors.family", f.Key); yes = true; } catch (Exception ex) { Log.Error("Save cursors", ex); Tell(Lang.T("The collection couldn't be saved.", "Não foi possível salvar a coleção.")); }
+            });
+            w.Owner = this; w.ShowDialog(); return yes;
+        }
+
+        internal static Window CursorSheet(List<Pointers.Imported.Item> items, string title, Action<string> save)
+        {
+            var w = new Window { WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, SizeToContent = SizeToContent.WidthAndHeight, WindowStartupLocation = WindowStartupLocation.CenterOwner, ShowInTaskbar = false, ResizeMode = ResizeMode.NoResize, FontFamily = Theme.Font, Title = "Vitra" };
+            var sp = new StackPanel { Width = 560 }; var t = Ui.Text(Lang.T("What is each one for?", "Para que serve cada um?"), 18, Ink, FontWeights.SemiBold); sp.Children.Add(t);
+            var h = Ui.Text(Lang.T("Vitra guessed by the names. Correct what isn't right; the states left out keep Windows' cursor.", "O Vitra adivinhou pelos nomes. Corrija o que não estiver certo; os estados que faltarem ficam com o cursor do Windows."), 12, Soft, FontWeights.Normal); h.TextWrapping = TextWrapping.Wrap; h.Margin = new Thickness(0, 4, 0, 12); sp.Children.Add(h);
+            var box = new TextBox { Text = string.IsNullOrWhiteSpace(title) ? Lang.T("My cursors", "Meus cursores") : title.Trim(), Height = 34, MaxLength = 60, VerticalContentAlignment = VerticalAlignment.Center }; sp.Children.Add(box);
+            var list = new StackPanel(); var drops = new List<Border>(); Action fill = null;
+            fill = () =>
+            {
+                list.Children.Clear();
+                foreach (var one in items)
+                {
+                    var i = one; var row = new Grid { Margin = new Thickness(0, 0, 8, 6) }; row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(48) }); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
+                    row.Children.Add(new Image { Source = i.Look.Frames[0].Last().Image, Width = 34, Height = 34, HorizontalAlignment = HorizontalAlignment.Left });
+                    var n = Ui.Text(i.Name, 12.5, "#DDE4F2", FontWeights.Normal); n.TextTrimming = TextTrimming.CharacterEllipsis; n.VerticalAlignment = VerticalAlignment.Center; n.ToolTip = i.Name; n.Margin = new Thickness(0, 0, 10, 0); Grid.SetColumn(n, 1); row.Children.Add(n);
+                    var pick = Drop(new[] { new Choice { Value = "", Name = new Words("Don't use", "Não usar") } }.Concat(Pointers.Engine.RoleNames.Select(r => new Choice { Value = r.Key.ToString(), Name = r.Value })), i.Role == null ? "" : i.Role.ToString(), v =>
+                    {
+                        Pointers.Role r; if (!Enum.TryParse(v, out r)) i.Role = null; else { foreach (var o in items) if (o != i && o.Role == r) o.Role = null; i.Role = r; } // one file for each state
+                        w.Dispatcher.BeginInvoke(fill);
+                    }); Grid.SetColumn(pick, 2); row.Children.Add(pick); list.Children.Add(row);
+                }
+            };
+            fill(); sp.Children.Add(new ScrollViewer { Content = list, MaxHeight = 380, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Margin = new Thickness(0, 12, 0, 0), Focusable = false });
+            var b = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, Margin = new Thickness(0, 14, -8, 0) }; b.Children.Add(Push(Lang.T("Cancel", "Cancelar"), w.Close));
+            b.Children.Add(Push(Lang.T("Import", "Importar"), () => { if (!items.Any(i => i.Role != null)) return; w.Close(); string name = box.Text.Trim(); save(name.Length == 0 ? Lang.T("My cursors", "Meus cursores") : name); }, true)); sp.Children.Add(b);
+            w.Content = Ui.Glass(sp, 20, new Thickness(24, 22, 24, 18)); w.KeyDown += (s, e) => { if (e.Key == Key.Escape) w.Close(); }; return w;
         }
 
         void Import()

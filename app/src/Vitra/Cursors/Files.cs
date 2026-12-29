@@ -15,6 +15,7 @@ namespace Vitra.Pointers
         public Color? Main, Edge, Glow;
         public bool Shadows = true, Moves = true;
         public double Speed = 1;
+        public double Small = 1;    // how much of the picture the drawing takes
 
         public Art Art(DrawingContext dc, int pixels)
         {
@@ -36,10 +37,13 @@ namespace Vitra.Pointers
             var v = new DrawingVisual();
             using (var dc = v.RenderOpen())
             {
-                dc.PushTransform(new ScaleTransform(size / 64.0, size / 64.0));
-                var a = look.Art(dc, size); a.T = t; a.P = p; a.Right = right;
+                // A small drawing stays around the point it aims with, on whole pixels.
+                double k = look.Small; Point aim = look.Family.Aim(role); int wide = Math.Max(1, (int)Math.Round(size * k));
+                dc.PushTransform(new TranslateTransform(Math.Round(aim.X * (size - wide) / 64), Math.Round(aim.Y * (size - wide) / 64)));
+                dc.PushTransform(new ScaleTransform(wide / 64.0, wide / 64.0));
+                var a = look.Art(dc, wide); a.T = t; a.P = p; a.Right = right;
                 look.Family.Paint(a, role);
-                dc.Pop();
+                dc.Pop(); dc.Pop();
             }
             var b = new RenderTargetBitmap(size, size, 96, 96, PixelFormats.Pbgra32);
             b.Render(v);
@@ -56,8 +60,8 @@ namespace Vitra.Pointers
         /// <summary>The pixel that a cursor points with, found in its picture at rest.</summary>
         public static void Aim(Look look, Role role, Picture p)
         {
-            Point aim = look.Family.Aim(role); int s = p.Size, bestX = (int)(aim.X * s / 64), bestY = (int)(aim.Y * s / 64);
-            if (aim.X != 32 || aim.Y != 32)
+            Point aim = look.Family.Aim(role); int s = p.Size, bestX = (int)(aim.X * s / 64 + 0.001), bestY = (int)(aim.Y * s / 64 + 0.001);
+            if (!look.Family.Exact && (aim.X != 32 || aim.Y != 32))
             {
                 double best = double.MaxValue;
                 for (int y = 0; y < s; y++)
@@ -113,7 +117,7 @@ namespace Vitra.Pointers
                 var aim = new Dictionary<int, Picture>();
                 foreach (int s in moving) { var p = Draw(look, role, s, 0); Aim(look, role, p); aim[s] = p; }
                 // 2 seconds for the normal pointer, about one for waiting.
-                int jiffies = Math.Max(1, (int)Math.Round((role == Role.Arrow ? 6 : look.Family.BusyFrames > 24 ? 3 : 4) / look.Speed));
+                int jiffies = look.Family.Pace(role) > 0 ? Math.Max(1, (int)Math.Round(look.Family.Pace(role) / look.Speed)) : Math.Max(1, (int)Math.Round((role == Role.Arrow ? 6 : look.Family.BusyFrames > 24 ? 3 : 4) / look.Speed));
                 var frames = Enumerable.Range(0, n).Select(i => Cur(moving.Select(s => { var p = Draw(look, role, s, i / (double)n); p.HotX = aim[s].HotX; p.HotY = aim[s].HotY; return p; }).ToList())).ToList();
                 string ani = Path.Combine(folder, role + ".ani"); File.WriteAllBytes(ani, Ani(frames, jiffies)); return ani;
             }

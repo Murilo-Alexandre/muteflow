@@ -1,11 +1,12 @@
-﻿# Installs Vitra's app (the center and the widgets) for the current user, without an administrator.
+# Installs Vitra's app (the center and the widgets) for the current user, without an administrator.
 #   app      -> %LOCALAPPDATA%\Programs\Vitra
 #   settings -> %LOCALAPPDATA%\MuteFlow (widgets), %LOCALAPPDATA%\Vitra (profiles), HKCU\Software\Vitra (the mods)
 # An installed MuteFlow is replaced, and its settings are kept. The mods are installed in Windhawk.
 param([switch]$NoStart, [switch]$NoBuild)
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
-if (-not $NoBuild) { & (Join-Path $root 'build.ps1') | Out-Null }
+# A published copy comes built, without its code.
+if (-not $NoBuild -and (Test-Path (Join-Path $root 'build.ps1'))) { & (Join-Path $root 'build.ps1') | Out-Null }
 
 $dest  = Join-Path $env:LOCALAPPDATA 'Programs\Vitra'
 $old   = Join-Path $env:LOCALAPPDATA 'Programs\MuteFlow'
@@ -47,11 +48,13 @@ $s.WorkingDirectory = $dest
 $s.IconLocation = (Join-Path $dest 'Vitra.ico') + ',0'
 $s.Description = 'Windows, reimagined.'
 $s.Save()
+# Its own name and icon on the taskbar, instead of PowerShell's.
+& powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File (Join-Path $dest 'Vitra.ps1') --shortcut (Join-Path $progs 'Vitra.lnk') | Out-Null
 
 $u = "$apps\Vitra"
 New-Item $u -Force | Out-Null
 $props = @{
-    DisplayName = 'Vitra'; DisplayIcon = (Join-Path $dest 'Vitra.ico'); DisplayVersion = '1.0.0'; Publisher = 'Vitra'; InstallLocation = $dest
+    DisplayName = 'Vitra'; DisplayIcon = (Join-Path $dest 'Vitra.ico'); DisplayVersion = '3.0.0'; Publisher = 'Vitra'; InstallLocation = $dest
     UninstallString = "powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"$dest\uninstall.ps1`""
 }
 foreach ($k in $props.Keys) { Set-ItemProperty $u -Name $k -Value $props[$k] }

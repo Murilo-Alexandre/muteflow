@@ -223,6 +223,10 @@ namespace Vitra.Pointers
         public int BusyFrames = 30;
         public double Still = 0.3;          // the moment of waiting that shows when nothing moves
         public bool Centered;               // the normal pointer aims with its center
+        public bool Exact;                  // Aim says the very pixel
+        public string Stamp = "";           // changes when an imported collection does
+        public virtual bool Has(Role r) { return true; }
+        public virtual int Pace(Role r) { return 0; } // of each frame, in 1/60 s; 0: the usual
 
         public abstract void Body(Art a, Geometry g, bool small);
         public abstract void Arrow(Art a);
@@ -264,16 +268,16 @@ namespace Vitra.Pointers
         /// <summary>How the pointer takes a click; its tip doesn't leave its place.</summary>
         public virtual void React(Art a, Role r, Point tip, Action paint) { double k = 1 - a.Hit * 0.16; a.Scale(k, k, tip.X, tip.Y, paint); }
 
-        public int Frames(Role r) { return r == Role.Wait || r == Role.AppStarting ? BusyFrames : r == Role.Arrow && Lively ? 24 : 1; }
+        public virtual int Frames(Role r) { return r == Role.Wait || r == Role.AppStarting ? BusyFrames : r == Role.Arrow && Lively ? 24 : 1; }
 
-        public void Paint(Art a, Role r)
+        public virtual void Paint(Art a, Role r)
         {
             Action draw = () => Draw(a, r);
             if (a.P >= 0) React(a, r, Aim(r), draw); else draw();
         }
 
         /// <summary>About where it points. The exact pixel is taken from the picture.</summary>
-        public Point Aim(Role r)
+        public virtual Point Aim(Role r)
         {
             switch (r)
             {
@@ -285,7 +289,7 @@ namespace Vitra.Pointers
             }
         }
 
-        void Draw(Art a, Role r)
+        protected virtual void Draw(Art a, Role r)
         {
             switch (r)
             {

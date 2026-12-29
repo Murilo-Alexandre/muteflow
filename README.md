@@ -6,7 +6,14 @@ A set of independent parts for Windows 11: a glass dock, a small island at the t
 
 ![The center](docs/center.png)
 
-> Not released yet. For now it is built from source, for those who want to try it.
+## Installing
+Download `Vitra-3.0.0.zip` from the [latest release](https://github.com/Murilo-Alexandre/muteflow/releases/latest), extract it and, in that folder:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+It is for the current user only and asks for no administrator. The cursors, audio, player, brightness and the center work with just that. The dock, the island, the animations and the glass are mods: they need [Windhawk](https://windhawk.net), as in *Building*, and their files come in the `mods` folder of the same `.zip`.
 
 | Part | What it is | Where it runs |
 |---|---|---|
@@ -14,7 +21,7 @@ A set of independent parts for Windows 11: a glass dock, a small island at the t
 | **Vitra Island** | Clock, control center, brightness of each monitor, volume, mixer, media, notifications, tray icons, Wi-Fi and Ethernet side by side. It shrinks to a thin line and can open with the mouse | Windhawk mod |
 | **Vitra Animations** | Opening, closing, minimizing, restoring, maximizing and switching windows, 14 styles | Windhawk mod |
 | **Vitra Glass** | Blur, acrylic, Mica or a solid tint, for all windows or for each app. Also inside File Explorer, Settings, Calculator and Terminal | Windhawk mod |
-| **Vitra Cursors** | 19 collections drawn for every state of Windows' cursors, with click reactions, effects and trails | App |
+| **Vitra Cursors** | 41 collections drawn for every state of Windows' cursors, with click reactions, effects and trails | App |
 | **MuteFlow** | A floating button that allows or blocks audio outputs, as in *Settings › Sound* | App |
 | **Player** | What plays now, in any app. With a Spotify account: queue, playlists, search, recent songs and devices | App |
 | **Brightness** | A floating control of each monitor's brightness | App |
@@ -39,9 +46,13 @@ A profile (`.vitra`) is a text file with what differs from the defaults. It hold
 ## Cursors
 ![Some states of each collection](docs/cursors.png)
 
-Liquid glass, porcelain, chrome, gold, ice, neon, fire, ink, origami, pixels, a power gauntlet, a holographic scope, a rocket, a ghost, a cat, a robot, and one for high contrast. All of them are drawn by the app's own code, at each size and scale.
+There are 41 collections, all drawn by the app's own code at each size and scale.
 
-- Choose a collection for everything, or one for each state, or keep Windows' own. Size, colors, animation, left and right click effects, trail and intensity are separate options.
+- **15 themes**, where each state is another character or object of the same world: heroes, the frontier, a fighting tournament, realms at war, insects, pirates, a haunted night, racing, football, dinosaurs, a reef, a dungeon and a grimoire in pixels, snacks, and the beach. They are Vitra's own worlds, unrelated to any game, film or brand.
+- **26 styles**, with the same drawing in every state: liquid glass, glitch, notebook doodle, wood, marble and gold, holographic sticker, jelly, RGB, neon, chrome, ice, origami, a gauntlet, a ghost, a cat and more.
+- **Yours**: *Import cursors* takes `.cur`, `.ani`, `.png`, or the `.zip` of a pack that you downloaded, and finds what each file is for from its name or the `.inf`. They stay only in your computer.
+
+- Choose a collection for everything, or one for each state, or keep Windows' own. Size (from 14 to 128 pixels), colors, animation, left and right click effects, trail and intensity are separate options.
 - They are installed as any Windows cursor scheme. What was there before is kept, and comes back when the part is turned off or the app is removed.
 - Effects are drawn in a window that takes no clicks or focus. The app only listens to the mouse, without a hook, and sleeps while nothing moves. They pause in full screen, and in the apps you list.
 - The cursors work without the app running; the effects need it.

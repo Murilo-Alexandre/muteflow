@@ -6,7 +6,14 @@ Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no t
 
 ![A central](docs/center.png)
 
-> Ainda sem versão publicada. Por enquanto, é compilado a partir do código, para quem quiser testar.
+## Instalar
+Baixe o `Vitra-3.0.0.zip` da [versão mais recente](https://github.com/Murilo-Alexandre/muteflow/releases/latest), extraia e, na pasta extraída:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+```
+
+É só para o usuário atual e não pede administrador. Os cursores, o áudio, o player, o brilho e a central já funcionam assim. A dock, a ilha, as animações e o vidro são mods: precisam do [Windhawk](https://windhawk.net), como está em *Compilar*, e os arquivos vêm na pasta `mods` do mesmo `.zip`.
 
 | Parte | O que é | Onde roda |
 |---|---|---|
@@ -14,7 +21,7 @@ Partes independentes para o Windows 11: uma dock de vidro, uma pequena ilha no t
 | **Vitra Ilha** | Relógio, central de controle, brilho de cada monitor, volume, mixer, mídia, notificações, ícones da bandeja, Wi-Fi e Ethernet lado a lado. Recolhe para uma linha fina e pode abrir com o mouse | Mod do Windhawk |
 | **Vitra Animações** | Abrir, fechar, minimizar, restaurar, maximizar e alternar janelas, com 14 estilos | Mod do Windhawk |
 | **Vitra Vidro** | Desfoque, acrílico, Mica ou cor sólida, para todas as janelas ou por aplicativo. Também dentro do Explorador de Arquivos, das Configurações, da Calculadora e do Terminal | Mod do Windhawk |
-| **Cursores Vitra** | 19 coleções desenhadas para todos os estados do cursor do Windows, com reação ao clique, efeitos e rastros | Aplicativo |
+| **Cursores Vitra** | 41 coleções desenhadas para todos os estados do cursor do Windows, com reação ao clique, efeitos e rastros | Aplicativo |
 | **MuteFlow** | Botão flutuante que permite ou bloqueia saídas de áudio, como em *Configurações › Som* | Aplicativo |
 | **Player** | O que toca agora, em qualquer aplicativo. Com uma conta do Spotify: fila, playlists, busca, músicas recentes e aparelhos | Aplicativo |
 | **Brilho** | Controle flutuante do brilho de cada monitor | Aplicativo |
@@ -39,9 +46,13 @@ Um perfil (`.vitra`) é um arquivo de texto com o que difere do padrão. Ele gua
 ## Cursores
 ![Alguns estados de cada coleção](docs/cursors.png)
 
-Vidro líquido, porcelana, cromo, ouro, gelo, neon, fogo, tinta, origami, pixels, uma manopla de energia, uma mira holográfica, um foguete, um fantasma, um gato, um robô e uma de alto contraste. Todas são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala.
+São 41 coleções. Todas são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala.
 
-- Escolha uma coleção para tudo, uma para cada estado, ou mantenha os cursores do Windows. Tamanho, cores, animação, efeitos do clique esquerdo e do direito, rastro e intensidade são opções separadas.
+- **15 temáticas**, em que cada estado é outro personagem ou objeto do mesmo mundo: heróis, faroeste, torneio de lutas, reinos em guerra, insetos, piratas, assombração, corrida, futebol, dinossauros, recife, uma masmorra e um grimório em pixels, lanches e praia. São mundos originais do Vitra, sem ligação com jogos, filmes ou marcas.
+- **26 estilos**, com o mesmo traço em todos os estados: vidro líquido, falha digital, rabisco de caderno, madeira, mármore e ouro, adesivo holográfico, gelatina, RGB, neon, cromo, gelo, origami, uma manopla, um fantasma, um gato e outros.
+- **As suas**: *Importar cursores* aceita `.cur`, `.ani`, `.png` ou o `.zip` de um pacote que você baixou, e descobre para que serve cada arquivo pelo nome ou pelo `.inf`. Eles ficam só no seu computador.
+
+- Escolha uma coleção para tudo, uma para cada estado, ou mantenha os cursores do Windows. Tamanho (de 14 a 128 pixels), cores, animação, efeitos do clique esquerdo e do direito, rastro e intensidade são opções separadas.
 - São instalados como qualquer esquema de cursores do Windows. O que havia antes fica guardado e volta quando você desliga a parte ou remove o aplicativo.
 - Os efeitos são desenhados em uma janela que não recebe cliques nem foco. O aplicativo só escuta o mouse, sem interceptá-lo, e dorme quando nada se move. Eles pausam em tela cheia e nos aplicativos que você listar.
 - Os cursores funcionam sem o aplicativo aberto; os efeitos precisam dele.

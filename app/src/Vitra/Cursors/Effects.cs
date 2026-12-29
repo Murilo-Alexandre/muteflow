@@ -101,10 +101,10 @@ namespace Vitra.Pointers
     /// </summary>
     public sealed class Effects : IDisposable
     {
-        public static readonly string[] Clicks = { "ripple", "ring", "wave", "shock", "burst", "sparks", "blast", "shot", "zoom", "splash", "ink", "bubbles", "fire", "shards", "snow", "stars", "hearts", "paws", "confetti", "bits", "pixels", "coin", "glitch", "boo" };
+        public static readonly string[] Clicks = { "pow", "slash", "web", "ripple", "ring", "wave", "shock", "burst", "sparks", "blast", "shot", "zoom", "splash", "ink", "bubbles", "fire", "shards", "snow", "stars", "hearts", "paws", "confetti", "bits", "pixels", "coin", "glitch", "boo" };
         public static readonly string[] Trails = { "ribbon", "dots", "sparks", "stardust", "bubbles", "mist", "fire", "snow", "ink", "confetti", "bits", "pixels", "paws" };
 
-        enum K { Dot, Glow, Ring, Streak, Star, Heart, Square, Flake, Paw, Shard, Bubble, Marks, Corners, Bar, Coin, Mist }
+        enum K { Dot, Glow, Ring, Streak, Star, Heart, Square, Flake, Paw, Shard, Bubble, Marks, Corners, Bar, Coin, Mist, Pow, Slash, Web }
         sealed class P
         {
             public K Kind; public double X, Y, Vx, Vy, G, Drag = 2, Age, Life, Size, Grow, Rot, Spin, Width = 2, Alpha = 1, Wait; public Color C;
@@ -304,6 +304,9 @@ namespace Vitra.Pointers
             };
             switch (e)
             {
+                case "pow": ring(K.Glow, 22, 34, b, 0.2, 0); all.Add(new P { Kind = K.Pow, X = x, Y = y, Size = 9 * k, Grow = 17 * k, Life = 0.42, C = b, Rot = R(-12, 12), Width = 2.4 * k }); fly(K.Streak, n(8), 170, 250, 7, 0, 0.32, a); break;
+                case "slash": all.Add(new P { Kind = K.Slash, X = x, Y = y, Size = 20 * k, Grow = 12 * k, Life = 0.26, C = Color.White, Rot = 35, Width = 5 * k }); all.Add(new P { Kind = K.Slash, X = x, Y = y, Size = 17 * k, Grow = 18 * k, Life = 0.36, C = b, Rot = 35, Width = 3 * k, Wait = 0.03 }); fly(K.Streak, n(6), 90, 220, 5, 260, 0.4, b); break;
+                case "web": all.Add(new P { Kind = K.Web, X = x, Y = y, Size = 5 * k, Grow = 25 * k, Life = 0.75, C = Color.White, Rot = R(0, 45), Width = 1.5 * k }); break;
                 case "ripple": ring(K.Ring, 3, 26, a, 0.5, 2.4); break;
                 case "ring": ring(K.Ring, 4, 20, a, 0.42, 3); all.Add(new P { Kind = K.Ring, X = x, Y = y, Size = 2 * k, Grow = 30 * k, Life = 0.55, C = b, Width = 1.6 * k, Wait = 0.09 }); break;
                 case "wave": for (int i = 0; i < 3; i++) all.Add(new P { Kind = K.Ring, X = x, Y = y, Size = 3 * k, Grow = (24 + i * 9) * k, Life = 0.62, C = i == 1 ? b : a, Width = (3.4 - i) * k, Wait = i * 0.075, Alpha = 0.8 }); ring(K.Glow, 10, 34, b, 0.4, 0); break;
@@ -526,7 +529,7 @@ namespace Vitra.Pointers
 
         void Draw(P p)
         {
-            double t = p.Age / p.Life, ease = 1 - Math.Pow(1 - t, 3), al = p.Alpha * (t < 0.12 && p.Kind == K.Mist ? t / 0.12 : 1) * (1 - t * t), r = p.Kind == K.Ring || p.Kind == K.Corners || p.Kind == K.Marks || p.Kind == K.Paw ? p.Size + p.Grow * ease : p.Size + p.Grow * t;
+            double t = p.Age / p.Life, ease = 1 - Math.Pow(1 - t, 3), al = p.Alpha * (t < 0.12 && p.Kind == K.Mist ? t / 0.12 : 1) * (1 - t * t), r = p.Kind == K.Ring || p.Kind == K.Corners || p.Kind == K.Marks || p.Kind == K.Paw || p.Kind == K.Pow || p.Kind == K.Web ? p.Size + p.Grow * ease : p.Size + p.Grow * t;
             if (al <= 0.01 || r <= 0.2) return;
             float x = (float)p.X, y = (float)p.Y, f = (float)r; Color c = Color.FromArgb((int)(255 * Math.Min(1, al)), p.C);
             switch (p.Kind)
@@ -555,6 +558,19 @@ namespace Vitra.Pointers
             using (var q = new Pen(c, (float)Math.Max(0.8, p.Width)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                 switch (p.Kind)
                 {
+                    case K.Pow:
+                        var pw = new PointF[20]; for (int i = 0; i < 20; i++) { double an = i * Math.PI / 10, m = f * (i % 2 == 0 ? (i % 4 == 0 ? 1.25 : 0.95) : 0.62); pw[i] = new PointF((float)(Math.Sin(an) * m), (float)(-Math.Cos(an) * m)); }
+                        g.FillPolygon(b, pw); using (var o = new Pen(Color.FromArgb(c.A, 40, 16, 40), (float)p.Width) { LineJoin = LineJoin.Round }) g.DrawPolygon(o, pw);
+                        for (int i = 0; i < 20; i++) pw[i] = new PointF(pw[i].X * 0.5f, pw[i].Y * 0.5f); using (var o = new SolidBrush(Color.FromArgb(c.A, 255, 255, 255))) g.FillPolygon(o, pw); break;
+                    case K.Slash: using (var h = new GraphicsPath()) { float open = f * (0.5f + 0.5f * (float)ease), thick = (float)(p.Width * (1 - t)) * 1.6f; h.AddBezier(-open, 0, -open * 0.4f, -thick, open * 0.4f, -thick, open, 0); h.AddBezier(open, 0, open * 0.4f, thick, -open * 0.4f, thick, -open, 0); g.FillPath(b, h); } break;
+                    case K.Web:
+                        using (var o = new Pen(Color.FromArgb(c.A / 3, 0, 0, 0), q.Width + 1.4f)) foreach (var pen in new[] { o, q })
+                            for (int i = 0; i < 8; i++)
+                            {
+                                double a1 = i * Math.PI / 4, a2 = a1 + Math.PI / 4; g.DrawLine(pen, 0, 0, (float)(Math.Sin(a1) * f), (float)(Math.Cos(a1) * f));
+                                foreach (var m in new[] { 0.36, 0.64, 0.92 }) { float px1 = (float)(Math.Sin(a1) * f * m), py1 = (float)(Math.Cos(a1) * f * m), px2 = (float)(Math.Sin(a2) * f * m), py2 = (float)(Math.Cos(a2) * f * m), mx = (px1 + px2) * 0.42f, my = (py1 + py2) * 0.42f; g.DrawCurve(pen, new[] { new PointF(px1, py1), new PointF(mx, my), new PointF(px2, py2) }); }
+                            }
+                        break;
                     case K.Square: float sw = p.Width > 2.9 ? f * (float)p.Width / 2 : f; g.FillRectangle(b, -sw, -f, sw * 2, f * 2 * (p.Width > 2.9 ? 0.5f : 1)); break;
                     case K.Bar: g.DrawLine(q, 0, -f, 0, f); break;
                     case K.Shard: g.FillPolygon(b, new[] { new PointF(0, -f * 1.3f), new PointF(f * 0.5f, f * 0.5f), new PointF(-f * 0.6f, f * 0.8f) }); break;

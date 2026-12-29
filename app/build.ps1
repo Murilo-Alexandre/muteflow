@@ -1,4 +1,4 @@
-﻿# Builds the app with the C# compiler that comes with Windows (.NET Framework 4.8): no SDK needed.
+# Builds the app with the C# compiler that comes with Windows (.NET Framework 4.8): no SDK needed.
 # Output: app\bin, ready to be copied anywhere.
 $ErrorActionPreference = 'Stop'
 $root = $PSScriptRoot
@@ -11,7 +11,7 @@ foreach ($d in $bin, "$bin\schema", "$bin\presets", "$root\assets") { New-Item -
 
 $refs = @("$wpf\PresentationCore.dll", "$wpf\PresentationFramework.dll", "$wpf\WindowsBase.dll",
     "$fx\System.Xaml.dll", "$fx\System.dll", "$fx\System.Core.dll", "$fx\System.Management.dll", "$fx\System.Drawing.dll",
-    "$fx\System.Security.dll", "$fx\System.Web.Extensions.dll", "$fx\System.Runtime.dll", "$fx\System.Runtime.WindowsRuntime.dll", "$fx\System.Runtime.InteropServices.WindowsRuntime.dll",
+    "$fx\System.Security.dll", "$fx\System.IO.Compression.dll", "$fx\System.Web.Extensions.dll", "$fx\System.Runtime.dll", "$fx\System.Runtime.WindowsRuntime.dll", "$fx\System.Runtime.InteropServices.WindowsRuntime.dll",
     "$env:WINDIR\System32\WinMetadata\Windows.Media.winmd", "$env:WINDIR\System32\WinMetadata\Windows.Foundation.winmd", "$env:WINDIR\System32\WinMetadata\Windows.Storage.winmd") | ForEach-Object { "/r:$_" }
 $sources = Get-ChildItem (Join-Path $root 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName }
 & (Join-Path $fx 'csc.exe') /nologo /target:library /platform:anycpu /optimize+ /codepage:65001 /warn:4 /nowarn:0108 "/out:$bin\Vitra.dll" @refs @sources
