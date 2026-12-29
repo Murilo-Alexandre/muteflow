@@ -23,8 +23,8 @@ WIDTH, HEIGHT = 1600, 900
 p = argparse.ArgumentParser(); p.add_argument('scenario', choices=['install', 'clean', 'unused', 'mods', 'incomplete']); p.add_argument('--setup'); p.add_argument('--edition', choices=list(KEYS), default='Home'); p.add_argument('--iso'); p.add_argument('--base', required=True); p.add_argument('--memory', default='8G'); p.add_argument('--cpu', default='host'); p.add_argument('--port', type=int, default=8000); p.add_argument('--feed'); p.add_argument('--out', default='vm-out'); p.add_argument('--work', default='vm-work'); p.add_argument('--version')
 A = p.parse_args(); OUT = pathlib.Path(A.out).resolve(); WORK = pathlib.Path(A.work).resolve()
 for d in (OUT, WORK, WORK / 'files'): d.mkdir(parents=True, exist_ok=True)
-T0 = time.time(); bad = []
-def say(*a): print(f'[{int(time.time() - T0) // 60:02}:{int(time.time() - T0) % 60:02}]', *a, flush=True)
+T0 = time.monotonic(); bad = []
+def say(*a): print(f'[{int(time.monotonic() - T0) // 60:02}:{int(time.monotonic() - T0) % 60:02}]', *a, flush=True)
 def check(what, ok, more=''):
     say(('  ok    ' if ok else '  FAIL  ') + what, '' if ok else more)
     if not ok: bad.append(what)
@@ -97,16 +97,16 @@ def boot(first=False):
 
 def arrived(n, wait, tag):
     # Never waits for a machine that stopped: without using the disk for some minutes, it isn't getting anywhere.
-    last = 0; t0 = moved = time.time(); before = 0; n_shot = 0
-    while time.time() - t0 < wait:
+    last = 0; t0 = moved = time.monotonic(); before = 0; n_shot = 0
+    while time.monotonic() - t0 < wait:
         if hello['person'] >= n and hello['admin'] >= n: return
         if machine.poll() is not None: raise SystemExit('The machine stopped')
-        if time.time() - last > 30:
-            last = time.time(); used = sum(b['stats']['wr_bytes'] + b['stats']['rd_bytes'] for b in vm('query-blockstats')); n_shot += 1
-            if used - before > 8e6: moved = time.time()
+        if time.monotonic() - last > 30:
+            last = time.monotonic(); used = sum(b['stats']['wr_bytes'] + b['stats']['rd_bytes'] for b in vm('query-blockstats')); n_shot += 1
+            if used - before > 8e6: moved = time.monotonic()
             before = used
-            if n_shot % 4 == 1: say(f'    {tag}: {used / 1e9:.1f} GB read and written, {hello}'); screen(f'{tag}-{int(time.time() - t0):04}')
-            if time.time() - moved > 300: screen(f'{tag}-stopped'); raise SystemExit(f'{tag}: Windows stopped getting anywhere; the picture shows where')
+            if n_shot % 4 == 1: say(f'    {tag}: {used / 1e9:.1f} GB read and written, {hello}'); screen(f'{tag}-{int(time.monotonic() - t0):04}')
+            if time.monotonic() - moved > 300: screen(f'{tag}-stopped'); raise SystemExit(f'{tag}: Windows stopped getting anywhere; the picture shows where')
         time.sleep(1)
     screen(tag); raise SystemExit(f'{tag}: Windows did not get there')
 
@@ -146,11 +146,11 @@ def install_vitra(exe):
         time.sleep(1)
         if '1' in run("if (Get-Process consent -ErrorAction SilentlyContinue) { '1' }", 'admin')[1]: break
     else: screen('no-question'); check('Windows asks for permission', False); raise SystemExit(1)
-    time.sleep(3); screen('setup-2-question'); vm.keys('left'); time.sleep(.5); vm.keys('ret'); t = time.time()
-    while time.time() - t < 900:
+    time.sleep(3); screen('setup-2-question'); vm.keys('left'); time.sleep(.5); vm.keys('ret'); t = time.monotonic()
+    while time.monotonic() - t < 900:
         time.sleep(4); code, text = run("$v = (Get-ItemProperty HKLM:\\SOFTWARE\\Vitra -ErrorAction SilentlyContinue).Version; if ($v -and -not (Test-Path 'C:\\Program Files\\Vitra\\data\\journal.json') -and (Get-Process powershell | Where-Object MainWindowTitle -eq 'Vitra')) { \"ready $v\" }")
         if 'ready' in text: break
-    say(f'installed in {int(time.time() - t)} s: {text.strip()}'); screen('setup-3-done'); check('it was installed', 'ready' in text, run("Get-Content 'C:\\Program Files\\Vitra\\data\\setup.log', \"$env:LOCALAPPDATA\\MuteFlow\\MuteFlow.log\" -Tail 40 -ErrorAction SilentlyContinue", 'admin')[1])
+    say(f'installed in {int(time.monotonic() - t)} s: {text.strip()}'); screen('setup-3-done'); check('it was installed', 'ready' in text, run("Get-Content 'C:\\Program Files\\Vitra\\data\\setup.log', \"$env:LOCALAPPDATA\\MuteFlow\\MuteFlow.log\" -Tail 40 -ErrorAction SilentlyContinue", 'admin')[1])
     time.sleep(15); screen('setup-4-after')
 
 def windhawk():
@@ -196,17 +196,17 @@ try:
     if A.scenario == 'incomplete':
         urllib.request.urlretrieve('https://github.com/Murilo-Alexandre/vitra/releases/download/v3.0.2/Vitra-Setup.exe', WORK / 'files' / 'Vitra-3.0.2.exe'); install_vitra('Vitra-3.0.2.exe'); time.sleep(30)
         text = run(LOADED)[1]; check('3.0.2 is as in the report: installed, and no mod working', 'loaded: 0' in text, text); screen('incomplete-before')
-        t = time.time()
+        t = time.monotonic()
         if A.feed:
             # Before it is public: the signed files where the app would have downloaded them, and the same task.
             names = [f.name for f in pathlib.Path(A.feed).iterdir() if f.suffix in ('.zip', '.json', '.sig')]
             for n in names: put(pathlib.Path(A.feed) / n)
             say('-- the update, as the scheduled task puts it in'); run(fetch(*names) + "Copy-Item C:\\test\\*.zip, C:\\test\\*.json, C:\\test\\*.sig C:\\ProgramData\\Vitra\\inbox; Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Update")
         else: say('-- the scheduled task finds the update on GitHub, waits until nobody is using the computer, and installs it'); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check")
-        while time.time() - t < 900:
+        while time.monotonic() - t < 900:
             time.sleep(10); text = run("(Get-ItemProperty HKLM:\\SOFTWARE\\Vitra).Version; Test-Path 'C:\\Program Files\\Vitra\\data\\journal.json'")[1].split()
             if text == [A.version, 'False']: break
-        check(f'updated by itself to {A.version}, in {int(time.time() - t)} s', text == [A.version, 'False'], str(text)); time.sleep(20)
+        check(f'updated by itself to {A.version}, in {int(time.monotonic() - t)} s', text == [A.version, 'False'], str(text)); time.sleep(20)
         if A.feed: run("Remove-Item C:\\ProgramData\\Vitra\\inbox\\*; $e = [Threading.EventWaitHandle]::OpenExisting('Local\\Vitra-restart'); $e.Set() | Out-Null; Start-Sleep 12")
         check('Windhawk\'s icon left the desktop', 'False' in run("Test-Path C:\\Users\\Public\\Desktop\\Windhawk.lnk")[1])
     else:
@@ -221,9 +221,9 @@ try:
         code, text = run(fetch('window-test.ps1') + "$d = \"C:\\Program Files\\Vitra\\versions\\$((Get-Content 'C:\\Program Files\\Vitra\\current.txt').Trim())\\Vitra.dll\"; Get-Process powershell | Where-Object MainWindowTitle -eq 'Vitra' | ForEach-Object { $_.CloseMainWindow() | Out-Null }; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\test\\window-test.ps1 -Dll $d -Shots C:\\test\\shots; $code = $LASTEXITCODE; $TAG = 'center'" + SEND, wait=300)
         print(text); check('the center\'s window behaves as any other', code == 0, str(code))
         say('-- something breaks it: it puts itself right'); run("$k = 'HKLM:\\SOFTWARE\\Windhawk\\Engine\\Mods\\local@vitra-dock'; $n = (Get-ItemProperty $k).LibraryFileName; Set-ItemProperty $k Disabled 1; Start-Sleep 5; Remove-Item \"C:\\ProgramData\\Windhawk\\Engine\\Mods\\64\\$n\" -Force; Set-ItemProperty $k Disabled 0; Start-Sleep 5", 'admin')
-        text = run(LOADED)[1]; check('the dock is broken', 'loaded: 3' in text, text); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check"); t = time.time()
-        while time.time() - t < 200 and 'loaded: 4' not in text: time.sleep(5); text = run(LOADED)[1]
-        check(f'repaired in {int(time.time() - t)} s', 'loaded: 4' in text, text)
+        text = run(LOADED)[1]; check('the dock is broken', 'loaded: 3' in text, text); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check"); t = time.monotonic()
+        while time.monotonic() - t < 200 and 'loaded: 4' not in text: time.sleep(5); text = run(LOADED)[1]
+        check(f'repaired in {int(time.monotonic() - t)} s', 'loaded: 4' in text, text)
     say('-- Windows restarts'); restart(); time.sleep(30); working('restarted', quick=True)
     if A.scenario == 'mods': text = run(OTHER_OK, 'admin')[1]; check('the other mod too', 'other: True' in text, text)
 finally:
