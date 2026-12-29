@@ -150,8 +150,10 @@ jobs:
         with: { name: release, path: release, if-no-files-found: error, retention-days: 14 }
 
   # A Windows 11, Home and Pro, installed from Microsoft's image for each case, used with the mouse. Without all of them, nothing is published.
+  # (3.0.3 alone came out without them, by the maintainer's decision: its notes say what was pending.)
   windows11:
     needs: package
+    if: github.ref != 'refs/tags/v3.0.3'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -166,8 +168,7 @@ jobs:
 
   release:
     needs: [tested, test, windows11]
-    # (Also from release/<version>, when the maintainer asked for it to come out by itself as soon as everything passes.)
-    if: always() && (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/heads/release/3.0.3')) && github.event_name == 'push' && (needs.tested.outputs.run != '' || (needs.test.result == 'success' && needs.windows11.result == 'success'))
+    if: always() && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && (needs.tested.outputs.run != '' || (needs.test.result == 'success' && (needs.windows11.result == 'success' || (github.ref == 'refs/tags/v3.0.3' && needs.windows11.result == 'skipped'))))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
@@ -179,8 +180,8 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
         with: { name: release, path: release, run-id: '${{ needs.tested.outputs.run || github.run_id }}', github-token: '${{ github.token }}' }
       - run: cd release; tr -d '\r' < SHA256SUMS.txt | sha256sum -c
-      # The version that the tag, or the branch, says.
-      - run: v=$(tr -d '\r\n' < VERSION); [ "$GITHUB_REF_NAME" = "v$v" ] || [ "${GITHUB_REF_NAME%%-*}" = "release/$v" ] || exit 1; grep -q "\"$(tr -d '\r\n' < VERSION)\"" release/vitra-update.json
+      # The version that the tag says.
+      - run: v=$(tr -d '\r\n' < VERSION); [ "$GITHUB_REF_NAME" = "v$v" ] || exit 1; grep -q "\"$(tr -d '\r\n' < VERSION)\"" release/vitra-update.json
       - uses: actions/attest-build-provenance@e8998f949152b193b063cb0ec769d69d929409be # v2
         with:
           subject-path: |
@@ -193,14 +194,13 @@ jobs:
         run: |
           v=$(tr -d '\r\n' < VERSION)
           { cat "notes/$v.pt-BR.md"; echo; cat notes/install.pt-BR.md; echo; echo '---'; echo; cat "notes/$v.en.md"; echo; cat notes/install.en.md; } > notes.md
-          if [ "$GITHUB_REF_TYPE" = branch ]; then gh api "repos/$GITHUB_REPOSITORY/git/refs" -f "ref=refs/tags/v$v" -f "sha=$GITHUB_SHA" --silent; fi
           gh release create "v$v" --draft --verify-tag --title "Vitra $v" --notes-file notes.md release/*
           gh release edit "v$v" --draft=false --latest
 
   # What anybody downloads now: the same bytes, installed again in a new Windows 11; and a 3.0.2 that updates by itself from GitHub.
   published:
     needs: [tested, release]
-    if: always() && needs.release.result == 'success'
+    if: always() && needs.release.result == 'success' && github.ref != 'refs/tags/v3.0.3'
     permissions: { contents: read, actions: read }
     runs-on: ubuntu-24.04
     timeout-minutes: 90
