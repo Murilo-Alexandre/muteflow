@@ -8,7 +8,7 @@ $repo = Split-Path $PSScriptRoot; $t = "$repo\build\setup-test"; New-Item -ItemT
 $root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass' | ForEach-Object { "local@vitra-$_" }
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $files = "$env:ProgramData\Windhawk\Engine\Mods"
 $script:bad = 0
-function Check($what, $ok) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what" } }
+function Check($what, $ok) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what"; Logs } }
 function Part($name) { "`n== $name  ($((Get-Date).ToString('HH:mm:ss')))" }
 function Val($path, $name) { (Get-ItemProperty $path -ErrorAction SilentlyContinue).$name }
 function Setup([string]$exe, [string[]]$with) { $p = Start-Process $exe $with -PassThru; if (-not $p.WaitForExit(600000)) { throw 'The installer took too long' }; $p.ExitCode }
@@ -130,6 +130,21 @@ Feed "$t\9.0.3"
 Check 'and then it updates' ((App '--check-updates', '--now') -eq 0); Whole '9.0.3'; Mine 'updated again'
 Check 'the older installer is refused' ((Setup "$t\9.0.0\Vitra-Setup.exe" '/S') -ne 0 -and (Version) -eq '9.0.3')
 Check 'the same version repairs' ((Setup "$t\9.0.3\Vitra-Setup.exe" '/S') -eq 0); Whole '9.0.3'
+
+Part 'A folder closed meanwhile is not a failure'
+$had = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object Id)
+Start-Process explorer.exe '/separate,C:\Windows'
+for ($i = 0; $i -lt 50 -and -not ($folder = Get-Process explorer -ErrorAction SilentlyContinue | Where-Object Id -notin $had | Select-Object -First 1); $i++) { Start-Sleep -Milliseconds 200 }
+"  explorers before: $($had.Count), the folder's: $($folder.Id)"
+if ($folder) {
+    Start-Sleep 3
+    $dll = Dll 'local@vitra-island'; $log = "$root\data\setup.log"; $from = (Get-Content $log).Count
+    $p = Start-Process "$t\9.0.3\Vitra-Setup.exe" '/S' -PassThru; $null = $p.Handle
+    for ($i = 0; $i -lt 600 -and -not (Get-Content $log | Select-Object -Skip $from | Select-String '85%'); $i++) { Start-Sleep -Milliseconds 100 }
+    Start-Sleep 2; Stop-Process -Id $folder.Id -Force -ErrorAction SilentlyContinue
+    if (-not $p.WaitForExit(600000)) { throw 'The installer took too long' }
+    Check 'it is installed all the same' ($p.ExitCode -eq 0); Whole '9.0.3'
+}
 
 Part 'Leaving, keeping the settings'
 Check 'the uninstaller ends well' ((App '--uninstall', '--quiet', '--keep') -eq 0)

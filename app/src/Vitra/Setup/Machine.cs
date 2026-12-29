@@ -20,7 +20,10 @@ namespace Vitra.Setup
         public static void Say(int percent, string en, string pt, string kind = "working")
         {
             MuteFlow.Log.Info("Setup: " + percent + "% " + en);
-            Files.Write(PathOf, Json.Text(new Dictionary<string, object> { { "id", Id }, { "kind", kind }, { "percent", percent }, { "en", en }, { "pt-BR", pt }, { "at", DateTime.UtcNow.Ticks.ToString() } }));
+            // Only tells how it goes: it is never a reason for an installation to fail.
+            try { Files.Write(PathOf, Json.Text(new Dictionary<string, object> { { "id", Id }, { "kind", kind }, { "percent", percent }, { "en", en }, { "pt-BR", pt }, { "at", DateTime.UtcNow.Ticks.ToString() } })); }
+            catch (IOException ex) { MuteFlow.Log.Error("Progress", ex); }
+            catch (UnauthorizedAccessException ex) { MuteFlow.Log.Error("Progress", ex); }
         }
 
         public static State Read(string id)
@@ -187,10 +190,13 @@ namespace Vitra.Setup
             Progress.Say(75, "Finishing", "Finalizando");
             Register(home, Where.Mine);
             Progress.Say(85, "Checking that Windows is well", "Conferindo se está tudo bem com o Windows");
-            for (int i = 0; i < 12; i++)
+            // One that closed alone is a folder's window. The taskbar's comes back by itself, as another process.
+            bool closed = false;
+            for (int i = 0; i < 12 || (closed && i < 18); i++)
             {
                 Thread.Sleep(1000);
-                if (shell.Except(Explorers()).Any()) throw new InvalidOperationException("Explorer closed after the new mods");
+                var now = Explorers(); closed = shell.Except(now).Any();
+                if (closed && (now.Count == 0 ? i >= 3 : now.Except(shell).Any())) throw new InvalidOperationException("Explorer closed after the new mods");
             }
         }
 

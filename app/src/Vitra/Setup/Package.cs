@@ -147,7 +147,9 @@ namespace Vitra.Setup
             string half = path + ".new"; File.WriteAllText(half, text, new UTF8Encoding(false));
             for (int i = 0; ; i++)
                 try { if (File.Exists(path)) File.Replace(half, path, null); else File.Move(half, path); return; }
-                catch (IOException) { if (i > 20) throw; System.Threading.Thread.Sleep(50); }
+                // Somebody reading it at that moment: Windows says so in either way.
+                catch (IOException) { if (i > 40) throw; System.Threading.Thread.Sleep(50); }
+                catch (UnauthorizedAccessException) { if (i > 40) throw; System.Threading.Thread.Sleep(50); }
         }
 
         /// <summary>Deletes what it can; true when nothing is left. A link is removed, never followed.</summary>
