@@ -1,0 +1,14 @@
+- modules:
+  - dock: true
+    $name: "Dock"
+  - island: true
+    $name: "Island"
+    $name:pt-BR: "Ilha"
+  - animations: true
+    $name: "Window animations"
+    $name:pt-BR: "Animações de janelas"
+  - glass: true
+    $name: "Window glass"
+    $name:pt-BR: "Vidro das janelas"
+  $name: "Parts of Vitra"
+  $name:pt-BR: "Partes do Vitra"

@@ -1,0 +1,13 @@
+// ==WindhawkMod==
+// @id              vitra-desktop
+// @name            Vitra: Windows, reimagined
+// @description     Windows, reimagined: a floating glass dock, an island, fluid window animations and real glass on windows, each one on or off by itself
+// @description:pt-BR Windows, reimagined: dock flutuante de vidro, ilha, animações fluidas de janelas e vidro real nas janelas, cada parte ligada ou desligada por si
+// @version         3.0.1
+// @author          Murilo-Alexandre
+// @github          https://github.com/Murilo-Alexandre
+// @homepage        https://github.com/Murilo-Alexandre/muteflow
+// @license         GPL-3.0
+// @include         *
+// @compilerOptions -DWIN32_LEAN_AND_MEAN -lole32 -loleaut32 -lruntimeobject -lshell32 -ldwmapi -lcomctl32 -lgdi32 -lmsimg32 -ld2d1 -ldwrite -lwlanapi -luuid -lversion -lbthprops -ldxva2 -lshlwapi -lwinhttp -lwinmm -liphlpapi -lshcore -lcomdlg32 -limm32 -lsetupapi -lcfgmgr32 -luserenv -lbcrypt -ladvapi32 -ld3d11 -ldcomp -ldxgi -luser32 -luxtheme -lpsapi -ffp-exception-behavior=maytrap
+// ==/WindhawkMod==

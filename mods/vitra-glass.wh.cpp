@@ -7002,7 +7002,7 @@ VOID MenuRenderingHooks()
     WindhawkUtils::SetFunctionHook(DrawThemeBackground, MenuDrawThemeBackground, &DrawThemeBackground_orig);
     WindhawkUtils::SetFunctionHook(DrawThemeText, MenuDrawThemeText, &DrawThemeText_orig);
     WindhawkUtils::SetFunctionHook(DrawThemeTextEx, MenuDrawThemeTextEx, &DrawThemeTextEx_orig);
-    WindhawkUtils::SYMBOL_HOOK hooks[] = {{
+    WindhawkUtils::SYMBOL_HOOK uxtheme_dll_hooks[] = {{
         {
 #ifdef _WIN64
             L"protected: static __int64 __cdecl CThemeMenu::MenuKeyboardMsgProc(int,unsigned __int64,__int64)"
@@ -7011,7 +7011,7 @@ VOID MenuRenderingHooks()
 #endif
         }, &CThemeMenu_MenuKeyboardMsgProc_orig, HookedCThemeMenu_MenuKeyboardMsgProc_orig, FALSE}};
     if (HMODULE uxtheme = LoadLibraryExW(L"uxtheme.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32))
-        WindhawkUtils::HookSymbols(uxtheme, hooks, ARRAYSIZE(hooks));
+        WindhawkUtils::HookSymbols(uxtheme, uxtheme_dll_hooks, ARRAYSIZE(uxtheme_dll_hooks));
 }
 
 VOID CustomRenderingHooks()

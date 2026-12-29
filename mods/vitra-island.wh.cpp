@@ -119225,6 +119225,13 @@ class Island final : public DropTarget::Receiver {
     float m_dragTop = 0;
     // Held by the middle of the edge, as it passes there.
     bool m_dragSnapped = false;
+    // Opened by the mouse on its line, which is still at the edge: the edge
+    // takes the press, so the line can be taken from there.
+    bool m_edgeHold = false;
+    bool OnEdge(int y) const {
+        const float strip = (kLineHeight + kLineHoverGrowth) * m_scale;
+        return AtBottom() ? y >= m_size.cy - strip : y < strip;
+    }
     void DragTo(POINT cursor);
     void FinishDrag();
     // The line's middle along its edge, on the screen, and how far it is from
@@ -152681,6 +152688,17 @@ void Island::DragTo(POINT cursor) {
         }
         m_placeX = (center - from) / (to - from);
     }
+    // Along the edge it goes as its line, if it closes into one by itself;
+    // pulled away from it, it opens.
+    if (!m_vertical && g_settings.islandAutoHide && !m_pinned) {
+        const LONG away = AtBottom() ? m_monitor.bottom - cursor.y
+                                     : cursor.y - m_monitor.top;
+        const bool line = MinimizableAt({{}, m_placeX, m_placeY}) &&
+                          away < std::lround(90 * m_dpiScale);
+        if (line != m_minimized) {
+            SetMinimized(line, false);
+        }
+    }
     // (The line is always on its edge.)
     if (!m_minimized && m_roomHeight > 0) {
         const float hold = m_vertical ? 0 : std::round(64 * m_dpiScale);
@@ -152717,6 +152735,11 @@ void Island::FinishDrag() {
     }
     if (m_main && !g_islandMonitor.empty()) {
         StoreProfileString(L"islandMonitor", g_islandMonitor.c_str());
+    }
+    // (It opens where it was left, and closes once the mouse goes.)
+    if (m_minimized && m_autoHidden) {
+        m_edgeHold = true;
+        SetMinimized(false, false);
     }
     SetIslandPlace(SpotPlace() ? m_placeApp : std::wstring(), x, y);
 }
@@ -165942,7 +165965,7 @@ void Island::Render(bool force) {
         // together: each one has its line, any one bringing them all back.)
         // (A line that doesn't open the island has none: the mouse goes to
         // the windows below.)
-        if (e < 0.5f && BannerMorph() <= 0 && LineOpens()) {
+        if ((e < 0.5f || m_edgeHold) && BannerMorph() <= 0 && LineOpens()) {
             FillEdgeStrip(target, brush.get(), ActivationLength(scale), scale);
         }
         const D2D1_RECT_F line = EdgeLineRect(
@@ -178183,6 +178206,8 @@ void Island::LineWaitTick() {
         SetBarHidden(false);
     } else {
         // (Hidden by itself: the next time it's shown it stays as chosen.)
+        m_edgeHold =
+            g_settings.islandFreeDrag && !m_vertical && m_notch < 0;
         SetMinimized(false, !g_settings.islandAutoHide);
     }
 }
@@ -179890,6 +179915,10 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                 SetTimer(m_hwnd, kOrderKeysTimerId, kOrderKeysMs, nullptr);
             }
             CheckOrderKeys();
+            if (m_edgeHold && !m_dragArmed && !OnEdge((short)HIWORD(lParam))) {
+                m_edgeHold = false;
+                Render(true);
+            }
             // Selecting in the reply box.
             if (m_replyPressed && (wParam & MK_LBUTTON)) {
                 if (EditTextDrag(hWnd, {(short)LOWORD(lParam),
@@ -180001,6 +180030,10 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
         case WM_MOUSELEAVE:
             m_tracking = false;
             CheckOrderKeys();
+            if (m_edgeHold && !m_dragArmed) {
+                m_edgeHold = false;
+                Render(true);
+            }
             // The banner goes a moment after the mouse leaves it, and the
             // tray icons' list a bit later.
             if (m_bannerWanted && !m_bannerTyping && !m_banner.sticky) {
@@ -180078,7 +180111,8 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                 // (Held, the line doesn't open under the mouse.)
                 KillTimer(m_hwnd, kLineWaitTimerId);
                 m_lineSince = 0;
-                GetCursorPos(&m_dragFrom);
+                m_dragFrom = {(short)LOWORD(lParam), (short)HIWORD(lParam)};
+                ClientToScreen(m_hwnd, &m_dragFrom);
                 m_dragCenter =
                     m_vertical ? m_position.x + m_pill.left : m_lineCenter;
                 m_dragTop = m_position.y + m_pill.top;
