@@ -13,23 +13,63 @@ namespace Vitra.Pointers
     /// <summary>A cursor drawn in the app, in motion while the mouse is on its card.</summary>
     public sealed class CursorPicture : FrameworkElement
     {
-        readonly Func<Look> look; readonly Role role; readonly DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Render) { Interval = TimeSpan.FromMilliseconds(33) };
+        readonly Func<Look> look;
+        readonly Role role;
+        // Render the idle preview once. Only cards being hovered need a timer and fresh frames.
+        readonly DispatcherTimer t = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(33) };
         double at, click = -1;
+        DrawingGroup idle;
+        bool hovered;
+
         public CursorPicture(Func<Look> look, Role role, double size, FrameworkElement card)
         {
             this.look = look; this.role = role; Width = Height = size; IsHitTestVisible = false;
             t.Tick += delegate { at = (at + 0.033 / (role == Role.Arrow ? 2.0 : 1.3)) % 1; if (click >= 0) { click += 0.033 / 0.4; if (click > 1) click = -1; } InvalidateVisual(); };
-            card.MouseEnter += delegate { t.Start(); }; card.MouseLeave += delegate { t.Stop(); at = 0; click = -1; InvalidateVisual(); };
+            card.MouseEnter += delegate { hovered = true; t.Start(); InvalidateVisual(); };
+            card.MouseLeave += delegate { hovered = false; t.Stop(); at = 0; click = -1; InvalidateVisual(); };
             card.PreviewMouseDown += delegate { if (role == Role.Arrow || role == Role.Hand) click = 0; };
-            Unloaded += delegate { t.Stop(); };
+            Unloaded += delegate { hovered = false; t.Stop(); };
         }
-        protected override void OnRender(DrawingContext dc)
+
+        void Paint(DrawingContext dc, double time, double pressed)
         {
             var l = look(); if (l == null) return;
             dc.PushTransform(new ScaleTransform(Width / 64, Height / 64));
-            // The pixel collection needs a whole number of pixels.
-            var a = l.Art(dc, (int)Width); a.T = at > 0 ? at : role == Role.Wait || role == Role.AppStarting ? l.Family.Still : 0; a.P = click;
-            l.Family.Paint(a, role); dc.Pop();
+            var a = l.Art(dc, (int)Width);
+            a.T = time;
+            a.P = pressed;
+            l.Family.Paint(a, role);
+            dc.Pop();
+        }
+
+        protected override void OnRender(DrawingContext dc)
+        {
+            if (!hovered)
+            {
+                if (idle == null)
+                {
+                    var group = new DrawingGroup();
+                    using (var cache = group.Open())
+                    {
+                        var l = look();
+                        if (l != null)
+                        {
+                            cache.PushTransform(new ScaleTransform(Width / 64, Height / 64));
+                            var a = l.Art(cache, (int)Width);
+                            a.T = role == Role.Wait || role == Role.AppStarting ? l.Family.Still : 0;
+                            a.P = -1;
+                            l.Family.Paint(a, role);
+                            cache.Pop();
+                        }
+                    }
+                    group.Freeze();
+                    idle = group;
+                }
+                dc.DrawDrawing(idle);
+                return;
+            }
+
+            Paint(dc, at > 0 ? at : role == Role.Wait || role == Role.AppStarting ? (look()?.Family.Still ?? 0) : 0, click);
         }
     }
 
