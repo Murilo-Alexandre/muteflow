@@ -1,6 +1,10 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.1.1
+- Changing the language in the app works again: the menu and every page change at once.
+- *Updates*: what is new appears with its formatting, and not with asterisks.
+
 ## 3.1.0
 - Dock: it hides on every edge of the screen, always over the windows and never pushing them aside. Windows alone does it only at the bottom.
 - Dock: while hidden, a thin line shows where it is. Drag the line to take the dock to another edge; Windows' settings follow.
