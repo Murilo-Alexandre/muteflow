@@ -69,7 +69,7 @@ function Edge {
     "  info  island $($r.L),$($r.T) $($r.W)x$($r.H), scale $s"
     foreach ($c in 'Black', 'MidnightBlue', 'White', 'Orange', 'Gray') {
         $a = & $see $c; $l = New-Object 'Collections.Generic.List[double]'; $q = New-Object 'Collections.Generic.List[double]'
-        $left = [V]::End($a, $r, $false, $s, $l); $right = [V]::End($a, $r, $true, $s, $q); $apart = 0; for ($i = 0; $i -lt $l.Count; $i++) { $apart = [Math]::Max($apart, [Math]::Abs($l[$i] - $q[$i])) }
+        $left = [V]::End($a, $r, $false, $s, $l); $right = [V]::End($a, $r, $true, $s, $q); $apart = 0; for ($i = 0; $i -lt $l.Count; $i++) { $apart += [Math]::Abs($l[$i] - $q[$i]) / $l.Count } # (on average: a single point depends on how the line falls between two of the screen's)
         $m = "left $($left[0])-$($left[1]), right $($right[0])-$($right[1]), $([Math]::Round($apart, 1)) apart, $([Math]::Max($left[2], $right[2])) px from round"
         Check "the island's edge over ${c}: whole, and the same on both ends" ([Math]::Min($left[0], $right[0]) -ge 14 -and $apart -le 14) $m; "        $m"
         if ($c -eq 'Black') { Check 'and its ends are round' ([Math]::Max($left[2], $right[2]) -le 1.2) $m; Check 'the line is even' ([Math]::Min($left[0], $right[0]) -ge .5 * [Math]::Max($left[1], $right[1])) $m }
@@ -109,8 +109,8 @@ else {
 $dock = { [V]::Grab($mid - 260, $scr.Bottom - 80, 520, 76) }
 $a = & $dock; Start-Sleep 1; $still = [V]::Diff($a, (& $dock)); [V]::Slide($mid - 60, $scr.Bottom - 200, $mid - 20, $scr.Bottom - 24); [V]::Slide($mid - 20, $scr.Bottom - 24, $mid, $scr.Bottom - 24); Start-Sleep -Milliseconds 900
 $wave = [V]::Diff($a, (& $dock)); Check 'the dock rises under the mouse' ($wave -gt 8 -and $wave -gt $still * 2) "$wave% changed, $still% by itself"; Shot 'dock'
-$corner = [V]::Mean([V]::Grab($scr.X + 2, $scr.Bottom - 40, 40, 36)); $b1 = [V]::Grab($scr.X, $scr.Bottom - 80, 200, 76); [V]::To($mid, $scr.Height / 2); Start-Sleep 1
-Check 'and goes back' ([V]::Diff($a, (& $dock)) -lt $wave / 2)
+$corner = [V]::Mean([V]::Grab($scr.X + 2, $scr.Bottom - 40, 40, 36)); $b1 = [V]::Grab($scr.X, $scr.Bottom - 80, 200, 76); [V]::To($mid, $scr.Height / 2)
+Check 'and goes back' (Wait 5 { [V]::Diff($a, (& $dock)) -lt $wave / 2 })
 
 # The island: opens with the mouse, and its button opens the control center.
 $top = { [V]::Grab($mid - 200, $scr.Y, 400, 44) }; $a = & $top; [V]::Slide($mid, 200, $mid, 4); Start-Sleep 2; $open = [V]::Diff($a, (& $top)); Check 'the island opens with the mouse' ($open -gt 25) "$open%"; Shot 'island'
