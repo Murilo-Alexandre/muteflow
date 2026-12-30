@@ -188,10 +188,10 @@ namespace Vitra.Setup
     /// <summary>Vitra's mods inside Windhawk.</summary>
     public static class Mods
     {
-        public static readonly string[] Ids = { "local@vitra-dock", "local@vitra-island", "local@vitra-animations", "local@vitra-glass", "local@vitra-start", "local@vitra-center" };
+        public static readonly string[] Ids = { "local@vitra-dock", "local@vitra-island", "local@vitra-animations", "local@vitra-glass", "local@vitra-start", "local@vitra-center", "local@vitra-capture" };
 
         /// <summary>The ones that live in Explorer. (The Start menu and the notifications are programs of their own, that Windows stops while they aren't seen.)</summary>
-        public static bool InExplorer(string id) { return id != "local@vitra-start" && id != "local@vitra-center"; }
+        public static bool InExplorer(string id) { return id != "local@vitra-start" && id != "local@vitra-center" && id != "local@vitra-capture"; }
 
         static string Dll(string bits, string name) { return Path.Combine(Windhawk.Files, @"Engine\Mods\" + bits, name); }
         static string Source(string id) { return Path.Combine(Windhawk.Files, @"ModsSource\" + id + ".wh.cpp"); }
