@@ -72,12 +72,12 @@ namespace Vitra.Pointers
                         if (far < best) { best = far; bestX = x; bestY = y; }
                     }
             }
-            else if (look.Small < 1 && (aim.X != 32 || aim.Y != 32))
+            else if (look.Family.Exact && (aim.X != 32 || aim.Y != 32))
             {
-                // Drawn smaller than its picture, the very point may fall on a soft edge: the nearest pixel that can be seen.
-                double best = double.MaxValue; int px = Math.Min(s - 1, bestX), py = Math.Min(s - 1, bestY);
-                for (int y = Math.Max(0, py - 3); y <= Math.Min(s - 1, py + 3); y++)
-                    for (int x = Math.Max(0, px - 3); x <= Math.Min(s - 1, px + 3); x++)
+                // The very point may fall on a soft edge, or just off the drawing: the nearest pixel that can be seen.
+                double best = double.MaxValue; int near = Math.Max(3, s / 16), px = Math.Min(s - 1, bestX), py = Math.Min(s - 1, bestY);
+                for (int y = Math.Max(0, py - near); y <= Math.Min(s - 1, py + near); y++)
+                    for (int x = Math.Max(0, px - near); x <= Math.Min(s - 1, px + near); x++)
                     {
                         double far = (x - px) * (x - px) + (y - py) * (y - py);
                         if (p.Bgra[(y * s + x) * 4 + 3] >= 150 && far < best) { best = far; bestX = x; bestY = y; }

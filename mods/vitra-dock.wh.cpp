@@ -1875,7 +1875,8 @@ struct Bar {
     void* site = nullptr;      // where Windows' settings object says whose it is
     void* settings = nullptr;  // and that object
     bool arrived = true;  // on this edge, and not hidden there yet
-    bool turned = false, renewSearch = false;  // (see RenewSearchIcon)
+    int turned = 0;  // times to come out, since it changed edge (see RenewSearchIcon)
+    bool renewSearch = false;
     Line line;
     HWND wnd = nullptr;
     bool primary = false;
@@ -2742,7 +2743,8 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
     const double sc = dx / 96.0;
     const int thick = vertical ? cx : cy;
     if (edge != b.edge || m != b.mon) {
-        b.arrived = b.turned = true;
+        b.arrived = true;
+        b.turned = 4;  // (it comes out and goes in as it turns, and only then is it as it stays)
         b.edge = edge;
         b.mon = m;
         b.dirty = true;
@@ -3915,7 +3917,7 @@ void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mo
     if (MONITORINFO mi{sizeof(mi)}; mon && GetMonitorInfo(mon, &mi)) b->mon = mon;
     Log(L"Slide %p show=%d animate=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
     if (show) b->dirty = true;
-    if (show && b->turned) b->turned = false, b->renewSearch = true;
+    if (show && b->turned) b->turned--, b->renewSearch = true;
     if (animate) {
         Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);
     }

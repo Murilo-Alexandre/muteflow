@@ -5456,7 +5456,7 @@ static LRESULT WINAPI HookedDefWindowProcW(HWND hWnd, UINT msg, WPARAM wParam, L
 
     // A message box that got no look as it was made (not seen then, or never activated) would be painted
     // dark on a plain frame.
-    if ((msg == WM_ERASEBKGND || msg == WM_NCPAINT) && !GetPropW(hWnd, kAppliedProp) && IsWindowClass(hWnd, L"#32770") &&
+    if ((msg == WM_ERASEBKGND || msg == WM_NCPAINT) && g_active.type != Settings::Default && !GetPropW(hWnd, kAppliedProp) && IsWindowClass(hWnd, L"#32770") &&
         !(GetWindowLongPtrW(hWnd, GWL_STYLE) & WS_CHILD) && IsWindowEligible(hWnd))
         ApplyLook(hWnd, GetForegroundWindow() == hWnd);
 
