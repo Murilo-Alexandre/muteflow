@@ -149,6 +149,7 @@ namespace Vitra
             { "Dock/appearance.cornerRadius", new double[] { 0, 60, 1 } }, { "Dock/appearance.height", new double[] { 24, 120, 1 } },
             { "Dock/appearance.padding", new double[] { 0, 40, 1 } }, { "Dock/appearance.edgeDistance", new double[] { 0, 40, 1 } },
             { "Dock/appearance.minWidth", new double[] { 0, 1600, 20 } }, { "Dock/icons.spacing", new double[] { 0, 60, 1 } },
+            { "Dock/line.length", new double[] { 0, 100, 1 } }, { "Dock/line.thickness", new double[] { 2, 20, 1 } },
             { "Dock/animation.radius", new double[] { 40, 400, 5 } }, { "Dock/animation.spread", new double[] { 0, 200, 5 } },
             { "Animations/close.duration", new double[] { 50, 3000, 10 } }, { "Animations/close.blockSize", new double[] { 1, 40, 1 } },
             { "Animations/maximize.duration", new double[] { 80, 1000, 10 } }, { "Animations/switch.duration", new double[] { 50, 1000, 10 } },

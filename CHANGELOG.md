@@ -1,6 +1,11 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.2.0
+- The lines of the hidden dock and of the hidden island are yours: length (up to the open dock's or island's), thickness, roundness, color and opacity.
+- App: the light under the mouse covers the whole button; a ready look asks before changing everything, and can be undone on the first page.
+- Updates: the version from before keeps its files until the next one, so a window left open doesn't lose its cursor pictures; the app opens again in the new version once its window is no longer in front.
+
 ## 3.1.1
 - Changing the language in the app works again: the menu and every page change at once.
 - *Updates*: what is new appears with its formatting, and not with asterisks.

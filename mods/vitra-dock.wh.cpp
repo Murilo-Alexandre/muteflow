@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Dock
 // @description     Turns the native Windows 11 taskbar into a floating glass dock: one continuous background that follows the icons, macOS-like magnification without clipping, and options kept in sync with Windows
 // @description:pt-BR Transforma a barra de tarefas nativa do Windows 11 em uma dock flutuante de vidro: fundo contínuo que acompanha os ícones, ampliação estilo macOS sem recortes e opções sincronizadas com o Windows
-// @version         1.1.0
+// @version         1.2.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         explorer.exe
@@ -289,6 +289,34 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     $description:pt-BR: "0: sem balanço. 100: bem elástico"
   $name: Liquid glass wave
   $name:pt-BR: Onda de vidro líquido
+- line:
+  - length: 10
+    $name: Length (%)
+    $name:pt-BR: Comprimento (%)
+    $description: "From 0 to 100. 0: a dot; 100: as long as the open dock"
+    $description:pt-BR: "De 0 a 100. 0: um pontinho; 100: o tamanho da dock aberta"
+  - thickness: 5
+    $name: Thickness (px)
+    $name:pt-BR: Grossura (px)
+    $description: From 2 to 20
+    $description:pt-BR: De 2 a 20
+  - corners: 100
+    $name: Roundness (%)
+    $name:pt-BR: Arredondamento (%)
+    $description: "From 0 to 100. 0: square corners; 100: round ends"
+    $description:pt-BR: "De 0 a 100. 0: cantos retos; 100: pontas redondas"
+  - color: ""
+    $name: Colour
+    $name:pt-BR: Cor
+    $description: "Hexadecimal, such as 2F6BFF. Empty: a light gray, seen over dark and light"
+    $description:pt-BR: "Hexadecimal, como 2F6BFF. Vazio: um cinza claro, visível sobre o escuro e o claro"
+  - opacity: 100
+    $name: Opacity (%)
+    $name:pt-BR: Opacidade (%)
+    $description: From 0 to 100. Less is more see-through
+    $description:pt-BR: De 0 a 100. Quanto menos, mais transparente
+  $name: Line of the hidden dock
+  $name:pt-BR: Listra da dock oculta
 - behavior:
   - hiding: windows
     $name: Hiding
@@ -305,7 +333,7 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     - permanent: Oculta permanentemente
   - line: true
     $name: Thin line while hidden
-    $name:pt-BR: Risquinha enquanto oculta
+    $name:pt-BR: Listra enquanto oculta
     $description: "Shows where the dock is. Drag it to another edge of the screen to take the dock there"
     $description:pt-BR: "Mostra onde a dock está. Arraste para outra borda da tela para levar a dock até lá"
   - showDelay: 50
@@ -1327,6 +1355,8 @@ struct Settings {
     double tamanho, espaco;
     bool altaResolucao, realce;
     bool risco;
+    double riscoComprimento, riscoGrossura, riscoCantos, riscoOpacidade;
+    std::optional<Color> riscoCor;
     bool soAbertos, iniciar, relogio, bandeja, indicadores;
     bool ampliar;
     double ampliacao, raio, espalhar, velocidade;
@@ -1415,6 +1445,11 @@ void LoadSettings() {
     s.ondaElastica = NumSetting(L"liquid.elasticity", 0, 100) / 100;
     s.permanente = StrSetting(L"behavior.hiding") == L"permanent";
     s.risco = CfgInt(L"behavior.line");
+    s.riscoComprimento = NumSetting(L"line.length", 0, 100);
+    s.riscoGrossura = NumSetting(L"line.thickness", 2, 20);
+    s.riscoCantos = NumSetting(L"line.corners", 0, 100) / 100;
+    s.riscoOpacidade = NumSetting(L"line.opacity", 0, 100) / 100;
+    s.riscoCor = ParseColor(StrSetting(L"line.color"));
     s.atrasoMostrar = (int)NumSetting(L"behavior.showDelay", 10, 5000);
     s.atrasoOcultar = (int)NumSetting(L"behavior.hideDelay", 10, 10000);
     s.duracaoMostrar = (int)NumSetting(L"behavior.showDuration", 0, 1000);
@@ -1865,6 +1900,8 @@ struct Line {
     ULONGLONG asked = 0;                        // since when it waits for the taskbar there
     RECT drawn{};
     int look = -1;
+    double corners = -1, opacity = -1;          // as it was drawn
+    DWORD ink = 0;
     HMONITOR mon = nullptr;
     Line() = default;
     Line(const Line&) = delete;
@@ -3338,6 +3375,14 @@ bool LineWanted(const Bar& b) {
            WindowHidden(b, w) && !ScreenTaken(b);
 }
 
+// As long as chosen: a small one at 10, and up to all of the open dock.
+double LineLength(const Bar& b, double most, double grown, double more) {
+    const double sc = Scale(b), p = g_s.riscoComprimento;
+    const double full = std::min<double>(Vertical(b) ? b.pill.bottom - b.pill.top : b.pill.right - b.pill.left, most);
+    const double length = p <= 10 ? (24 + 4.8 * p) * sc : 72 * sc + (full - 72 * sc) * (p - 10) / 90;
+    return std::min(std::min(length, full) * (1 + grown / 3) + more * sc, full);
+}
+
 int NearestEdge(const RECT& s, POINT p) {
     const LONG d[] = {p.x - s.left, p.y - s.top, s.right - p.x, s.bottom - p.y};  // in ABE_'s order
     return (int)(std::min_element(d, d + 4) - d);
@@ -3354,9 +3399,14 @@ void DrawLine(Bar& b) {
     MONITORINFO mi{sizeof(mi)};
     if (GetMonitorInfo(l.mon ? l.mon : b.mon, &mi)) IntersectRect(&r, &r, &mi.rcMonitor);
     const int look = (int)(show * 255) | (int)(l.held * 255) << 8 | (int)(l.hover * 255) << 16;
-    if (EqualRect(&r, &l.drawn) && look == l.look && !l.moved) return;
+    const auto& own = g_s.riscoCor;
+    const DWORD ink = own ? 0xFF000000 | own->R << 16 | own->G << 8 | own->B : 0;
+    if (EqualRect(&r, &l.drawn) && look == l.look && !l.moved && ink == l.ink && l.corners == g_s.riscoCantos && l.opacity == g_s.riscoOpacidade) return;
     l.drawn = r;
     l.look = look;
+    l.ink = ink;
+    l.corners = g_s.riscoCantos;
+    l.opacity = g_s.riscoOpacidade;
     const int W = r.right - r.left, H = r.bottom - r.top;
     if (W <= 0 || H <= 0) return;
     BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB}};
@@ -3365,16 +3415,20 @@ void DrawLine(Bar& b) {
     HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
     if (bmp) {
         const bool takes = l.wanted || l.hold || l.armed;
-        const double rad = std::min(l.w, l.h) / 2, ex = l.w / 2 - rad, ey = l.h / 2 - rad;
+        const double rad = std::min(l.w, l.h) / 2 * g_s.riscoCantos, ex = l.w / 2 - rad, ey = l.h / 2 - rad;
         for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
             const double px = std::abs(r.left + x + 0.5 - l.x) - ex, py = std::abs(r.top + y + 0.5 - l.y) - ey;
             const double d = std::hypot(std::max(px, 0.0), std::max(py, 0.0)) + std::min(std::max(px, py), 0.0) - rad;
             const double in = std::clamp(0.5 - d, 0.0, 1.0), rim = in * std::clamp(1.5 + d, 0.0, 1.0);
             // The island's own gray, seen over dark and light, and its bright rim.
-            const double a = in * (0.74 + 0.14 * l.held), k = 0.55 + 0.2 * l.hover + 0.35 * l.held;
-            const double ra = 0.3 * rim, A = (a + ra * (1 - a)) * show, C = (std::min(k, 1.0) * a * (1 - ra) + ra) * show;
-            const BYTE al = (BYTE)std::max(takes ? 1.0 : 0.0, std::round(A * 255)), co = (BYTE)std::min<double>(al, std::round(C * 255));
-            ((DWORD*)bits)[y * W + x] = al << 24 | co << 16 | co << 8 | co;
+            // One of the user's: that colour, and no rim over it.
+            const double a = own ? in : in * (0.74 + 0.14 * l.held), k = 0.55 + 0.2 * l.hover + 0.35 * l.held;
+            const double ra = own ? 0 : 0.3 * rim, seen = show * g_s.riscoOpacidade;
+            const BYTE al = (BYTE)std::max(takes ? 1.0 : 0.0, std::round((a + ra * (1 - a)) * seen * 255));
+            auto part = [&](double c) { return (DWORD)std::min<double>(al, std::round((std::min(c, 1.0) * a * (1 - ra) + ra) * seen * 255)); };
+            auto lit = [&](BYTE c) { const double v = c / 255.0; return v + (1 - v) * (0.12 * l.hover + 0.2 * l.held); };
+            ((DWORD*)bits)[y * W + x] = own ? al << 24 | part(lit(own->R)) << 16 | part(lit(own->G)) << 8 | part(lit(own->B))
+                                            : al << 24 | part(k) * 0x010101;
         }
         HGDIOBJ old = SelectObject(dc, bmp);
         POINT at{r.left, r.top}, zero{};
@@ -3418,7 +3472,8 @@ bool LineTick(Bar& b, double dt) {
         auto away = [&](int e) { return e == ABE_LEFT ? pt.x - s.left : e == ABE_TOP ? pt.y - s.top : e == ABE_RIGHT ? s.right - pt.x : s.bottom - pt.y; };
         if (l.to < 0 || away(near_) + 40 * sc < away(l.to)) l.to = near_;
         edge = l.to;
-        const double room = 70 * sc;
+        const double side = edge == ABE_LEFT || edge == ABE_RIGHT ? s.bottom - s.top : s.right - s.left;
+        const double room = std::min(std::max(70 * sc, LineLength(b, side, 1, 40) / 2), side / 2);
         along = edge == ABE_LEFT || edge == ABE_RIGHT ? std::clamp<double>(pt.y, s.top + room, s.bottom - room)
                                                      : std::clamp<double>(pt.x, s.left + room, s.right - room);
     } else if (l.asked) {
@@ -3439,7 +3494,7 @@ bool LineTick(Bar& b, double dt) {
     // The mouse on it.
     const double reach = (upright ? l.h : l.w) / 2 + 12 * sc;
     const double off = edge == ABE_LEFT ? pt.x - s.left : edge == ABE_TOP ? pt.y - s.top : edge == ABE_RIGHT ? s.right - 1 - pt.x : s.bottom - 1 - pt.y;
-    const bool over = off >= 0 && off < 8 * sc && std::abs((upright ? pt.y : pt.x) - along) < reach;
+    const bool over = off >= 0 && off < std::max(8.0, g_s.riscoGrossura + 3) * sc && std::abs((upright ? pt.y : pt.x) - along) < reach;
     if (l.hold && !l.armed && (!over || !g_s.risco)) l.hold = false;
     const double goShow = l.wanted || l.moved || l.asked ? 1 : 0, goHover = over || l.armed ? 1 : 0, goHeld = l.moved || l.asked ? 1 : 0;
     bool busy = l.moved || l.asked || l.hold;
@@ -3450,7 +3505,7 @@ bool LineTick(Bar& b, double dt) {
     near1(l.show, goShow, goShow ? 9 : 16, 0.01);
     near1(l.hover, goHover, 18, 0.01);
     near1(l.held, goHeld, 18, 0.01);
-    const double length = (72 + 24 * l.hover + 40 * l.held) * sc, thick = (5 + 3 * l.hover) * sc;
+    const double length = LineLength(b, upright ? s.bottom - s.top : s.right - s.left, l.hover, 40 * l.held), thick = (g_s.riscoGrossura + 3 * l.hover) * sc;
     const double tw = upright ? thick : length, th = upright ? length : thick;
     const double tx = upright ? (edge == ABE_LEFT ? s.left + thick / 2 : s.right - thick / 2) : along;
     const double ty = upright ? along : (edge == ABE_TOP ? s.top + thick / 2 : s.bottom - thick / 2);

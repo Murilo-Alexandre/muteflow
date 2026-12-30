@@ -436,7 +436,8 @@ namespace MuteFlow
             inner.Children.Add(content);
             b.Child = inner;
             var st = (ScaleTransform)b.RenderTransform;
-            b.MouseEnter += delegate { Animate(hl, UIElement.OpacityProperty, 1, 160, CubicOut); };
+            // Under the mouse the whole button lights up, its padding too.
+            b.MouseEnter += delegate { var p = b.Padding; hl.Margin = new Thickness(-p.Left, -p.Top, -p.Right, -p.Bottom); Animate(hl, UIElement.OpacityProperty, 1, 160, CubicOut); };
             b.MouseLeave += delegate { Animate(hl, UIElement.OpacityProperty, 0, 220, CubicOut); Animate(st, ScaleTransform.ScaleXProperty, 1, 300, CubicOut); Animate(st, ScaleTransform.ScaleYProperty, 1, 300, CubicOut); };
             b.MouseLeftButtonDown += (s, e) => { e.Handled = true; Animate(st, ScaleTransform.ScaleXProperty, 0.965, 110, QuadOut); Animate(st, ScaleTransform.ScaleYProperty, 0.965, 110, QuadOut); };
             b.MouseLeftButtonUp += (s, e) =>
