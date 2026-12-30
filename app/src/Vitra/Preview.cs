@@ -186,6 +186,7 @@ namespace Vitra
             else if (m.Id == "Center") Center(dc, w, h);
             else if (m.Id == "Animations") Window(dc, w, h);
             else if (m.Id == "Glass") Glass(dc, w, h);
+            else if (m.Id == "Capture") { var one = System.Linq.Enumerable.First(own); Capture.Try.Card(dc, one.Key, one.Value, w, h); }
             else Island(dc, w, h);
             dc.Pop();
         }

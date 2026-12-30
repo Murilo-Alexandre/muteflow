@@ -204,7 +204,7 @@ namespace MuteFlow
         }
 
         /// <summary>--center dir en|pt-BR|…: each page of the center as a picture, with a real window off the screen.</summary>
-        public static int Center(string dir, string language)
+        public static int Center(string dir, string language, string only = null)
         {
             Vitra.Lang.Code = language;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
@@ -219,7 +219,7 @@ namespace MuteFlow
                 var pages = new List<string> { "home", "profiles" };
                 foreach (var m in Vitra.Store.Modules) pages.AddRange(Vitra.Layouts.For(m).Select(x => m.Id + "/" + x.Key));
                 pages.AddRange(new[] { "widgets", "windows", "updates", "about" });
-                foreach (var page in pages)
+                foreach (var page in pages.Where(x => only == null || x.StartsWith(only)))
                 {
                     w.Go(page);
                     var until = DateTime.Now.AddMilliseconds(420);
@@ -244,7 +244,7 @@ namespace MuteFlow
                 var clock = System.Diagnostics.Stopwatch.StartNew(); var w = new Vitra.CentralWindow(new AppHost(app, Config.Load(), audio)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
                 Action settle = () => w.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ContextIdle);
                 w.Show(); settle(); o.AppendLine("window: " + clock.ElapsedMilliseconds + " ms");
-                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Start", "Center", "Animations", "Glass", "Cursors", "widgets", "windows", "about" })
+                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Start", "Center", "Animations", "Glass", "Capture", "Cursors", "widgets", "windows", "about" })
                 {
                     var t = new long[3]; for (int i = 0; i < 3; i++) { clock.Restart(); w.Go(page); w.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Loaded); long seen = clock.ElapsedMilliseconds; settle(); if (i == 0) o.Append(page + " on the screen in " + seen + " ms; ready: "); t[i] = clock.ElapsedMilliseconds; }
                     o.AppendLine(t[0] + " / " + t[1] + " / " + t[2] + " ms");

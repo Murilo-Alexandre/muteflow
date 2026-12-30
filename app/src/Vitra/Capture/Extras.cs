@@ -117,7 +117,7 @@ namespace Vitra.Capture
             double now = Now, keep = Math.Max(0.5, Set.N("keys.seconds")); clicks.RemoveAll(c => now - c.Born > 0.7); words.RemoveAll(w => now - w.Born > keep + 0.35);
             using (var dc = art.RenderOpen())
             {
-                foreach (var c in clicks) Ring(dc, c, now - c.Born);
+                foreach (var c in clicks) Ring(dc, c.Kind, c.At, now - c.Born, Set.S("clicks.style"), 1);
                 if (laser) Beam(dc, now); else path.Clear();
                 Keys(dc, now, keep);
             }
@@ -128,33 +128,46 @@ namespace Vitra.Capture
 
         void Beam(DrawingContext dc, double now)
         {
-            var p = Mouse; var color = Set.C("laser.color"); double size = Set.N("laser.size"), glow = Set.N("laser.glow") / 100, trail = Set.N("laser.trail") / 100 * 0.7;
+            var p = Mouse; double trail = Set.N("laser.trail") / 100 * 0.7;
             if (path.Count == 0 || path[path.Count - 1].Key != p) path.Add(new KeyValuePair<Point, double>(p, now)); path.RemoveAll(x => now - x.Value > trail);
-            for (int i = 1; i < path.Count; i++) { double k = 1 - (now - path[i].Value) / Math.Max(0.01, trail); dc.DrawLine(new Pen(new SolidColorBrush(A(color, k * 0.55)), Math.Max(1, size * 0.75 * k)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, path[i - 1].Key, path[i].Key); }
-            if (!Inside(p)) return;
+            Dot(dc, path, Inside(p) ? p : new Point(double.NaN, 0), now);
+        }
+
+        internal static void Dot(DrawingContext dc, List<KeyValuePair<Point, double>> path, Point p, double now)
+        {
+            var color = Set.C("laser.color"); double size = Set.N("laser.size"), glow = Set.N("laser.glow") / 100, trail = Set.N("laser.trail") / 100 * 0.7;
+            for (int i = 1; i < path.Count; i++) { double k = 1 - (now - path[i].Value) / Math.Max(0.01, trail); if (k <= 0) continue; dc.DrawLine(new Pen(new SolidColorBrush(A(color, k * 0.55)), Math.Max(1, size * 0.75 * k)) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, path[i - 1].Key, path[i].Key); }
+            if (double.IsNaN(p.X)) return;
             if (glow > 0) { var g = new RadialGradientBrush(A(color, 0.75 * glow), A(color, 0)); dc.DrawEllipse(g, null, p, size * 1.7, size * 1.7); }
             dc.DrawEllipse(new SolidColorBrush(color), null, p, size / 2, size / 2); dc.DrawEllipse(new SolidColorBrush(A(Colors.White, 0.85)), null, p, size / 5, size / 5);
         }
 
-        void Ring(DrawingContext dc, Click c, double t)
+        internal static void Ring(DrawingContext dc, int kind, Point at, double t, string style, double scale)
         {
-            var color = Set.C(c.Kind == 0 ? "clicks.left" : c.Kind == 1 ? "clicks.right" : "clicks.double"); double size = Set.N("clicks.size"), k = Math.Min(1, t / 0.6), o = 1 - Math.Pow(1 - k, 3), gone = 1 - k; string style = Set.S("clicks.style");
+            var color = Set.C(kind == 0 ? "clicks.left" : kind == 1 ? "clicks.right" : "clicks.double"); double size = Set.N("clicks.size") * scale, k = Math.Min(1, t / 0.6), o = 1 - Math.Pow(1 - k, 3), gone = 1 - k;
             if (style == "spark")
             {
-                int n = c.Kind == 2 ? 14 : 8; for (int i = 0; i < n; i++) { double a = Math.PI * 2 * i / n + (c.Kind == 1 ? Math.PI / 8 : 0); var v = new Vector(Math.Cos(a), Math.Sin(a)); dc.DrawLine(new Pen(new SolidColorBrush(A(color, gone)), 3.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, c.At + v * size * (0.18 + o * 0.42), c.At + v * size * (0.3 + o * 0.7)); }
+                int n = kind == 2 ? 14 : 8; for (int i = 0; i < n; i++) { double a = Math.PI * 2 * i / n + (kind == 1 ? Math.PI / 8 : 0); var v = new Vector(Math.Cos(a), Math.Sin(a)); dc.DrawLine(new Pen(new SolidColorBrush(A(color, gone)), 3.5) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, at + v * size * (0.18 + o * 0.42), at + v * size * (0.3 + o * 0.7)); }
                 return;
             }
-            if (style == "drop") { dc.DrawEllipse(new SolidColorBrush(A(color, gone * 0.5)), null, c.At, size * (0.25 + 0.45 * o), size * (0.25 + 0.45 * o)); if (c.Kind == 2) dc.DrawEllipse(new SolidColorBrush(A(color, gone * 0.35)), null, c.At, size * o * 0.9, size * o * 0.9); }
+            if (style == "drop") { dc.DrawEllipse(new SolidColorBrush(A(color, gone * 0.5)), null, at, size * (0.25 + 0.45 * o), size * (0.25 + 0.45 * o)); if (kind == 2) dc.DrawEllipse(new SolidColorBrush(A(color, gone * 0.35)), null, at, size * o * 0.9, size * o * 0.9); }
             else
             {
-                dc.DrawEllipse(null, new Pen(new SolidColorBrush(A(color, gone)), 3.5 * (1 - k * 0.5)), c.At, size * (0.2 + 0.6 * o), size * (0.2 + 0.6 * o));
-                if (c.Kind == 2) { double k2 = Math.Max(0, Math.Min(1, (t - 0.1) / 0.6)), o2 = 1 - Math.Pow(1 - k2, 3); dc.DrawEllipse(null, new Pen(new SolidColorBrush(A(color, 1 - k2)), 3.5), c.At, size * 0.5 * o2, size * 0.5 * o2); }
+                dc.DrawEllipse(null, new Pen(new SolidColorBrush(A(color, gone)), 3.5 * (1 - k * 0.5)), at, size * (0.2 + 0.6 * o), size * (0.2 + 0.6 * o));
+                if (kind == 2) { double k2 = Math.Max(0, Math.Min(1, (t - 0.1) / 0.6)), o2 = 1 - Math.Pow(1 - k2, 3); dc.DrawEllipse(null, new Pen(new SolidColorBrush(A(color, 1 - k2)), 3.5), at, size * 0.5 * o2, size * 0.5 * o2); }
             }
             // The right button also says so without its color: half of the circle filled.
-            if (c.Kind == 1) { double r = size * 0.22; var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(c.At + new Vector(0, -r), true, true); x.ArcTo(c.At + new Vector(0, r), new Size(r, r), 0, false, SweepDirection.Clockwise, true, true); } dc.DrawGeometry(new SolidColorBrush(A(color, gone * 0.8)), null, g); }
+            if (kind == 1) { double r = size * 0.22; var g = new StreamGeometry(); using (var x = g.Open()) { x.BeginFigure(at + new Vector(0, -r), true, true); x.ArcTo(at + new Vector(0, r), new Size(r, r), 0, false, SweepDirection.Clockwise, true, true); } dc.DrawGeometry(new SolidColorBrush(A(color, gone * 0.8)), null, g); }
         }
 
         static readonly Typeface Face = new Typeface(new FontFamily("Segoe UI Variable Display, Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal);
+        internal static void Plates(DrawingContext dc, string[] said, double w, double h, string where, double k)
+        {
+            var t = new FormattedText(string.Join(" ", said), CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Face, 24 * k, Brushes.White, 1.0); double pad = 14 * k, wide = t.Width + pad * 2, tall = t.Height + pad;
+            double x = where == "left" ? 16 : where == "right" ? w - wide - 16 : (w - wide) / 2, y = where == "top" ? 14 : h - tall - 16;
+            dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(215, 18, 20, 30)), new Pen(new SolidColorBrush(Color.FromArgb(90, 255, 255, 255)), 1.2), new Rect(x, y, wide, tall), 11 * k, 11 * k); dc.DrawText(t, new Point(x + pad, y + pad / 2));
+        }
+
         void Keys(DrawingContext dc, double now, double keep)
         {
             if (words.Count == 0) return; double k = Set.N("keys.size") / 100, gap = 8 * k, pad = 14 * k; string where = Set.S("keys.place");

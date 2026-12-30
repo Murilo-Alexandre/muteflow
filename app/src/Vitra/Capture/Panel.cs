@@ -135,13 +135,22 @@ namespace Vitra.Capture
         Brush Ink(double a = 1) { var c = Bright ? Color.FromRgb(24, 26, 38) : Color.FromRgb(245, 248, 255); return new SolidColorBrush(Color.FromArgb((byte)(255 * a), c.R, c.G, c.B)); }
         double Size { get { return Set.N("panel.size") / 100; } }
 
-        void Dress(Border b, double radius)
+        public static IEnumerable<string> Tools(string order) { return order == "all" ? every : order == "few" ? few : common; }
+
+        /// <summary>The material of the panel, and the light at its border.</summary>
+        public static void Dress(string theme, double o, out Brush back, out Brush edge)
         {
-            string theme = Set.S("look.theme"); double o = Set.N("look.opacity") / 100, r = Math.Min(radius, 26) * Set.N("look.round") / 100; b.CornerRadius = new CornerRadius(r); b.BorderThickness = new Thickness(1.2); b.SnapsToDevicePixels = false; Color a, z;
+            Color a, z;
             if (theme == "light") { a = Color.FromRgb(250, 251, 255); z = Color.FromRgb(232, 236, 246); } else if (theme == "dark") { a = Color.FromRgb(30, 32, 44); z = Color.FromRgb(18, 19, 28); } else { a = Color.FromRgb(42, 48, 74); z = Color.FromRgb(20, 22, 38); }
             double k = theme == "liquid" ? Math.Min(1, 0.3 + o * 0.7) : theme == "frosted" ? Math.Min(1, 0.25 + o * 0.75) : Math.Min(1, 0.4 + o * 0.6); var g = new LinearGradientBrush(Color.FromArgb((byte)(255 * k), a.R, a.G, a.B), Color.FromArgb((byte)(255 * Math.Min(1, k * 1.12)), z.R, z.G, z.B), 80);
-            if (theme == "liquid") { g.GradientStops.Insert(0, new GradientStop(Color.FromArgb((byte)Math.Min(255, 255 * k * 0.7 + 40), 150, 165, 215), 0)); g.GradientStops[1].Offset = 0.18; } b.Background = Blurred ? (b == bar ? barBack : drawerBack).Under(g) : g;
-            var e = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) }; e.GradientStops.Add(new GradientStop(Color.FromArgb(theme == "liquid" ? (byte)225 : (byte)120, 255, 255, 255), 0)); e.GradientStops.Add(new GradientStop(Color.FromArgb(45, 190, 205, 255), 0.45)); e.GradientStops.Add(new GradientStop(Color.FromArgb(theme == "liquid" ? (byte)165 : (byte)70, 220, 225, 255), 1)); b.BorderBrush = e;
+            if (theme == "liquid") { g.GradientStops.Insert(0, new GradientStop(Color.FromArgb((byte)Math.Min(255, 255 * k * 0.7 + 40), 150, 165, 215), 0)); g.GradientStops[1].Offset = 0.18; }
+            var e = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) }; e.GradientStops.Add(new GradientStop(Color.FromArgb(theme == "liquid" ? (byte)225 : (byte)120, 255, 255, 255), 0)); e.GradientStops.Add(new GradientStop(Color.FromArgb(45, 190, 205, 255), 0.45)); e.GradientStops.Add(new GradientStop(Color.FromArgb(theme == "liquid" ? (byte)165 : (byte)70, 220, 225, 255), 1)); back = g; edge = e;
+        }
+
+        void Dress(Border b, double radius)
+        {
+            string theme = Set.S("look.theme"); double o = Set.N("look.opacity") / 100, r = Math.Min(radius, 26) * Set.N("look.round") / 100; b.CornerRadius = new CornerRadius(r); b.BorderThickness = new Thickness(1.2); b.SnapsToDevicePixels = false; Brush g, e;
+            Dress(theme, o, out g, out e); b.Background = Blurred ? (b == bar ? barBack : drawerBack).Under(g) : g; b.BorderBrush = e;
             if (b.Effect == null) b.Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Direction = 270, Opacity = 0.42, RenderingBias = RenderingBias.Performance };
         }
 

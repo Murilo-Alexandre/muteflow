@@ -24,7 +24,7 @@ $w.WindowStartupLocation = 'Manual'; $w.Left = -9000; $w.Top = -9000; $w.Width =
 "width $($w.MinWidth) at least"; $go = $w.GetType().GetMethod('Go', $flags, $null, [type[]]@([string]), $null); $bad = 0
 function Rest { $f = New-Object Windows.Threading.DispatcherFrame; $w.Dispatcher.BeginInvoke([Windows.Threading.DispatcherPriority]::ApplicationIdle, [Action]{ $f.Continue = $false }) | Out-Null; [Windows.Threading.Dispatcher]::PushFrame($f) }
 foreach ($size in 760, 933, 1100, 1500) { $w.Width = $size; Rest
-foreach ($page in 'home', 'profiles', 'Dock', 'Island', 'Start', 'Center', 'Animations', 'Glass', 'Cursors', 'widgets', 'windows', 'updates', 'about') {
+foreach ($page in 'home', 'profiles', 'Dock', 'Island', 'Start', 'Center', 'Animations', 'Glass', 'Capture', 'Cursors', 'widgets', 'windows', 'updates', 'about') {
     $go.Invoke($w, @($page)) | Out-Null; Rest; Start-Sleep -Milliseconds 200; Rest; $r = [Hits]::Look($w); $bad += $r.Count
     "$(if ($r.Count) { 'FAIL' } else { 'ok  ' }) $page at $size"; $r | Select-Object -First 8 | ForEach-Object { "     $_" }
 }
