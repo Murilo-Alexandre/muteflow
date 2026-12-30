@@ -118591,6 +118591,8 @@ class Island final : public DropTarget::Receiver {
                                                -1e9, -1e9, -1e9};
     double m_faiscaMomentAny = -1e9;
     double m_faiscaAsleepAt = 0;
+    // Vitra: the pill as it was drawn last (see Render).
+    D2D1_RECT_F m_drawnLast{};
     double m_faiscaWelcomeAt = 0;
     double m_faiscaFullSince = 0;
     bool m_faiscaLongGameDue = false;
@@ -167033,24 +167035,50 @@ void Island::Render(bool force) {
         }
         // Vitra: while it grows or shrinks, its items are already where they
         // will be: what doesn't fit yet is not drawn over what is around it.
+        // (Closing, one step ahead: the glass around it is a window of its own,
+        // and may be shown a frame before.)
+        D2D1_RECT_F inside = drawn;
+        if (m_drawnLast.right > m_drawnLast.left &&
+            drawn.right - drawn.left <
+                m_drawnLast.right - m_drawnLast.left - 0.5f) {
+            const float ahead = 1.5f;
+            inside.left += std::max(0.0f, drawn.left - m_drawnLast.left) * ahead;
+            inside.right -=
+                std::max(0.0f, m_drawnLast.right - drawn.right) * ahead;
+            inside.top += std::max(0.0f, drawn.top - m_drawnLast.top) * ahead;
+            inside.bottom -=
+                std::max(0.0f, m_drawnLast.bottom - drawn.bottom) * ahead;
+            inside.right = std::max(inside.right, inside.left);
+            inside.bottom = std::max(inside.bottom, inside.top);
+        }
+        m_drawnLast = drawn;
+        const bool lower = inside.bottom < m_pill.bottom - 0.5f ||
+                           inside.top > m_pill.top + 0.5f;
         bool growing = false;
         for (const auto& slot : m_slots) {
             if (slot.alpha > 0.01f && slot.font != kTrayListFont && !slot.inList &&
-                (m_vertical ? slot.rect.top < drawn.top - 0.5f ||
-                                  slot.rect.bottom > drawn.bottom + 0.5f
-                            : slot.rect.left < drawn.left - 0.5f ||
-                                  slot.rect.right > drawn.right + 0.5f)) {
+                (lower ||
+                 (m_vertical ? slot.rect.top < inside.top - 0.5f ||
+                                   slot.rect.bottom > inside.bottom + 0.5f
+                             : slot.rect.left < inside.left - 0.5f ||
+                                   slot.rect.right > inside.right + 0.5f))) {
                 growing = !pillClipped && !m_bar;
                 break;
             }
         }
         if (growing) {
             const float in = pillEnd * 0.35f;
+            // (Only as tall as it is while it changes height: what goes past
+            // it when open, like a count, stays.)
+            const float beyond = 1e4f;
             target->PushAxisAlignedClip(
-                m_vertical ? D2D1_RECT_F{-1e4f, drawn.top + in, 1e4f,
-                                         drawn.bottom - in}
-                           : D2D1_RECT_F{drawn.left + in, -1e4f,
-                                         drawn.right - in, 1e4f},
+                m_vertical
+                    ? D2D1_RECT_F{lower ? inside.left : -beyond, inside.top + in,
+                                  lower ? inside.right : beyond,
+                                  inside.bottom - in}
+                    : D2D1_RECT_F{inside.left + in, lower ? inside.top : -beyond,
+                                  inside.right - in,
+                                  lower ? inside.bottom : beyond},
                 D2D1_ANTIALIAS_MODE_ALIASED);
         }
         for (const auto& slot : m_slots) {
@@ -180303,7 +180331,14 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                     ShowDdcCrashNotice();
                 }
                 if (g_firstInstall) {
-                    OpenSetup();
+                    // Vitra: who installs it is received by Vitra's own app,
+                    // with everything chosen. (The assistant is in the
+                    // island's settings; opened by itself, its window stayed
+                    // behind, asking for attention, and that holds a hidden
+                    // taskbar open.)
+                    g_firstInstall = false;
+                    SetUserStringValue(L"whatsNewTold", L"" WH_MOD_VERSION);
+                    SetUserStringValue(L"setupDone", L"" WH_MOD_VERSION);
                 } else if (WhatsNewPending()) {
                     ShowWhatsNewNotice();
                 }
