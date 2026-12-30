@@ -140,6 +140,7 @@ namespace Vitra
             brand.Children.Add(words);
             DockPanel.SetDock(brand, Dock.Top);
             nav.Children.Clear();
+            if (nav.Parent != null) ((Panel)nav.Parent).Children.Remove(nav); // (the language was changed: this is the second time)
             sideGrid.Children.Add(brand);
             var foot = LanguageButton(); DockPanel.SetDock(foot, Dock.Bottom);
             sideGrid.Children.Add(foot); sideGrid.Children.Add(nav);
@@ -182,6 +183,19 @@ namespace Vitra
             var b = Ui.Button(i, Brushes.Transparent, Brushes.Transparent, click, new CornerRadius(8));
             b.Width = 40; b.Height = 32; b.Margin = new Thickness(0, 6, 6, 0); b.ToolTip = tip;
             return b;
+        }
+
+        /// <summary>The notes come as in GitHub: **bold** and *names*.</summary>
+        static void Marked(TextBlock t, string notes)
+        {
+            foreach (var part in System.Text.RegularExpressions.Regex.Split(notes, @"(\*\*[^*\r\n]+\*\*|\*[^*\r\n]+\*)"))
+            {
+                if (part.Length == 0) continue;
+                bool bold = part.Length > 4 && part.StartsWith("**"), name = !bold && part.Length > 2 && part[0] == '*' && part[part.Length - 1] == '*';
+                var r = new System.Windows.Documents.Run(bold ? part.Substring(2, part.Length - 4) : name ? part.Substring(1, part.Length - 2) : part);
+                if (bold) r.FontWeight = FontWeights.SemiBold; if (name) r.FontStyle = FontStyles.Italic;
+                t.Inlines.Add(r);
+            }
         }
 
         UIElement LanguageButton()
@@ -847,7 +861,7 @@ namespace Vitra
             if (found != null)
             {
                 sp.Children.Add(Heading(string.Format(Lang.T("What is new in {0}", "Novidades da {0}"), found.Version)));
-                var t = Ui.Text(found.Notes.Trim(), 13, "#D5DBE8", FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; t.LineHeight = 21; sp.Children.Add(Card(t));
+                var t = Ui.Text("", 13, "#D5DBE8", FontWeights.Normal); Marked(t, found.Notes.Trim()); t.TextWrapping = TextWrapping.Wrap; t.LineHeight = 21; sp.Children.Add(Card(t));
             }
             return Scroll(sp);
         }

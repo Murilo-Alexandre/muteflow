@@ -59,7 +59,7 @@ jobs:
         shell: powershell
         run: |
           $bad = 0
-          foreach ($t in 'store', 'import', 'spotify') { "== $t"; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "app\tests\$t.ps1"; if ($LASTEXITCODE) { $bad++ } }
+          foreach ($t in 'store', 'import', 'spotify', 'language') { "== $t"; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "app\tests\$t.ps1"; if ($LASTEXITCODE) { $bad++ } }
           exit $bad
 
   mods:
@@ -150,10 +150,10 @@ jobs:
         with: { name: release, path: release, if-no-files-found: error, retention-days: 14 }
 
   # A Windows 11, Home and Pro, installed from Microsoft's image for each case, used with the mouse. Without all of them, nothing is published.
-  # (Only 3.0.3 and 3.1.0 came out without them, by the maintainer's decision: their notes say what was pending.)
+  # (Only 3.0.3, 3.1.0 and 3.1.1 came out without them, by the maintainer's decision: their notes say what was pending.)
   windows11:
     needs: package
-    if: github.ref != 'refs/tags/v3.0.3' && github.ref != 'refs/tags/v3.1.0'
+    if: github.ref != 'refs/tags/v3.0.3' && github.ref != 'refs/tags/v3.1.0' && github.ref != 'refs/tags/v3.1.1'
     runs-on: ubuntu-24.04
     timeout-minutes: 90
     strategy:
@@ -168,7 +168,7 @@ jobs:
 
   release:
     needs: [tested, test, windows11]
-    if: always() && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && (needs.tested.outputs.run != '' || (needs.test.result == 'success' && (needs.windows11.result == 'success' || ((github.ref == 'refs/tags/v3.0.3' || github.ref == 'refs/tags/v3.1.0') && needs.windows11.result == 'skipped'))))
+    if: always() && startsWith(github.ref, 'refs/tags/v') && github.event_name == 'push' && (needs.tested.outputs.run != '' || (needs.test.result == 'success' && (needs.windows11.result == 'success' || ((github.ref == 'refs/tags/v3.0.3' || github.ref == 'refs/tags/v3.1.0' || github.ref == 'refs/tags/v3.1.1') && needs.windows11.result == 'skipped'))))
     runs-on: ubuntu-24.04
     permissions:
       actions: read
