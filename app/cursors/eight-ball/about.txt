@@ -1,0 +1,12 @@
+name=Eight Ball
+name:pt-BR=Bola Oito
+hint=Felt green, golden chalk and the ball that decides the game
+hint:pt-BR=Verde de feltro, giz dourado e a bola que decide o jogo
+main=129674
+edge=111321
+glow=ffce62
+left=shock
+right=shot
+trail=dots
+author=Vitra
+license=GPL-3.0

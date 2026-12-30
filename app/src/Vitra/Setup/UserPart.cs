@@ -90,6 +90,7 @@ namespace Vitra.Setup
             OldCopies();
             var link = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), "Vitra.lnk"); Files.Drop(link);
             if (keep) return;
+            try { WindowsSetting.GiveBack(); } catch (Exception ex) { Log.Error("Uninstall: Windows' settings", ex); }
             Registry.CurrentUser.DeleteSubKeyTree(@"Software\Vitra", false);
             foreach (var d in new[] { "Vitra", "MuteFlow" }) Files.Drop(Path.Combine(Local, d));
         }

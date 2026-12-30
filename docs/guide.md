@@ -17,10 +17,10 @@ A profile (`.vitra`) is a text file with what differs from the defaults. It hold
 ## Cursors
 ![Some states of each collection](media/cursors-states.png)
 
-There are 41 collections, all drawn by the app's own code at each size and scale.
+There are 49 collections. 41 are drawn by the app's own code at each size and scale; 8 are pictures, in eight sizes.
 
 - **15 themes**, where each state is another character or object of the same world: heroes, the frontier, a fighting tournament, realms at war, insects, pirates, a haunted night, racing, football, dinosaurs, a reef, a dungeon and a grimoire in pixels, snacks, and the beach. They are Vitra's own worlds, unrelated to any game, film or brand.
-- **26 styles**, with the same drawing in every state: liquid glass, glitch, notebook doodle, wood, marble and gold, holographic sticker, jelly, RGB, neon, chrome, ice, origami, a gauntlet, a ghost, a cat and more.
+- **34 styles**, with the same drawing in every state: liquid glass, glitch, notebook doodle, wood, marble and gold, holographic sticker, jelly, RGB, neon, chrome, ice, origami, a gauntlet, a ghost, a cat, digital noise, an ink pebble, an abyss, a nebula, an eight ball, a matchstick, a herbarium, mercury and more.
 - **Yours**: *Import cursors* takes `.cur`, `.ani`, `.png`, or the `.zip` of a pack that you downloaded, and finds what each file is for from its name or the `.inf`. They stay only in your computer.
 
 - Choose a collection for everything, or one for each state, or keep Windows' own. Size (from 14 to 128 pixels), colors, animation, left and right click effects, trail and intensity are separate options.

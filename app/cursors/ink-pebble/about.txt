@@ -1,0 +1,12 @@
+name=Pebble • Ink
+name:pt-BR=Seixo • Nanquim
+hint=Faceted black ink with a clean white outline
+hint:pt-BR=Nanquim facetado, com contorno branco e limpo
+main=fafaff
+edge=020208
+glow=abbcff
+left=ring
+right=ink
+trail=ribbon
+author=Vitra
+license=GPL-3.0

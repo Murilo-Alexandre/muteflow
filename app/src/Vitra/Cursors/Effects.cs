@@ -101,10 +101,10 @@ namespace Vitra.Pointers
     /// </summary>
     public sealed class Effects : IDisposable
     {
-        public static readonly string[] Clicks = { "pow", "slash", "web", "ripple", "ring", "wave", "shock", "burst", "sparks", "blast", "shot", "zoom", "splash", "ink", "bubbles", "fire", "shards", "snow", "stars", "hearts", "paws", "confetti", "bits", "pixels", "coin", "glitch", "boo" };
-        public static readonly string[] Trails = { "ribbon", "dots", "sparks", "stardust", "bubbles", "mist", "fire", "snow", "ink", "confetti", "bits", "pixels", "paws" };
+        public static readonly string[] Clicks = { "pow", "slash", "web", "ripple", "ring", "wave", "shock", "burst", "sparks", "blast", "shot", "zoom", "splash", "ink", "bubbles", "fire", "shards", "snow", "stars", "hearts", "paws", "confetti", "bits", "pixels", "coin", "glitch", "boo", "petals" };
+        public static readonly string[] Trails = { "ribbon", "dots", "sparks", "stardust", "bubbles", "mist", "fire", "snow", "ink", "confetti", "bits", "pixels", "paws", "petals" };
 
-        enum K { Dot, Glow, Ring, Streak, Star, Heart, Square, Flake, Paw, Shard, Bubble, Marks, Corners, Bar, Coin, Mist, Pow, Slash, Web }
+        enum K { Dot, Glow, Ring, Streak, Star, Heart, Square, Flake, Paw, Shard, Bubble, Marks, Corners, Bar, Coin, Mist, Pow, Slash, Web, Petal }
         sealed class P
         {
             public K Kind; public double X, Y, Vx, Vy, G, Drag = 2, Age, Life, Size, Grow, Rot, Spin, Width = 2, Alpha = 1, Wait; public Color C;
@@ -330,6 +330,7 @@ namespace Vitra.Pointers
                 case "stars": ring(K.Glow, 14, 26, b, 0.24, 0); fly(K.Star, n(9), 60, 170, 5.4, 0, 0.7, a); break;
                 case "hearts": for (int i = 0; i < n(6); i++) all.Add(new P { Kind = K.Heart, X = x, Y = y, Vx = R(-60, 60) * k, Vy = R(-130, -40) * k, G = -20 * k, Life = R(0.7, 1.1), Size = R(4, 7.4) * k, C = i % 2 == 0 ? Color.FromArgb(255, 92, 138) : Color.FromArgb(255, 150, 184), Rot = R(-22, 22), Spin = R(-20, 20) }); break;
                 case "paws": all.Add(new P { Kind = K.Paw, X = x, Y = y, Size = 13 * k, Grow = 3 * k, Life = 0.55, C = a, Rot = -20 }); fly(K.Paw, n(4), 60, 110, 4.6, 0, 0.7, b); break;
+                case "petals": ring(K.Glow, 10, 22, b, 0.22, 0); fly(K.Petal, n(9), 50, 130, 4.8, 70, 1, a); foreach (var q in all.Where(q => q.Kind == K.Petal && q.Age == 0)) q.Spin *= 0.5; break;
                 case "confetti": fly(K.Square, n(16), 80, 230, 3.8, 420, 0.9, a); for (int i = Math.Max(0, all.Count - n(16)); i < all.Count; i++) all[i].C = new[] { a, b, Color.FromArgb(74, 144, 255), Color.FromArgb(46, 204, 141), Color.FromArgb(255, 209, 102) }[i % 5]; break;
                 case "bits": for (int i = 0; i < n(10); i++) all.Add(new P { Kind = K.Bar, X = x + (int)R(-4, 4) * 6 * k, Y = y, Vx = 0, Vy = R(-120, -40) * k, Life = R(0.4, 0.8), Size = R(2, 5) * k, C = i % 3 == 0 ? Color.White : b, Width = 2 * k, Drag = 1 }); ring(K.Ring, 3, 20, b, 0.34, 2); break;
                 case "pixels": fly(K.Square, n(12), 80, 170, 3.4, 0, 0.45, a); foreach (var q in all.Skip(Math.Max(0, all.Count - n(12)))) { q.Rot = q.Spin = 0; } break;
@@ -376,6 +377,7 @@ namespace Vitra.Pointers
                     case "fire": q.Kind = K.Glow; if (!s.TrailColor.HasValue) q.C = rnd.Next(2) == 0 ? Color.FromArgb(255, 90, 31) : Color.FromArgb(255, 160, 40); q.Vy = -46 * k; q.Vx = R(-12, 12) * k; q.Size = R(4, 7) * k; q.Grow = -4 * k; if (rnd.Next(4) == 0) q.C = Color.FromArgb(255, 236, 160); break;
                     case "snow": q.Kind = K.Flake; q.X += R(-6, 6) * k; q.Vy = 34 * k; q.Vx = R(-12, 12) * k; q.Size = R(2, 4) * k; q.Width = k; q.Spin = 80; q.Life *= 1.7; if (rnd.Next(2) == 0) q.C = Color.White; break;
                     case "ink": q.Kind = K.Mist; q.Size = R(2, 5) * k; q.Grow = 3 * k; q.Alpha *= 0.75; break;
+                    case "petals": q.Kind = K.Petal; q.X += R(-6, 6) * k; q.Vx = R(-16, 16) * k; q.Vy = 26 * k; q.Size = R(2.4, 4) * k; q.Rot = R(0, 360); q.Spin = R(-120, 120); q.Life *= 1.6; break;
                     case "confetti": q.Kind = K.Square; q.Vx = R(-30, 30) * k; q.Vy = R(-30, 10) * k; q.G = 160 * k; q.Size = 2.6 * k; q.Spin = 400; q.Rot = R(0, 90); q.Life *= 1.4; q.C = new[] { a, b, Color.FromArgb(74, 144, 255), Color.FromArgb(46, 204, 141) }[rnd.Next(4)]; break;
                     case "bits": q.Kind = K.Bar; q.Vy = 40 * k; q.Size = R(1.5, 4) * k; q.Width = 1.8 * k; break;
                     case "pixels": q.Kind = K.Square; q.Size = 2.4 * k; double cell = Math.Max(2, Math.Round(5 * k)); q.X = Math.Round(x / cell) * cell; q.Y = Math.Round(y / cell) * cell; break;
@@ -573,6 +575,7 @@ namespace Vitra.Pointers
                         break;
                     case K.Square: float sw = p.Width > 2.9 ? f * (float)p.Width / 2 : f; g.FillRectangle(b, -sw, -f, sw * 2, f * 2 * (p.Width > 2.9 ? 0.5f : 1)); break;
                     case K.Bar: g.DrawLine(q, 0, -f, 0, f); break;
+                    case K.Petal: using (var h = new GraphicsPath()) { h.AddBezier(0, f * 1.2f, -f * 1.3f, 0, -f * 0.7f, -f * 1.1f, 0, -f * 0.8f); h.AddBezier(0, -f * 0.8f, f * 0.7f, -f * 1.1f, f * 1.3f, 0, 0, f * 1.2f); g.FillPath(b, h); } break;
                     case K.Shard: g.FillPolygon(b, new[] { new PointF(0, -f * 1.3f), new PointF(f * 0.5f, f * 0.5f), new PointF(-f * 0.6f, f * 0.8f) }); break;
                     case K.Star: var st = new PointF[8]; for (int i = 0; i < 8; i++) { double an = i * Math.PI / 4, m = i % 2 == 0 ? f * 1.3 : f * 0.36; st[i] = new PointF((float)(Math.Sin(an) * m), (float)(-Math.Cos(an) * m)); } g.FillPolygon(b, st); break;
                     case K.Flake: for (int i = 0; i < 3; i++) { g.DrawLine(q, 0, -f, 0, f); g.DrawLine(q, -f * 0.3f, -f * 0.85f, 0, -f * 0.5f); g.DrawLine(q, f * 0.3f, -f * 0.85f, 0, -f * 0.5f); g.RotateTransform(60); } break;

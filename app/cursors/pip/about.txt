@@ -1,0 +1,12 @@
+name=Nebula • Pip
+name:pt-BR=Nebulosa • Pip
+hint=Pip, a tiny astronaut, turns with every movement
+hint:pt-BR=Pip, um pequeno astronauta, gira a cada movimento
+main=877cf7
+edge=211853
+glow=65ffee
+left=stars
+right=blast
+trail=stardust
+author=Vitra
+license=GPL-3.0

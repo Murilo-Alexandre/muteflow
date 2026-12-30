@@ -4,10 +4,11 @@
 // @name:pt-BR      Vitra Dock
 // @description     Turns the native Windows 11 taskbar into a floating glass dock: one continuous background that follows the icons, macOS-like magnification without clipping, and options kept in sync with Windows
 // @description:pt-BR Transforma a barra de tarefas nativa do Windows 11 em uma dock flutuante de vidro: fundo contínuo que acompanha os ícones, ampliação estilo macOS sem recortes e opções sincronizadas com o Windows
-// @version         1.0.3
+// @version         1.1.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         explorer.exe
+// @include         SystemSettings.exe
 // @include         chrome.exe
 // @include         msedge.exe
 // @include         msedgewebview2.exe
@@ -212,6 +213,8 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   - clock: false
     $name: Clock
     $name:pt-BR: Relógio
+    $description: "The same as Windows' own option, in Settings > Time & language > Date & time"
+    $description:pt-BR: "A mesma opção do Windows, em Configurações > Hora e idioma > Data e hora"
   - tray: false
     $name: System tray (icons, network, sound, battery)
     $name:pt-BR: Bandeja do sistema (ícones, rede, som, bateria)
@@ -300,6 +303,11 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     - always: Sempre visível
     - auto: Ocultar automaticamente
     - permanent: Oculta permanentemente
+  - line: true
+    $name: Thin line while hidden
+    $name:pt-BR: Risquinha enquanto oculta
+    $description: "Shows where the dock is. Drag it to another edge of the screen to take the dock there"
+    $description:pt-BR: "Mostra onde a dock está. Arraste para outra borda da tela para levar a dock até lá"
   - showDelay: 50
     $name: Delay before showing (ms)
     $name:pt-BR: Espera para aparecer (ms)
@@ -471,6 +479,7 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
 #include <d2d1_1.h>
 #include <dwmapi.h>
 #include <roapi.h>
+#include <winstring.h>
 #include <shellapi.h>
 #include <shellscalingapi.h>
 #include <shlobj.h>
@@ -1316,6 +1325,7 @@ struct Settings {
     bool borda, brilho;
     double tamanho, espaco;
     bool altaResolucao, realce;
+    bool risco;
     bool soAbertos, iniciar, relogio, bandeja, indicadores;
     bool ampliar;
     double ampliacao, raio, espalhar, velocidade;
@@ -1403,6 +1413,7 @@ void LoadSettings() {
     s.ondaVelocidade = NumSetting(L"liquid.speed", 4, 40);
     s.ondaElastica = NumSetting(L"liquid.elasticity", 0, 100) / 100;
     s.permanente = StrSetting(L"behavior.hiding") == L"permanent";
+    s.risco = CfgInt(L"behavior.line");
     s.atrasoMostrar = (int)NumSetting(L"behavior.showDelay", 10, 5000);
     s.atrasoOcultar = (int)NumSetting(L"behavior.hideDelay", 10, 10000);
     s.duracaoMostrar = (int)NumSetting(L"behavior.showDuration", 0, 1000);
@@ -1449,8 +1460,13 @@ DWORD ReadDword(PCWSTR key, PCWSTR name, DWORD def) {
 // Whether the mod's option changed since it was last written in Windows.
 // Only then is it written: a change made later in Windows itself
 // stays in effect.
+std::wstring OptionNow(PCWSTR name) {
+    if (wcscmp(name, L"elements.clock")) return StrSetting(name);
+    return CfgInt(name) ? L"1" : L"0";
+}
+
 bool ChosenNow(PCWSTR name, std::wstring* value) {
-    *value = StrSetting(name);
+    *value = OptionNow(name);
     WCHAR last[64] = L"";
     std::wstring key = std::wstring(L"applied.") + name;
     Wh_GetStringValue(key.c_str(), last, ARRAYSIZE(last));
@@ -1473,6 +1489,7 @@ struct NativeOption {
 const std::vector<NativeOption>& NativeOptions() {
     [[clang::no_destroy]] static const std::vector<NativeOption> all{
         {L"elements.search", kSearch, L"SearchboxTaskbarMode", 2, {{L"hidden", 0}, {L"icon", 1}, {L"box", 2}, {L"label", 3}}},
+        {L"elements.clock", kAdvanced, L"ShowSystrayDateTimeValueName", 1, {{L"1", 1}, {L"0", 0}}},
         {L"elements.taskView", kAdvanced, L"ShowTaskViewButton", 1, {{L"show", 1}, {L"hide", 0}}},
         {L"behavior.alignment", kAdvanced, L"TaskbarAl", 1, {{L"center", 1}, {L"start", 0}, {L"end", 0}}},
         {L"behavior.position", kAdvanced, L"TaskbarLocation", 3, {{L"left", 0}, {L"top", 1}, {L"right", 2}, {L"bottom", 3}}},
@@ -1487,6 +1504,34 @@ const std::vector<NativeOption>& NativeOptions() {
     return all;
 }
 constexpr WCHAR kHiding[] = L"behavior.hiding";
+constexpr WCHAR kClock[] = L"elements.clock", kClockWas[] = L"windows.clockWas";
+
+// The edge of the screen, asked of the taskbar as Windows' own settings do.
+constexpr UINT kTaskbarSetting = 0x5CA;
+#define VITRA_WINDOWS_KEY L"Software\\Vitra\\Windows"
+constexpr WPARAM kSettingLocation = 6;
+HWND PrimaryBar();
+
+// What was in Windows before Vitra changed it, for who removes Vitra to have it
+// back (the app reads it: Native.cs). Changed by the person since, it is theirs.
+void WillChange(PCWSTR key, PCWSTR name, DWORD to) {
+    const std::wstring kept = VITRA_WINDOWS_KEY L"\\" + std::wstring(name);
+    const DWORD now = ReadDword(key, name, ~0u);
+    if (now == to) return;
+    if (const DWORD ours = ReadDword(kept.c_str(), L"Now", ~0u); ours == ~0u || ours != now) {
+        if (now == ~0u) RegDeleteKeyValue(HKEY_CURRENT_USER, kept.c_str(), L"Was");
+        else RegSetKeyValue(HKEY_CURRENT_USER, kept.c_str(), L"Was", REG_DWORD, &now, sizeof(now));
+        RegSetKeyValue(HKEY_CURRENT_USER, kept.c_str(), L"Key", REG_SZ, key, (DWORD)(wcslen(key) + 1) * sizeof(WCHAR));
+    }
+    RegSetKeyValue(HKEY_CURRENT_USER, kept.c_str(), L"Now", REG_DWORD, &to, sizeof(to));
+}
+
+void PutTaskbarAt(int edge) {  // (The registry's numbers are ABE_'s.)
+    DWORD d = edge;
+    WillChange(kAdvanced, L"TaskbarLocation", d);
+    RegSetKeyValue(HKEY_CURRENT_USER, kAdvanced, L"TaskbarLocation", REG_DWORD, &d, sizeof(d));
+    if (HWND h = PrimaryBar()) PostMessage(h, kTaskbarSetting, kSettingLocation, edge);
+}
 [[clang::no_destroy]] std::mutex g_nativeMutex;
 
 void ApplyNativeSettings() {
@@ -1498,7 +1543,11 @@ void ApplyNativeSettings() {
         for (auto& [choice, x] : o.choices) {
             if (v != choice || ReadDword(o.key, o.value, ~0u) == (DWORD)x) continue;
             DWORD d = x;
+            // Given back to Windows when the dock goes.
+            if (!x && !wcscmp(o.name, kClock)) Wh_SetIntValue(kClockWas, 1);
+            WillChange(o.key, o.value, d);
             RegSetKeyValue(HKEY_CURRENT_USER, o.key, o.value, REG_DWORD, &d, sizeof(d));
+            if (!wcscmp(o.value, L"TaskbarLocation")) PutTaskbarAt(x);
             Log(L"Windows: %s = %d", o.value, x);
             changed = true;
         }
@@ -1510,10 +1559,26 @@ void ApplyNativeSettings() {
         UINT state = (UINT)SHAppBarMessage(ABM_GETSTATE, &abd);
         UINT want = v == L"always" ? state & ~ABS_AUTOHIDE : state | ABS_AUTOHIDE;
         if (want != state) {
+            // (Windows keeps this one in a value of its own kind.)
+            constexpr WCHAR kHidden[] = VITRA_WINDOWS_KEY L"\\(autohide)";
+            const DWORD was = state & ABS_AUTOHIDE ? 1 : 0, now = !was;
+            if (ReadDword(kHidden, L"Now", ~0u) != was) RegSetKeyValue(HKEY_CURRENT_USER, kHidden, L"Was", REG_DWORD, &was, sizeof(was));
+            RegSetKeyValue(HKEY_CURRENT_USER, kHidden, L"Now", REG_DWORD, &now, sizeof(now));
             abd.lParam = want;
             SHAppBarMessage(ABM_SETSTATE, &abd);
         }
     }
+}
+
+// Without the dock, Windows' taskbar has its clock again.
+void GiveClockBack() {
+    if (!Wh_GetIntValue(kClockWas, 0)) return;
+    Wh_DeleteValue(kClockWas);
+    Wh_DeleteValue((std::wstring(L"applied.") + kClock).c_str());
+    if (ReadDword(kAdvanced, L"ShowSystrayDateTimeValueName", 1)) return;
+    DWORD d = 1;
+    RegSetKeyValue(HKEY_CURRENT_USER, kAdvanced, L"ShowSystrayDateTimeValueName", REG_DWORD, &d, sizeof(d));
+    SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"TraySettings");
 }
 
 // The other way round: changed in Windows' settings, the option chosen here
@@ -1521,7 +1586,7 @@ void ApplyNativeSettings() {
 void FollowNativeSettings() {
     std::lock_guard lock(g_nativeMutex);
     auto follow = [](PCWSTR name, auto same) {
-        std::wstring v = StrSetting(name);
+        std::wstring v = OptionNow(name);
         WCHAR last[64] = L"";
         Wh_GetStringValue((std::wstring(L"applied.") + name).c_str(), last, ARRAYSIZE(last));
         // (Chosen here but not written in Windows yet: see ApplyNativeSettings.)
@@ -1581,7 +1646,7 @@ FrameworkElement FindDown(FrameworkElement const& root, PCWSTR cls, PCWSTR name,
     return nullptr;
 }
 
-XamlRoot GetBarXamlRoot(HWND wnd, bool primary) {
+void* BandSite(HWND wnd, bool primary) {
     HWND band = primary ? (HWND)GetProp(wnd, L"TaskbandHWND")
                         : FindWindowEx(wnd, nullptr, L"WorkerW", nullptr);
     void* p = band ? (void*)GetWindowLongPtr(band, 0) : nullptr;
@@ -1592,6 +1657,12 @@ XamlRoot GetBarXamlRoot(HWND wnd, bool primary) {
         if (i == 20) return nullptr;
         p = (void**)p + 1;
     }
+    return p;
+}
+
+XamlRoot GetBarXamlRoot(HWND wnd, bool primary) {
+    void* p = BandSite(wnd, primary);
+    if (!p) return nullptr;
     void* host[2]{};
     (primary ? CTaskBand_GetTaskbarHost : CSecondaryTaskBand_GetTaskbarHost)(p, host);
     XamlRoot root{nullptr};
@@ -1747,7 +1818,7 @@ winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
 ////////////////////////////////////////////////////////////////////////////////
 // The state of each taskbar (all of it on the taskbar's thread).
 
-enum class Kind { App, Start, Tray, Other };
+enum class Kind { App, Start, Tray, Search, Other };
 
 // A highlight that Windows draws behind an icon, and its cut in the glass's shape.
 struct Plate {
@@ -1759,6 +1830,7 @@ struct Plate {
 };
 
 struct Item {
+    bool still = false;  // keeps its size under the mouse: the tray, the search box
     winrt::weak_ref<FrameworkElement> el;
     void* key = nullptr;
     Kind kind = Kind::Other;
@@ -1776,7 +1848,35 @@ struct Item {
     double plateNow = -1;
 };
 
+// What stays of the dock while it is hidden: a thin line on its edge, as the
+// island's, that also takes the dock to another edge.
+struct Line {
+    HWND wnd = nullptr;
+    double show = 0, hover = 0, held = 0;       // 0 to 1
+    double x = 0, y = 0, w = 0, h = 0;          // centre and size on the screen
+    bool placed = false;
+    bool armed = false, moved = false;          // pressed; and dragged
+    bool hold = false;                          // opened from it: the edge still takes the press
+    bool wanted = false;
+    POINT from{};
+    int to = -1;                                // the edge it is being taken to
+    int before = -1;                            // the one it left
+    ULONGLONG asked = 0;                        // since when it waits for the taskbar there
+    RECT drawn{};
+    int look = -1;
+    HMONITOR mon = nullptr;
+    Line() = default;
+    Line(const Line&) = delete;
+    ~Line() { if (wnd) DestroyWindow(wnd); }
+};
+
 struct Bar {
+    void* own = nullptr;       // Windows' object of a taskbar of another monitor
+    void* site = nullptr;      // where Windows' settings object says whose it is
+    void* settings = nullptr;  // and that object
+    bool arrived = true;  // on this edge, and not hidden there yet
+    bool turned = false, renewSearch = false;  // (see RenewSearchIcon)
+    Line line;
     HWND wnd = nullptr;
     bool primary = false;
     winrt::weak_ref<FrameworkElement> frame, repeater, root;
@@ -1791,6 +1891,7 @@ struct Bar {
     wf::IInspectable moved{nullptr};
     int edge = ABE_BOTTOM;
     int extra = 0;     // the window's extra room (px)
+    int held = 0;      // how much of the way out it doesn't go (px): see Stay
     int hiddenPx = 0;  // line of the hidden background (px), from the inner margin
     bool hovering = false;
     bool dirty = true;
@@ -1824,6 +1925,11 @@ constexpr WCHAR kSharedIconsName[] = L"Local\\Vitra.Dock.Icons";
 HANDLE g_sharedMap = nullptr;
 SharedIcons* g_shared = nullptr;
 
+const HMODULE g_module = [] {
+    HMODULE m = nullptr;
+    GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (PCWSTR)&kSharedIconsMagic, &m);
+    return m;
+}();
 [[clang::no_destroy]] std::list<Bar> g_bars;
 [[clang::no_destroy]] Media::CompositionTarget::Rendering_revoker g_rendering;
 LARGE_INTEGER g_lastTick;
@@ -1833,6 +1939,7 @@ constexpr UINT_PTR kTimer = 0x4C44, kHoverTimer = 0x4C45;
 const UINT g_msgApply = RegisterWindowMessage(L"VitraDock_Apply");
 const UINT g_msgLoad = RegisterWindowMessage(L"VitraDock_Load");
 const UINT g_msgRemove = RegisterWindowMessage(L"VitraDock_Remove");
+const UINT g_msgEdge = RegisterWindowMessage(L"VitraDock_Edge");
 
 Bar* FindBar(HWND w) {
     for (auto& b : g_bars) if (b.wnd == w) return &b;
@@ -1853,13 +1960,18 @@ void Safely(PCWSTR what, F f) {
 bool Vertical(const Bar& b) { return b.edge == ABE_LEFT || b.edge == ABE_RIGHT; }
 double Scale(const Bar& b) { return GetDpiForWindow(b.wnd) / 96.0; }
 
+// The monitor that a taskbar is of, as Windows has it: next to another monitor,
+// a hidden one is almost entirely on that one.
+HMONITOR HomeOf(HWND wnd);
+
 int EdgeOf(HWND wnd, HMONITOR* mon) {
     RECT r{};
     GetWindowRect(wnd, &r);
     // When hidden, the taskbar is almost entirely outside its monitor: what
     // counts is the monitor that holds its innermost point.
-    HMONITOR m = MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONULL);
-    if (r.right - r.left < r.bottom - r.top)
+    HMONITOR m = HomeOf(wnd);
+    if (!m) m = MonitorFromPoint({(r.left + r.right) / 2, r.top}, MONITOR_DEFAULTTONULL);
+    if (!HomeOf(wnd) && r.right - r.left < r.bottom - r.top)
         m = MonitorFromPoint({r.left, (r.top + r.bottom) / 2}, MONITOR_DEFAULTTONULL);
     if (!m) m = MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST);
     MONITORINFO mi{sizeof(mi)};
@@ -2110,6 +2222,30 @@ void ResetItem(Item& it) {
     });
 }
 
+// Windows' search icon is an animation. Made while the taskbar is hidden, as it
+// turns to another edge, nothing of it shows: made again once it comes out.
+// (Microsoft.UI.Xaml.Controls.IAnimatedVisualPlayer, not in Windows' SDK.)
+constexpr GUID kPlayer{0xbf7f8865, 0x7b79, 0x5354, {0x97, 0x88, 0xc2, 0x1e, 0x52, 0x35, 0x91, 0xea}};
+void RenewSearchIcon(FrameworkElement const& search) {
+    auto icon = FindDown(search, L"Microsoft.UI.Xaml.Controls.AnimatedVisualPlayer", nullptr, 8);
+    if (!icon) return;
+    winrt::com_ptr<IUnknown> player;
+    if (FAILED(((IUnknown*)winrt::get_abi(icon))->QueryInterface(kPlayer, player.put_void()))) return;
+    void** vt = *(void***)player.get();
+    winrt::com_ptr<IUnknown> source;
+    winrt::Windows::UI::Composition::CompositionObject at{nullptr};
+    float progress = 0;
+    ((HRESULT(WINAPI*)(void*, void**))vt[18])(player.get(), winrt::put_abi(at));
+    if (auto set = at.try_as<winrt::Windows::UI::Composition::CompositionPropertySet>()) set.TryGetScalar(L"Progress", progress);
+    ((HRESULT(WINAPI*)(void*, void**))vt[8])(player.get(), source.put_void());
+    if (!source) return;
+    using Put_t = HRESULT(WINAPI*)(void*, void*);
+    ((Put_t)vt[9])(player.get(), nullptr);
+    ((Put_t)vt[9])(player.get(), source.get());
+    ((HRESULT(WINAPI*)(void*, double))vt[24])(player.get(), progress);
+    Log(L"Search icon made again, at %.3f", progress);
+}
+
 void ReadItem(Item& it, FrameworkElement const& el) {
     auto cls = winrt::get_class_name(el);
     auto aid = Automation::AutomationProperties::GetAutomationId(el);
@@ -2120,12 +2256,15 @@ void ReadItem(Item& it, FrameworkElement const& el) {
         it.appId = v;
         it.appName = Automation::AutomationProperties::GetName(el);
     } else if (cls == L"Taskbar.TaskbarExtensionElement") {
-        it.kind = Kind::Tray;
+        // The search box is one too: only the tray has the tray in it.
+        if (it.kind != Kind::Tray && it.kind != Kind::Search)
+            it.kind = FindDown(el, L"SystemTray.SystemTrayFrame", nullptr, 5) ? Kind::Tray : Kind::Search;
+        it.still = it.kind == Kind::Tray || el.ActualWidth() > 60;
     } else if (aid == L"StartButton") {
         it.kind = Kind::Start;
     }
     auto had = std::exchange(it.plates, {});
-    if (it.kind == Kind::Tray) return;
+    if (it.kind == Kind::Tray || it.kind == Kind::Search) return;
     auto addPlate = [&](FrameworkElement const& e) {
         auto f = std::find_if(had.begin(), had.end(), [&](Plate& p) { return p.el.get() == e; });
         if (f != had.end()) {
@@ -2196,6 +2335,17 @@ void RefreshItems(Bar& b) {
         f->seen = true;
         const std::wstring before = f->appId;
         ReadItem(*f, el);
+        if (b.renewSearch && f->kind == Kind::Search) {
+            b.renewSearch = false;
+            RenewSearchIcon(el);
+        }
+#ifdef DEV_LOG
+        if (static int n; n < 400) {
+            n++;
+            Log(L"item %d %s '%s' %s w %.0f h %.0f at %.0f,%.0f vis %d", i, winrt::get_class_name(el).c_str(), el.Name().c_str(),
+                Automation::AutomationProperties::GetAutomationId(el).c_str(), el.ActualWidth(), el.ActualHeight(), el.ActualOffset().x, el.ActualOffset().y, (int)el.Visibility());
+        }
+#endif
         if (f->placed && before != f->appId) {  // a reused button
             f->placed = false;
             f->presence = 0;
@@ -2452,11 +2602,49 @@ bool WindowHidden(const Bar& b, const RECT& w) {
     }
 }
 
+// Hiding at an edge with another monitor beyond it, it would end up over there:
+// seen on it, and with that one's scale. It goes no further than less than half
+// of itself, and what is left of the way is cut from it instead (see ClipBar).
+bool Beyond(const Bar& b, const RECT& s) {
+    for (int i = 1; i <= 3; i++) {
+        const int x = s.left + (s.right - s.left) * i / 4, y = s.top + (s.bottom - s.top) * i / 4;
+        const POINT p = b.edge == ABE_BOTTOM ? POINT{x, s.bottom + 1} : b.edge == ABE_TOP ? POINT{x, s.top - 2}
+                      : b.edge == ABE_LEFT ? POINT{s.left - 2, y} : POINT{s.right + 1, y};
+        if (MonitorFromPoint(p, MONITOR_DEFAULTTONULL)) return true;
+    }
+    return false;
+}
+
+// Where it would be without that.
+void Unheld(const Bar& b, RECT* r) {
+    OffsetRect(r, b.edge == ABE_LEFT ? -b.held : b.edge == ABE_RIGHT ? b.held : 0,
+               b.edge == ABE_TOP ? -b.held : b.edge == ABE_BOTTOM ? b.held : 0);
+}
+
+void Stay(Bar& b, WINDOWPOS* p) {
+    if (p->flags & SWP_NOMOVE) return;
+    b.held = 0;
+    const RECT s = ScreenOf(b);
+    if (Off() || !Beyond(b, s)) return;
+    RECT now;
+    GetWindowRect(b.wnd, &now);
+    const bool sized = !(p->flags & SWP_NOSIZE);
+    const int cx = sized ? p->cx : now.right - now.left, cy = sized ? p->cy : now.bottom - now.top;
+    const int most = (Vertical(b) ? cx : cy) * 2 / 5;
+    const int out = b.edge == ABE_BOTTOM ? p->y + cy - s.bottom : b.edge == ABE_TOP ? s.top - p->y
+                  : b.edge == ABE_LEFT ? s.left - p->x : p->x + cx - s.right;
+    b.held = std::max(0, out - most);
+    if (b.edge == ABE_BOTTOM) p->y -= b.held;
+    else if (b.edge == ABE_TOP) p->y += b.held;
+    else if (b.edge == ABE_LEFT) p->x += b.held;
+    else p->x -= b.held;
+}
+
 // The region: at rest, only the dock takes clicks; with the mouse on it, also the
 // room of the magnified icons; hidden or sliding, all but the extra room.
 void ClipBar(Bar& b) {
     if (Off()) return;
-    if (!b.visible) return SetRegion(b, {});
+    if (!b.visible || b.line.moved) return SetRegion(b, {});
     RECT w;
     GetWindowRect(b.wnd, &w);
     const int cx = w.right - w.left, cy = w.bottom - w.top;
@@ -2487,6 +2675,17 @@ void ClipBar(Bar& b) {
         }
         IntersectRect(&r, &r, &p);
     }
+    if (hidden) {
+        if (b.edge == ABE_BOTTOM) r.top += b.held;
+        else if (b.edge == ABE_TOP) r.bottom -= b.held;
+        else if (b.edge == ABE_LEFT) r.right -= b.held;
+        else r.left += b.held;
+        RECT s = ScreenOf(b);
+        if (Beyond(b, s)) {
+            OffsetRect(&s, -w.left, -w.top);
+            IntersectRect(&r, &r, &s);
+        }
+    }
     SetRegion(b, r);
 }
 
@@ -2513,6 +2712,7 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
     if (g_ownMove || (p->flags & (SWP_NOMOVE | SWP_NOSIZE)) == (SWP_NOMOVE | SWP_NOSIZE)) return;
     RECT now;
     GetWindowRect(b.wnd, &now);
+    Unheld(b, &now);
     RECT base;
     const bool sized = !(p->flags & SWP_NOSIZE), moved = !(p->flags & SWP_NOMOVE);
     int cx = sized ? p->cx : now.right - now.left, cy = sized ? p->cy : now.bottom - now.top;
@@ -2530,7 +2730,8 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
     const bool vertical = cx < cy;
     MONITORINFO mi{sizeof(mi)};
     POINT inner = vertical ? POINT{x + 1, y + cy / 2} : POINT{x + cx / 2, y + 1};
-    HMONITOR m = MonitorFromPoint(inner, MONITOR_DEFAULTTONULL);
+    HMONITOR m = HomeOf(b.wnd);
+    if (!m) m = MonitorFromPoint(inner, MONITOR_DEFAULTTONULL);
     if (!m) m = MonitorFromRect(&base, MONITOR_DEFAULTTONEAREST);
     GetMonitorInfo(m, &mi);
     const RECT& s = mi.rcMonitor;
@@ -2541,6 +2742,7 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
     const double sc = dx / 96.0;
     const int thick = vertical ? cx : cy;
     if (edge != b.edge || m != b.mon) {
+        b.arrived = b.turned = true;
         b.edge = edge;
         b.mon = m;
         b.dirty = true;
@@ -2563,6 +2765,7 @@ void OnPosChanging(Bar& b, WINDOWPOS* p) {
 void Regrow(Bar& b, bool restore) {
     RECT r;
     GetWindowRect(b.wnd, &r);
+    Unheld(b, &r);
     if (b.extra) {
         if (b.edge == ABE_BOTTOM) {
             if (WindowHidden(b, r)) OffsetRect(&r, 0, -(b.extra - b.hiddenPx));
@@ -2587,6 +2790,7 @@ void Regrow(Bar& b, bool restore) {
 void CheckBar(Bar& b) {
     RECT w;
     if (Off() || !GetWindowRect(b.wnd, &w)) return;
+    Unheld(b, &w);
     const RECT s = ScreenOf(b);
     const double sc = Scale(b);
     const int thick = Thickness_(b, w.right - w.left, w.bottom - w.top) - b.extra;
@@ -2603,6 +2807,7 @@ void CheckBar(Bar& b) {
         const bool hidden = b.edge == ABE_BOTTOM && w.top + b.hiddenPx >= s.bottom - 8;
         Regrow(b, false);
         GetWindowRect(b.wnd, &w);
+        Unheld(b, &w);
         if (b.edge == ABE_BOTTOM) {
             const int cy = w.bottom - w.top;
             const int top = hidden ? s.bottom - 2 - b.hiddenPx : s.bottom - cy;
@@ -2718,9 +2923,9 @@ bool Tick(Bar& b, double dt) {
         }
         if (!show) continue;
         Slot s{&it, el, at + w / 2, w};
-        s.base = it.kind == Kind::Tray ? 1 : g_s.tamanho / 24;
+        s.base = it.still ? 1 : g_s.tamanho / 24;
         // A usual button is 20 wider than its icon: that is the native spacing.
-        const double pad = it.kind == Kind::Tray ? 0 : 20;
+        const double pad = it.still ? 0 : 20;
         s.size = std::max(0.0, w - pad) * s.base;
         s.crossLay = vert ? o.x + repAt.X : o.y + repAt.Y;
         s.crossSize = vert ? el.ActualWidth() : el.ActualHeight();
@@ -2792,7 +2997,7 @@ bool Tick(Bar& b, double dt) {
     bool hover = b.visible && PtInRect(&hot, cl) && !WindowHidden(b, win);
     if (hover) {
         HWND under = GetAncestor(WindowFromPoint(pt), GA_ROOT);
-        hover = under == b.wnd;
+        hover = under == b.wnd || (under && under == b.line.wnd);
 #ifdef DEV_LOG
         if (g_devMouse.y) hover = true;
 #endif
@@ -2831,10 +3036,10 @@ bool Tick(Bar& b, double dt) {
     for (size_t i = 0; i < row.size(); i++) {
         auto& s = row[i];
         double want = 1;
-        if (wave && s.it->kind != Kind::Tray) want = 1 + (g_s.ampliacao - 1) * Wave(mouse - s.rest);
+        if (wave && !s.it->still) want = 1 + (g_s.ampliacao - 1) * Wave(mouse - s.rest);
         double& mag = s.it->mag;
         if (g_s.onda) {
-            mag = s.it->kind == Kind::Tray ? 1 : std::max(0.85, 1 + (g_s.ampliacao - 1) * b.waveA * Wave(b.wavePos - s.rest));
+            mag = s.it->still ? 1 : std::max(0.85, 1 + (g_s.ampliacao - 1) * b.waveA * Wave(b.wavePos - s.rest));
         } else {
             mag += (want - mag) * k;
             if (std::abs(want - mag) < 0.002) mag = want; else busy = true;
@@ -2879,7 +3084,7 @@ bool Tick(Bar& b, double dt) {
         // Scales from the foot of the icon, which stands still.
         const double iconHalf = 12;
         double cNative, cTarget;
-        if (it.kind == Kind::Tray) {
+        if (it.still) {
             cNative = s.crossSize / 2;
             cTarget = cross((mt.pillNear + mt.pillFar) / 2) - s.crossLay;
         } else {
@@ -2906,7 +3111,7 @@ bool Tick(Bar& b, double dt) {
             if (auto e = it.indicator.get()) e.Opacity(g_s.indicadores ? 1 : 0);
         }
         UpdateIcon(it, scale);
-        if (g_s.onda && b.waveA > 0 && it.kind != Kind::Tray) {
+        if (g_s.onda && b.waveA > 0 && !it.still) {
             // As much crest as this icon needs to stay inside the glass.
             const double tall = mt.iconNear + g_s.tamanho * fit * s.mag + CrestMargin() * std::min(1.0, b.waveA) - mt.pillFar;
             const double side = std::max(0.0, std::abs(center - b.wavePos) - s.size * fit * s.mag * 0.1);
@@ -2953,6 +3158,399 @@ bool Tick(Bar& b, double dt) {
     return busy;
 }
 
+////////////////////////////////////////////////////////////////////////////////
+// An edge for each monitor. Windows has one setting, the main monitor's here:
+// the others' taskbars follow it until the dock is taken elsewhere on one of
+// them, which is kept under the monitor's own name. Inside, each of them has its
+// place, and its own object with the settings that its buttons are laid out by.
+
+constexpr WCHAR kEdges[] = VITRA_KEY L"\\Edges";
+using GetTrayWindow_t = HWND(WINAPI*)(void*);
+GetTrayWindow_t CSecondaryTray_GetTrayWindow;
+using SetStuckPlace_t = void(WINAPI*)(void*, DWORD);
+SetStuckPlace_t SetStuckPlace_Original;
+using LoadSecondary_t = HRESULT(WINAPI*)(void*);
+LoadSecondary_t LoadSecondary_Original;
+using Location_t = int(WINAPI*)(void*);
+Location_t Location_Original;
+using TellChanged_t = void(WINAPI*)(void*, void* const*, void* const*);
+TellChanged_t TellChanged;
+void* PutSize;
+
+bool EachItsEdge() {
+    return CSecondaryTray_GetTrayWindow && SetStuckPlace_Original && LoadSecondary_Original && Location_Original && TellChanged && PutSize;
+}
+
+std::wstring MonitorKey(HMONITOR m) {
+    MONITORINFOEX mi{};
+    mi.cbSize = sizeof(mi);
+    DISPLAY_DEVICE dd{sizeof(dd)};
+    if (!GetMonitorInfo(m, &mi)) return {};
+    return EnumDisplayDevices(mi.szDevice, 0, &dd, EDD_GET_DEVICE_INTERFACE_NAME) && *dd.DeviceID ? dd.DeviceID : mi.szDevice;
+}
+
+// The edge chosen for this one alone (-1: Windows').
+int OwnEdge(const Bar& b) {
+    if (b.primary || Off() || !EachItsEdge()) return -1;
+    const DWORD e = ReadDword(kEdges, MonitorKey(b.mon).c_str(), 99);
+    return e <= ABE_BOTTOM ? (int)e : -1;
+}
+
+void KeepEdge(const Bar& b, int edge) {
+    DWORD d = edge;
+    RegSetKeyValue(HKEY_CURRENT_USER, kEdges, MonitorKey(b.mon).c_str(), REG_DWORD, &d, sizeof(d));
+}
+
+// Its object: kept by its window, with the part that has GetTrayWindow.
+void* OwnOf(HWND wnd) {
+    if (!CSecondaryTray_GetTrayWindow) return nullptr;
+    auto p = (void**)GetWindowLongPtr(wnd, 0);
+    MEMORY_BASIC_INFORMATION mbi;
+    if (!p || !VirtualQuery(p, &mbi, sizeof(mbi)) || mbi.State != MEM_COMMIT || mbi.Protect & (PAGE_NOACCESS | PAGE_GUARD)) return nullptr;
+    HMODULE m = GetModuleHandle(L"taskbar.dll");
+    for (int i = 0; i < 12; i++) {
+        HMODULE of = nullptr;
+        if (!p[i] || !GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT, (PCWSTR)p[i], &of) || of != m) continue;
+        auto vt = (void**)p[i];
+        for (int k = 0; k < 24; k++) if (vt[k] == (void*)CSecondaryTray_GetTrayWindow && CSecondaryTray_GetTrayWindow(&p[i]) == wnd) return &p[i];
+    }
+    return nullptr;
+}
+void FindOwn(Bar& b) { if (!b.own && !b.primary && EachItsEdge()) b.own = OwnOf(b.wnd); }
+
+bool IsBar(HWND h, bool* primary);
+HMONITOR HomeOf(HWND wnd) {
+    bool primary = false;
+    if (!IsBar(wnd, &primary)) return nullptr;
+    if (primary) return MonitorFromPoint({0, 0}, MONITOR_DEFAULTTOPRIMARY);
+    Bar* b = FindBar(wnd);
+    auto own = (BYTE*)(b && b->own ? b->own : OwnOf(wnd));
+    if (!own) return nullptr;
+    // (Next to its window, in the object.)
+    HMONITOR m = *(HMONITOR*)(own + 0x28);
+    MONITORINFO mi{sizeof(mi)};
+    return m && GetMonitorInfo(m, &mi) ? m : nullptr;
+}
+
+// Its buttons are laid out again for the edge it has now. The object tells who
+// listens to it; where that is comes from Windows' own code that does it.
+void TellSettings(Bar& b) {
+    if (!b.settings) return;
+    static const auto [toObject, toEvent] = [] {
+        std::pair<int, int> at{0, 0};
+        auto c = (const BYTE*)PutSize;
+        for (int i = 0; i < 0x60; i++) {
+            if (!at.first && c[i] == 0x4C && c[i + 1] == 0x8D && c[i + 2] == 0x41) at.first = -(signed char)c[i + 3];
+            if (!at.second && c[i] == 0x48 && c[i + 1] == 0x8D && c[i + 2] == 0x99) at.second = *(const int*)(c + i + 3);
+        }
+        return at;
+    }();
+    if (toObject <= 0 || toObject > 0x80 || toEvent <= 0 || toEvent > 0x400) return;
+    void* sender = (BYTE*)b.settings + toObject;
+    void* none = nullptr;
+    TellChanged((BYTE*)b.settings + toEvent, &sender, &none);
+}
+
+// (On the taskbar's thread, and not from inside its own code.)
+void TakeTo(Bar& b, int edge) {
+    if (b.primary) {
+        // The others stay where they are.
+        if (EachItsEdge()) for (auto& o : g_bars) if (!o.primary && OwnEdge(o) < 0) KeepEdge(o, o.edge);
+        return PutTaskbarAt(edge);
+    }
+    if (!EachItsEdge()) return PutTaskbarAt(edge);
+    FindOwn(b);
+    if (!b.own) return;
+    KeepEdge(b, edge);
+    SetStuckPlace_Original(b.own, edge);
+    TellSettings(b);
+}
+
+void WINAPI SetStuckPlace_Hook(void* self, DWORD place) {
+    if (Bar* b = FindBar(CSecondaryTray_GetTrayWindow(self))) {
+        b->own = self;
+        if (const int own = OwnEdge(*b); own >= 0) place = own;
+    }
+    SetStuckPlace_Original(self, place);
+}
+
+// Read again, Windows' setting would take it back there.
+thread_local int g_readAs = -1;
+HRESULT WINAPI LoadSecondary_Hook(void* self) {
+    for (auto& b : g_bars) if (b.own && (BYTE*)b.own >= (BYTE*)self && (BYTE*)b.own < (BYTE*)self + 12 * sizeof(void*)) g_readAs = OwnEdge(b);
+    const HRESULT hr = LoadSecondary_Original(self);
+    g_readAs = -1;
+    return hr;
+}
+using RegGetValueW_t = decltype(&RegGetValueW);
+RegGetValueW_t RegGetValueW_Original;
+LSTATUS WINAPI RegGetValueW_Hook(HKEY key, LPCWSTR sub, LPCWSTR value, DWORD flags, LPDWORD type, PVOID data, LPDWORD size) {
+    const LSTATUS r = RegGetValueW_Original(key, sub, value, flags, type, data, size);
+    if (g_readAs >= 0 && !r && data && value && !wcscmp(value, L"TaskbarLocation")) *(DWORD*)data = g_readAs;
+    return r;
+}
+
+int WINAPI Location_Hook(void* self) {
+    static const DWORD thread = GetWindowThreadProcessId(PrimaryBar(), nullptr);
+    if (!Off() && GetCurrentThreadId() == thread) for (auto& b : g_bars) {
+        if (b.primary || !b.site) continue;
+        if (b.settings != self) {
+            if (b.settings) continue;
+            // (It keeps who it belongs to among its first members.)
+            bool its = false;
+            for (int i = 0x40; i <= 0xC0; i += 8) its |= *(void**)((BYTE*)self + i) == b.site;
+            if (!its) continue;
+            b.settings = self;
+        }
+        if (const int own = OwnEdge(b); own >= 0) return own;
+        break;
+    }
+    return Location_Original(self);
+}
+
+////////////////////////////////////////////////////////////////////////////////
+// The line of a hidden dock.
+
+constexpr WCHAR kLineClass[] = L"VitraDockLine";
+constexpr UINT_PTR kLineOpen = 1;
+constexpr UINT_PTR kHideTimer = 2, kUnhideTimer = 3;
+void StartRendering();
+
+// A game, a video: nothing over them.
+bool ScreenTaken(const Bar& b) {
+    const RECT s = ScreenOf(b);
+    HWND h = WindowFromPoint({(s.left + s.right) / 2, (s.top + s.bottom) / 2});
+    h = h ? GetAncestor(h, GA_ROOT) : nullptr;
+    RECT w;
+    if (!h || !GetWindowRect(h, &w) || IsZoomed(h)) return false;
+    WCHAR cls[32] = L"";
+    GetClassName(h, cls, ARRAYSIZE(cls));
+    if (!wcscmp(cls, L"Progman") || !wcscmp(cls, L"WorkerW") || !wcscmp(cls, L"XamlExplorerHostIslandWindow")) return false;
+    return w.left <= s.left && w.top <= s.top && w.right >= s.right && w.bottom >= s.bottom;
+}
+
+bool LineWanted(const Bar& b) {
+    RECT w;
+    return g_s.risco && b.visible && !g_s.permanente && !IsRectEmpty(&b.pill) && GetWindowRect(b.wnd, &w) &&
+           WindowHidden(b, w) && !ScreenTaken(b);
+}
+
+int NearestEdge(const RECT& s, POINT p) {
+    const LONG d[] = {p.x - s.left, p.y - s.top, s.right - p.x, s.bottom - p.y};  // in ABE_'s order
+    return (int)(std::min_element(d, d + 4) - d);
+}
+
+void DrawLine(Bar& b) {
+    Line& l = b.line;
+    const double sc = Scale(b), show = l.show;
+    // Around it, unseen, room for the mouse.
+    const bool upright = l.h > l.w;
+    const double grip = 8 * sc, wide = 24 * sc;
+    const double hw = std::max(l.w, upright ? grip : l.w + wide) / 2, hh = std::max(l.h, upright ? l.h + wide : grip) / 2;
+    RECT r{(LONG)std::floor(l.x - hw), (LONG)std::floor(l.y - hh), (LONG)std::ceil(l.x + hw), (LONG)std::ceil(l.y + hh)};
+    MONITORINFO mi{sizeof(mi)};
+    if (GetMonitorInfo(l.mon ? l.mon : b.mon, &mi)) IntersectRect(&r, &r, &mi.rcMonitor);
+    const int look = (int)(show * 255) | (int)(l.held * 255) << 8 | (int)(l.hover * 255) << 16;
+    if (EqualRect(&r, &l.drawn) && look == l.look && !l.moved) return;
+    l.drawn = r;
+    l.look = look;
+    const int W = r.right - r.left, H = r.bottom - r.top;
+    if (W <= 0 || H <= 0) return;
+    BITMAPINFO bi{{sizeof(BITMAPINFOHEADER), W, -H, 1, 32, BI_RGB}};
+    void* bits = nullptr;
+    HDC dc = CreateCompatibleDC(nullptr);
+    HBITMAP bmp = CreateDIBSection(dc, &bi, DIB_RGB_COLORS, &bits, nullptr, 0);
+    if (bmp) {
+        const bool takes = l.wanted || l.hold || l.armed;
+        const double rad = std::min(l.w, l.h) / 2, ex = l.w / 2 - rad, ey = l.h / 2 - rad;
+        for (int y = 0; y < H; y++) for (int x = 0; x < W; x++) {
+            const double px = std::abs(r.left + x + 0.5 - l.x) - ex, py = std::abs(r.top + y + 0.5 - l.y) - ey;
+            const double d = std::hypot(std::max(px, 0.0), std::max(py, 0.0)) + std::min(std::max(px, py), 0.0) - rad;
+            const double in = std::clamp(0.5 - d, 0.0, 1.0), rim = in * std::clamp(1.5 + d, 0.0, 1.0);
+            // The island's own gray, seen over dark and light, and its bright rim.
+            const double a = in * (0.74 + 0.14 * l.held), k = 0.55 + 0.2 * l.hover + 0.35 * l.held;
+            const double ra = 0.3 * rim, A = (a + ra * (1 - a)) * show, C = (std::min(k, 1.0) * a * (1 - ra) + ra) * show;
+            const BYTE al = (BYTE)std::max(takes ? 1.0 : 0.0, std::round(A * 255)), co = (BYTE)std::min<double>(al, std::round(C * 255));
+            ((DWORD*)bits)[y * W + x] = al << 24 | co << 16 | co << 8 | co;
+        }
+        HGDIOBJ old = SelectObject(dc, bmp);
+        POINT at{r.left, r.top}, zero{};
+        SIZE size{W, H};
+        BLENDFUNCTION bf{AC_SRC_OVER, 0, 255, AC_SRC_ALPHA};
+        UpdateLayeredWindow(l.wnd, nullptr, &at, &size, dc, &zero, 0, &bf, ULW_ALPHA);
+        SelectObject(dc, old);
+        DeleteObject(bmp);
+    }
+    DeleteDC(dc);
+}
+
+bool LineTick(Bar& b, double dt) {
+    Line& l = b.line;
+    l.wanted = LineWanted(b);
+    if (!l.wanted && !l.armed && !l.hold && !l.asked && l.show <= 0) {
+        if (l.wnd && IsWindowVisible(l.wnd)) ShowWindow(l.wnd, SW_HIDE);
+        l.placed = false;
+        return false;
+    }
+    if (!l.wnd) {
+        l.wnd = CreateWindowEx(WS_EX_LAYERED | WS_EX_TOPMOST | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE, kLineClass, L"", WS_POPUP,
+                               0, 0, 1, 1, nullptr, nullptr, g_module, b.wnd);
+        if (!l.wnd) return false;
+    }
+    const double sc = Scale(b);
+    POINT pt;
+    GetCursorPos(&pt);
+    RECT w, s = ScreenOf(b);
+    GetWindowRect(b.wnd, &w);
+    int edge = b.edge;
+    double along = Vertical(b) ? w.top + (b.pill.top + b.pill.bottom) / 2.0 : w.left + (b.pill.left + b.pill.right) / 2.0;
+    if (l.moved) {
+        l.mon = b.mon;  // (each monitor has its own)
+        pt = {std::clamp(pt.x, s.left, s.right - 1), std::clamp(pt.y, s.top, s.bottom - 1)};
+        MONITORINFO mi{sizeof(mi)};
+        GetMonitorInfo(l.mon, &mi);
+        s = mi.rcMonitor;
+        const int near_ = NearestEdge(s, pt);
+        // Not back and forth at the corners.
+        auto away = [&](int e) { return e == ABE_LEFT ? pt.x - s.left : e == ABE_TOP ? pt.y - s.top : e == ABE_RIGHT ? s.right - pt.x : s.bottom - pt.y; };
+        if (l.to < 0 || away(near_) + 40 * sc < away(l.to)) l.to = near_;
+        edge = l.to;
+        const double room = 70 * sc;
+        along = edge == ABE_LEFT || edge == ABE_RIGHT ? std::clamp<double>(pt.y, s.top + room, s.bottom - room)
+                                                     : std::clamp<double>(pt.x, s.left + room, s.right - room);
+    } else if (l.asked) {
+        if (b.edge == l.to) {  // there: it opens where it was left
+            l.asked = 0;
+            l.to = l.before = -1;
+            PostMessage(b.wnd, WM_TIMER, kUnhideTimer, 0);
+        } else if (GetTickCount64() - l.asked > 2500) {  // a Windows that keeps it at the bottom
+            PostMessage(b.wnd, g_msgEdge, l.before, 0);
+            l.asked = 0;
+            l.to = l.before = -1;
+        } else {
+            edge = l.to;
+            along = edge == ABE_LEFT || edge == ABE_RIGHT ? (s.top + s.bottom) / 2.0 : (s.left + s.right) / 2.0;
+        }
+    }
+    const bool upright = edge == ABE_LEFT || edge == ABE_RIGHT;
+    // The mouse on it.
+    const double reach = (upright ? l.h : l.w) / 2 + 12 * sc;
+    const double off = edge == ABE_LEFT ? pt.x - s.left : edge == ABE_TOP ? pt.y - s.top : edge == ABE_RIGHT ? s.right - 1 - pt.x : s.bottom - 1 - pt.y;
+    const bool over = off >= 0 && off < 8 * sc && std::abs((upright ? pt.y : pt.x) - along) < reach;
+    if (l.hold && !l.armed && (!over || !g_s.risco)) l.hold = false;
+    const double goShow = l.wanted || l.moved || l.asked ? 1 : 0, goHover = over || l.armed ? 1 : 0, goHeld = l.moved || l.asked ? 1 : 0;
+    bool busy = l.moved || l.asked || l.hold;
+    auto near1 = [&](double& v, double goal, double speed, double small) {
+        v += (goal - v) * (1 - std::exp(-dt * speed));
+        if (std::abs(goal - v) < small) v = goal; else busy = true;
+    };
+    near1(l.show, goShow, goShow ? 9 : 16, 0.01);
+    near1(l.hover, goHover, 18, 0.01);
+    near1(l.held, goHeld, 18, 0.01);
+    const double length = (72 + 24 * l.hover + 40 * l.held) * sc, thick = (5 + 3 * l.hover) * sc;
+    const double tw = upright ? thick : length, th = upright ? length : thick;
+    const double tx = upright ? (edge == ABE_LEFT ? s.left + thick / 2 : s.right - thick / 2) : along;
+    const double ty = upright ? along : (edge == ABE_TOP ? s.top + thick / 2 : s.bottom - thick / 2);
+    if (!l.placed || !(l.moved || l.asked || l.held > 0)) {
+        l.x = tx; l.y = ty; l.w = tw; l.h = th;
+        l.placed = true;
+    } else {
+        near1(l.x, tx, 24, 0.2); near1(l.y, ty, 24, 0.2); near1(l.w, tw, 24, 0.2); near1(l.h, th, 24, 0.2);
+    }
+    if (!l.moved && !l.asked && l.held <= 0) l.mon = nullptr;
+    DrawLine(b);
+    if (!IsWindowVisible(l.wnd)) SetWindowPos(l.wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_SHOWWINDOW);
+    return busy;
+}
+
+// A press on the edge that wasn't a drag belongs to what is under the line.
+void PassClick(Line& l) {
+    l.hold = l.wanted = false;
+    ShowWindow(l.wnd, SW_HIDE);
+    const bool swapped = GetSystemMetrics(SM_SWAPBUTTON);
+    INPUT in[2]{};
+    in[0].type = in[1].type = INPUT_MOUSE;
+    in[0].mi.dwFlags = swapped ? MOUSEEVENTF_RIGHTDOWN : MOUSEEVENTF_LEFTDOWN;
+    in[1].mi.dwFlags = swapped ? MOUSEEVENTF_RIGHTUP : MOUSEEVENTF_LEFTUP;
+    SendInput(2, in, sizeof(INPUT));
+}
+
+LRESULT CALLBACK LineProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
+    if (msg == WM_NCCREATE) SetWindowLongPtr(wnd, GWLP_USERDATA, (LONG_PTR)((CREATESTRUCT*)lp)->lpCreateParams);
+    Bar* b = FindBar((HWND)GetWindowLongPtr(wnd, GWLP_USERDATA));
+    if (!b || b->line.wnd != wnd) return DefWindowProc(wnd, msg, wp, lp);
+    Line& l = b->line;
+    switch (msg) {
+        case WM_MOUSEACTIVATE: return MA_NOACTIVATE;
+        case WM_SETCURSOR:
+            SetCursor(LoadCursor(nullptr, l.moved ? IDC_SIZEALL : IDC_ARROW));
+            return TRUE;
+        case WM_MOUSEMOVE: {
+            StartRendering();
+            POINT pt;
+            GetCursorPos(&pt);
+            if (!l.armed) {
+                // It covers the edge, where the taskbar feels the mouse.
+                if (l.wanted && !l.hold) { l.hold = true; SetTimer(wnd, kLineOpen, g_s.atrasoMostrar, nullptr); }
+            } else if (!l.moved && std::hypot(pt.x - l.from.x, pt.y - l.from.y) > 6 * Scale(*b)) {
+                l.moved = true;
+                l.to = b->edge;
+                b->hovering = false;
+                SetCursor(LoadCursor(nullptr, IDC_SIZEALL));
+                ClipBar(*b);
+            }
+            return 0;
+        }
+        case WM_TIMER:
+            KillTimer(wnd, wp);
+            if (wp == kLineOpen && l.hold && !l.armed) PostMessage(b->wnd, WM_TIMER, kUnhideTimer, 0);
+            return 0;
+        case WM_LBUTTONDOWN:
+            l.armed = true;
+            l.moved = false;
+            GetCursorPos(&l.from);
+            SetCapture(wnd);
+            StartRendering();
+            return 0;
+        case WM_LBUTTONUP: {
+            const bool armed = std::exchange(l.armed, false), moved = std::exchange(l.moved, false);
+            const int to = l.to;
+            if (moved && to >= 0 && to != b->edge) {
+                l.before = b->edge;
+                l.asked = GetTickCount64();
+            } else l.to = -1;
+            ReleaseCapture();
+            l.hold = false;
+            ClipBar(*b);
+            StartRendering();
+            RECT w;
+            GetWindowRect(b->wnd, &w);
+            if (l.asked) PostMessage(b->wnd, g_msgEdge, to, 0);
+            else if (armed && !moved && !WindowHidden(*b, w)) PassClick(l);
+            else if (armed) PostMessage(b->wnd, WM_TIMER, kUnhideTimer, 0);
+            return 0;
+        }
+        case WM_RBUTTONDOWN: l.hold = false; return 0;
+        case WM_CAPTURECHANGED:
+            if (l.armed) {  // taken away: it goes back
+                l.armed = l.moved = l.hold = false;
+                l.to = -1;
+                ClipBar(*b);
+                StartRendering();
+            }
+            return 0;
+    }
+    return DefWindowProc(wnd, msg, wp, lp);
+}
+
+void LineClass(bool on) {
+    WNDCLASS wc{};
+    wc.lpfnWndProc = LineProc;
+    wc.hInstance = g_module;
+    wc.lpszClassName = kLineClass;
+    if (on) RegisterClass(&wc); else UnregisterClass(kLineClass, g_module);
+}
+
 void OnRendering(wf::IInspectable const&, wf::IInspectable const&) {
     LARGE_INTEGER now, f;
     QueryPerformanceCounter(&now);
@@ -2960,7 +3558,7 @@ void OnRendering(wf::IInspectable const&, wf::IInspectable const&) {
     const double dt = std::clamp((double)(now.QuadPart - g_lastTick.QuadPart) / f.QuadPart, 0.001, 0.05);
     g_lastTick = now;
     bool busy = false;
-    for (auto& b : g_bars) Safely(L"Frame", [&] { busy |= Tick(b, dt); });
+    for (auto& b : g_bars) Safely(L"Frame", [&] { busy |= Tick(b, dt); busy |= LineTick(b, dt); });
     if (!busy) g_rendering.revoke();
 }
 
@@ -3019,6 +3617,12 @@ bool Attach(Bar& b) {
     if (!rep || !panel) return false;
     b.frame = frame;
     b.root = root;
+    if (!b.primary) {
+        b.settings = nullptr;
+        b.site = BandSite(b.wnd, false);
+        FindOwn(b);
+        if (const int own = OwnEdge(b); own >= 0) PostMessage(b.wnd, g_msgEdge, own, 0);
+    }
     b.repeater = rep;
     b.tray = nullptr;
     AlignFrame(b, frame);
@@ -3065,6 +3669,7 @@ bool IsBar(HWND h, bool* primary) {
 // Finds new taskbars and those whose XAML was replaced (taskbar's thread).
 void Sync() {
     if (Off()) return;
+    LineClass(true);  // (Nothing where it is there already.)
     for (auto i = g_bars.begin(); i != g_bars.end();) {
         if (!IsWindow(i->wnd)) { Detach(*i); i = g_bars.erase(i); } else ++i;
     }
@@ -3109,11 +3714,11 @@ void ReapplyAll() {
 // paint: nothing paints them here, and the desktop would show as a line. So
 // the taskbar isn't registered as such: they use the whole screen, and it is
 // still above them, unseen, feeling the mouse. It hides as before.
-bool HiddenBarAt(HWND wnd, UINT message, UINT edge, BOOL on) {
+bool HiddenBarAt(HWND wnd, HMONITOR monitor, UINT message, UINT edge, BOOL on) {
     APPBARDATA data{sizeof(data), wnd};
     data.uEdge = edge;
     MONITORINFO mi{sizeof(mi)};
-    GetMonitorInfo(MonitorFromWindow(wnd, MONITOR_DEFAULTTONEAREST), &mi);
+    GetMonitorInfo(monitor, &mi);
     data.rc = mi.rcMonitor;
     data.lParam = on;
     return SHAppBarMessage(message, &data) == (message == ABM_GETAUTOHIDEBAREX ? (UINT_PTR)wnd : TRUE);
@@ -3122,9 +3727,14 @@ bool HiddenBarAt(HWND wnd, UINT message, UINT edge, BOOL on) {
 bool g_registering;
 void RegisterHiddenBar(const Bar& b, bool on) {
     g_registering = true;
-    for (UINT edge = ABE_LEFT; edge <= ABE_BOTTOM; edge++)
-        if (on ? edge == (UINT)b.edge && AutoHideOn() : HiddenBarAt(b.wnd, ABM_GETAUTOHIDEBAREX, edge, FALSE))
-            HiddenBarAt(b.wnd, ABM_SETAUTOHIDEBAREX, edge, on);
+    // (Hidden past an edge, Windows may have it on the next monitor, whose own
+    // taskbar would be refused that edge, with a message: taken from them all.)
+    std::vector<HMONITOR> all;
+    EnumDisplayMonitors(nullptr, nullptr, [](HMONITOR m, HDC, LPRECT, LPARAM to) -> BOOL { ((std::vector<HMONITOR>*)to)->push_back(m); return TRUE; }, (LPARAM)&all);
+    for (HMONITOR m : all)
+        for (UINT edge = ABE_LEFT; edge <= ABE_BOTTOM; edge++)
+            if (on ? m == b.mon && edge == (UINT)b.edge && AutoHideOn() : HiddenBarAt(b.wnd, m, ABM_GETAUTOHIDEBAREX, edge, FALSE))
+                HiddenBarAt(b.wnd, m, ABM_SETAUTOHIDEBAREX, edge, on);
     g_registering = false;
 }
 
@@ -3140,6 +3750,11 @@ bool RegistersHiddenBar(const COPYDATASTRUCT* data) {
 }
 
 LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
+    if (msg == g_msgEdge) {
+        if (wp == 99 && !Off()) for (auto& o : g_bars) if (const int own = OwnEdge(o); own >= 0) Safely(L"Edge", [&] { TakeTo(o, own); });
+        if (Bar* it = FindBar(wnd); it && !Off() && wp <= ABE_BOTTOM) Safely(L"Edge", [&] { TakeTo(*it, (int)wp); });
+        return 0;
+    }
     if (msg == g_msgApply) {
         Safely(L"Apply", [&] {
             Sync();
@@ -3163,6 +3778,7 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             RegisterHiddenBar(b, true);
         }
         g_bars.clear();
+        LineClass(false);
         g_icons.clear();
         g_iconsAsked.clear();
         return 0;
@@ -3193,6 +3809,13 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
                         RECT w;
                         if (turn % 5 == 0 || !GetWindowRect(x.wnd, &w) || !WindowHidden(x, w)) x.dirty = draw = true;
                         CheckBar(x);
+                        draw |= LineWanted(x) != x.line.wanted;
+                        if (GetWindowRect(x.wnd, &w) && WindowHidden(x, w)) x.arrived = false;
+                        // Come to another edge, Windows' main taskbar waits for the mouse to pass
+                        // before it hides. Asked to; it says no while in use.
+                        if (POINT pt; turn % 2 == 0 && x.wnd == PrimaryBar() && x.arrived && AutoHideOn() && !g_s.permanente && !x.line.asked &&
+                            GetWindowRect(x.wnd, &w) && !WindowHidden(x, w) && GetCursorPos(&pt) && !PtInRect(&w, pt))
+                            PostMessage(x.wnd, WM_TIMER, kHideTimer, 0);
                         // (Registering again is refused as it happens: see WM_COPYDATA.)
                         if (changed || turn < 5 || turn % 10 == 0) RegisterHiddenBar(x, false);
                     }
@@ -3209,9 +3832,10 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
             if (b) {
                 // The taskbar undoes movements that it didn't ask for: this mod's
                 // don't go through it.
-                if (g_ownMove) return 0;
+                if (g_ownMove) { Stay(*b, (WINDOWPOS*)lp); return 0; }
                 LRESULT r = g_regrow ? 0 : DefSubclassProc(wnd, msg, wp, lp);
                 OnPosChanging(*b, (WINDOWPOS*)lp);
+                Stay(*b, (WINDOWPOS*)lp);
                 return r;
             }
             break;
@@ -3253,11 +3877,11 @@ LRESULT CALLBACK BarProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp, DWORD_PTR) {
 ////////////////////////////////////////////////////////////////////////////////
 // Showing and hiding.
 
-constexpr UINT_PTR kHideTimer = 2, kUnhideTimer = 3;
 
 void Slide(Bar& b, RECT to, int ms, bool show) {
     RECT from;
     GetWindowRect(b.wnd, &from);
+    Unheld(b, &from);
     static int depth;
     if (EqualRect(&from, &to)) return;
     if (depth || ms <= 0) ms = 0;
@@ -3291,6 +3915,7 @@ void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mo
     if (MONITORINFO mi{sizeof(mi)}; mon && GetMonitorInfo(mon, &mi)) b->mon = mon;
     Log(L"Slide %p show=%d animate=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
     if (show) b->dirty = true;
+    if (show && b->turned) b->turned = false, b->renewSearch = true;
     if (animate) {
         Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);
     }
@@ -3322,6 +3947,33 @@ void WINAPI InitModelAndHost_Hook(void* self, void* model) {
     Safely(L"New taskbar", [] { Sync(); });
 }
 
+// Newer Windows hide the taskbar at the bottom only: on another edge it stays,
+// and pushes the windows aside. The rest of Windows' code hides it anywhere, as
+// it always did; what stops it is one switch, seen as off while the dock is on.
+using OnlyAtBottom_t = bool(WINAPI*)(void*);
+OnlyAtBottom_t OnlyAtBottom_Original;
+bool WINAPI OnlyAtBottom_Hook(void* self) {
+    return Off() ? OnlyAtBottom_Original(self) : false;
+}
+
+// Windows looks at it as the taskbar changes edge: there and back, for one that
+// was on another edge already.
+void LookAtEdgeAgain() {
+    const DWORD edge = ReadDword(kAdvanced, L"TaskbarLocation", ABE_BOTTOM);
+    HWND h = PrimaryBar();
+    // (The other monitors' own edges come and go with the dock too.)
+    DWORD own = 0;
+    HKEY key;
+    if (!RegOpenKeyEx(HKEY_CURRENT_USER, kEdges, 0, KEY_READ, &key)) {
+        RegQueryInfoKey(key, nullptr, nullptr, nullptr, nullptr, nullptr, nullptr, &own, nullptr, nullptr, nullptr, nullptr);
+        RegCloseKey(key);
+    }
+    if (!h || edge > ABE_BOTTOM || (edge == ABE_BOTTOM && !own)) return;
+    DWORD_PTR done;
+    for (DWORD e : {(DWORD)(edge == ABE_BOTTOM ? ABE_TOP : ABE_BOTTOM), edge}) SendMessageTimeout(h, kTaskbarSetting, kSettingLocation, e, SMTO_ABORTIFHUNG, 3000, &done);
+    if (own && !Off()) SendMessageTimeout(h, g_msgEdge, 99, 0, SMTO_ABORTIFHUNG, 3000, &done);
+}
+
 ////////////////////////////////////////////////////////////////////////////////
 // Windhawk.
 
@@ -3339,6 +3991,13 @@ bool HookSymbolsAll() {
         {{LR"(public: virtual void __cdecl TrayUI::StartTaskbar(void))"}, &StartTaskbar_Original, StartTaskbar_Hook},
         {{LR"(public: virtual void __cdecl CSecondaryTray::InitModelAndHost(struct winrt::WindowsUdk::UI::Shell::TaskbarModel))"}, &InitModelAndHost_Original, InitModelAndHost_Hook},
         {{LR"(public: virtual void __cdecl TrayUI::SlideWindow(struct HWND__ *,struct tagRECT const *,struct HMONITOR__ *,bool,bool))"}, &SlideWindow_Original, SlideWindow_Hook},
+        {{LR"(public: bool __cdecl wil::details::FeatureImpl<struct __WilFeatureTraits_Feature_61970341>::__private_IsEnabled(void))"}, &OnlyAtBottom_Original, OnlyAtBottom_Hook, true},
+        {{LR"(public: virtual struct HWND__ * __cdecl CSecondaryTray::GetTrayWindow(void))"}, &CSecondaryTray_GetTrayWindow, nullptr, true},
+        {{LR"(public: virtual void __cdecl CSecondaryTray::SetStuckPlace(unsigned long))"}, &SetStuckPlace_Original, SetStuckPlace_Hook, true},
+        {{LR"(private: long __cdecl CSecondaryTray::_LoadSettings(void))"}, &LoadSecondary_Original, LoadSecondary_Hook, true},
+        {{LR"(public: enum winrt::WindowsUdk::UI::Shell::TaskbarLocation __cdecl winrt::WindowsUdk::UI::Shell::implementation::TaskbarSettings::Location(void))"}, &Location_Original, Location_Hook, true},
+        {{LR"(public: void __cdecl winrt::event<struct winrt::Windows::Foundation::TypedEventHandler<struct winrt::WindowsUdk::UI::Shell::TaskbarSettings,struct winrt::Windows::Foundation::IInspectable> >::operator()<struct winrt::WindowsUdk::UI::Shell::TaskbarSettings,std::nullptr_t>(struct winrt::WindowsUdk::UI::Shell::TaskbarSettings const &,std::nullptr_t const &))"}, &TellChanged, nullptr, true},
+        {{LR"(public: virtual int __cdecl winrt::impl::produce<struct winrt::WindowsUdk::UI::Shell::implementation::TaskbarSettings,struct winrt::WindowsUdk::UI::Shell::ITaskbarSettings>::put_Size(int))"}, &PutSize, nullptr, true},
     };
     return WindhawkUtils::HookSymbols(m, h, ARRAYSIZE(h));
 }
@@ -3373,12 +4032,51 @@ UINT_PTR WINAPI SHAppBarMessage_Hook(DWORD message, PAPPBARDATA data) {
     return answer & ~ABS_AUTOHIDE;
 }
 
+// Windows' settings say that hiding needs the taskbar at the bottom. It hides on
+// every edge: the note, which belongs to the bar made for touch, goes away while
+// the dock is on. The page asks each option what it shows by name.
+constexpr GUID kSettingItem{0x40C037CC, 0xD8BF, 0x489E, {0x86, 0x97, 0xD6, 0x6B, 0xAA, 0x32, 0x21, 0xBF}};
+constexpr int kGetValueAt = 13;
+using GetValue_t = HRESULT(WINAPI*)(void*, HSTRING, IInspectable**);
+GetValue_t GetValue_Original;
+HRESULT WINAPI GetValue_Hook(void* self, HSTRING name, IInspectable** value) {
+    PCWSTR n = WindowsGetStringRawBuffer(name, nullptr);
+    std::wstring on;
+    if (value && (!wcscmp(n, L"IsInfoBarOpen") || !wcscmp(n, L"IsInfoBarApplicable")) && !(UserValue(L"enabled", &on) && on == L"0")) {
+        *value = (IInspectable*)winrt::detach_abi(winrt::box_value(false));
+        return S_OK;
+    }
+    return GetValue_Original(self, name, value);
+}
+
+using GetSetting_t = HRESULT(WINAPI*)(HSTRING, IUnknown**, HSTRING, void*);
+GetSetting_t GetSetting_Original;
+HRESULT WINAPI GetSetting_Hook(HSTRING id, IUnknown** item, HSTRING a, void* b) {
+    const HRESULT hr = GetSetting_Original(id, item, a, b);
+    static std::atomic<bool> once;
+    if (SUCCEEDED(hr) && item && *item && !wcscmp(WindowsGetStringRawBuffer(id, nullptr), L"SystemSettings_DesktopTaskbar_ExpandableTaskbar")) {
+        winrt::com_ptr<IUnknown> it;
+        if (SUCCEEDED((*item)->QueryInterface(kSettingItem, it.put_void())) && !once.exchange(true)) {
+            WindhawkUtils::SetFunctionHook((GetValue_t)(*(void***)it.get())[kGetValueAt], GetValue_Hook, &GetValue_Original);
+            Wh_ApplyHookOperations();
+        }
+    }
+    return hr;
+}
+
+BOOL InSettings() {
+    HMODULE m = LoadLibraryEx(L"SettingsHandlers_DesktopTaskbar.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    auto get = m ? (GetSetting_t)GetProcAddress(m, "GetSetting") : nullptr;
+    return get && WindhawkUtils::SetFunctionHook(get, GetSetting_Hook, &GetSetting_Original);
+}
+
 BOOL Wh_ModInit() {
     WCHAR path[MAX_PATH]{};
     GetModuleFileName(nullptr, path, MAX_PATH);
     PCWSTR name = wcsrchr(path, L'\\');
     if (_wcsicmp(name ? name + 1 : path, L"explorer.exe")) {
         g_guest = true;
+        if (!_wcsicmp(name ? name + 1 : path, L"SystemSettings.exe")) return InSettings();
         // Only the process with the windows.
         if (wcsstr(GetCommandLine(), L"--type=")) return FALSE;
         WindhawkUtils::SetFunctionHook(SHAppBarMessage, SHAppBarMessage_Hook, &SHAppBarMessage_Original);
@@ -3390,6 +4088,8 @@ BOOL Wh_ModInit() {
         return FALSE;
     }
     WindhawkUtils::SetFunctionHook(SetTimer, SetTimer_Hook, &SetTimer_Original);
+    auto get = (RegGetValueW_t)GetProcAddress(GetModuleHandle(L"kernelbase.dll"), "RegGetValueW");
+    if (get) WindhawkUtils::SetFunctionHook(get, RegGetValueW_Hook, &RegGetValueW_Original);
     return TRUE;
 }
 
@@ -3400,6 +4100,7 @@ void Wh_ModAfterInit() {
         if (!Off()) {
             SendMessage(h, g_msgApply, 1, 0);
             ApplyNativeSettings();
+            if (OnlyAtBottom_Original) LookAtEdgeAgain();
         }
     }
     g_watchStop = CreateEvent(nullptr, TRUE, FALSE, nullptr);
@@ -3412,10 +4113,17 @@ void SettingsChanged() {
     std::lock_guard lock(one);
     HWND h = PrimaryBar();
     if (!h) return;
+    const bool was = !Off();
     SendMessage(h, g_msgLoad, 0, 0);
-    if (g_unloading || !g_s.ligado) return;
+    const bool again = was == Off() && OnlyAtBottom_Original;
+    if (g_unloading || !g_s.ligado) {
+        GiveClockBack();
+        if (again) LookAtEdgeAgain();
+        return;
+    }
     ApplyNativeSettings();
     SendMessage(h, g_msgApply, 1, 0);
+    if (again) LookAtEdgeAgain();
 }
 
 void TryAgain() {
@@ -3439,6 +4147,7 @@ void Wh_ModUninit() {
     CloseHandle(g_watchStop);
     HWND h = PrimaryBar();
     g_unloading = true;
+    GiveClockBack();
     if (h) {
         std::vector<HWND> bars;
         for (HWND s = nullptr; (s = FindWindowEx(nullptr, s, L"Shell_SecondaryTrayWnd", nullptr));) bars.push_back(s);
@@ -3446,6 +4155,7 @@ void Wh_ModUninit() {
         SendMessage(h, g_msgRemove, 0, 0);
         for (HWND w : bars) WindhawkUtils::RemoveWindowSubclassFromAnyThread(w, BarProc);
     }
+    if (OnlyAtBottom_Original) LookAtEdgeAgain();
     for (int i = 0; i < 300 && g_iconThreads > 0; i++) Sleep(10);
     if (g_shared) {
         g_shared->count = 0;

@@ -296,10 +296,10 @@ namespace Vitra.Setup
             var paused = (Where.Value("Paused") as string[]) ?? new string[0];
             if (keep) Kept(true);
             Mods.Off(Mods.Ids, true); Thread.Sleep(4000);
-            foreach (var id in Mods.Ids) Mods.Remove(id);
+            foreach (var id in Mods.Ids) { Mods.Remove(id); if (!keep) Mods.Forget(id); }
             Mods.Off(paused, false);
             Progress.Say(60, "Removing Vitra", "Removendo o Vitra");
-            if (windhawk && Windhawk.Ours) { Progress.Say(70, "Removing Windhawk", "Removendo o Windhawk"); Windhawk.Remove(); }
+            if (windhawk && Windhawk.Ours) { Progress.Say(70, "Removing Windhawk", "Removendo o Windhawk"); Windhawk.Remove(!keep); }
             Tasks.Delete(); Unregister();
             if (!keep) using (var m = Windhawk.Machine()) m.DeleteSubKeyTree(Where.Key, false);
             Progress.Say(100, "Vitra was removed", "O Vitra foi removido", "done");

@@ -1,0 +1,12 @@
+name=Matchstick
+name:pt-BR=Fósforo
+hint=A lit match, and a flame that keeps you company while you wait
+hint:pt-BR=Um fósforo aceso e uma chama que acompanha a espera
+main=ff4d2a
+edge=391626
+glow=ffbc46
+left=fire
+right=sparks
+trail=fire
+author=Vitra
+license=GPL-3.0

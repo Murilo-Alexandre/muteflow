@@ -28,6 +28,8 @@ Copy-Item "$root\presets\*.vitra" "$bin\presets" -Force
 if (Test-Path "$bin\cursors") { Remove-Item "$bin\cursors" -Recurse -Force }
 New-Item -ItemType Directory "$bin\cursors" | Out-Null
 Get-ChildItem "$repo\community\cursors" -Directory | Copy-Item -Destination "$bin\cursors" -Recurse
+if (Test-Path "$bin\collections") { Remove-Item "$bin\collections" -Recurse -Force }
+Copy-Item "$root\cursors" "$bin\collections" -Recurse
 
 # The options that the center shows are the ones in each mod.
 $utf8 = New-Object Text.UTF8Encoding $false

@@ -119,12 +119,13 @@ namespace Vitra.Setup
         {
             var sp = new StackPanel();
             sp.Children.Add(Say(Lang.T("Remove Vitra? The taskbar, the windows, the cursors and the sound outputs go back to being Windows' own.", "Remover o Vitra? A barra de tarefas, as janelas, os cursores e as saídas de som voltam a ser as do Windows."), 13.5, Soft, 14));
-            var keep = Pick(Lang.T("Keep my settings", "Manter minhas configurações"), Lang.T("Profiles, imported cursors and options, for the next time", "Perfis, cursores importados e opções, para a próxima vez"), true);
-            var all = new List<Choice> { keep }; Choice hawk = null;
+            var every = Pick(Lang.T("Remove everything, without a trace", "Remover tudo, sem deixar vestígios"), Lang.T("Also deletes the settings, the profiles and the imported cursors, and gives back the Windows options that Vitra changed. It can't be undone. Off, they are kept for the next time",
+                "Também apaga as configurações, os perfis e os cursores importados, e devolve as opções do Windows que o Vitra mudou. Não dá para desfazer. Desligado, ficam guardados para a próxima vez"), false);
+            var all = new List<Choice> { every }; Choice hawk = null;
             if (Windhawk.Ours) all.Add(hawk = Pick(Lang.T("Remove Windhawk too", "Remover também o Windhawk"), Lang.T("Vitra installed it, and no other mod uses it", "O Vitra o instalou, e nenhum outro mod o usa"), true));
             sp.Children.Add(Box(all));
             sp.Children.Add(Buttons(CentralWindow.Push(Lang.T("Cancel", "Cancelar"), Close), CentralWindow.Push(Lang.T("Remove", "Remover"), () =>
-                Work(Lang.T("Removing", "Removendo"), step => Flow.Uninstall(keep.On, hawk != null && hawk.On, step), Lang.T("Vitra was removed", "O Vitra foi removido"), Lang.T("Windows is as it was before.", "O Windows está como era antes."), AskRemove), true)));
+                Work(Lang.T("Removing", "Removendo"), step => Flow.Uninstall(!every.On, hawk != null && (hawk.On || every.On), step), Lang.T("Vitra was removed", "O Vitra foi removido"), Lang.T("Windows is as it was before.", "O Windows está como era antes."), AskRemove), true)));
             Show(sp);
         }
 

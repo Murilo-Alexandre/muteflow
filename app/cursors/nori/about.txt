@@ -1,0 +1,12 @@
+name=Abyss • Nori
+name:pt-BR=Abismo • Nori
+hint=Nori, the little manta ray, swims through every state
+hint:pt-BR=Nori, a pequena arraia, nada por todos os estados
+main=5fc8ff
+edge=092351
+glow=ffe791
+left=bubbles
+right=splash
+trail=bubbles
+author=Vitra
+license=GPL-3.0
