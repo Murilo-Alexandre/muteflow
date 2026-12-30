@@ -116,14 +116,19 @@ own = ''.join(f'  - line.{k}: {d}\n    $name: {q(en)}\n    $name:pt-BR: {q(pt)}\
     ('corners', 100, 'Roundness (%)', 'Arredondamento (%)', '0 100 1', ('0: square corners; 100: round ends', '0: cantos retos; 100: pontas redondas')),
     ('color', '""', 'Color', 'Cor', None, ('Hexadecimal, such as 2F6BFF. Empty: a light gray, seen over dark and light', 'Hexadecimal, como 2F6BFF. Vazio: um cinza claro, visível sobre o escuro e o claro'))))
 seen = [x for g in groups.values() for x in g if x.startswith('  - islandLineOpacity:')]
-for g in groups.values(): g[:] = [x for x in g if x not in seen]
+opens = [x for g in groups.values() for x in g if x.startswith('  - islandLineClick:')]
+for g in groups.values(): g[:] = [x for x in g if x not in seen + opens]
+opens = opens[0]
+for a, b in (('"Opens the line"', '"Opens the island"'), ('"Abre a linha"', '"Como a ilha abre"'), ('"With the mouse"', '"Passing the mouse over the line"'), ('"With a click"', '"Clicking the line"'), ('"Com o mouse"', '"Ao passar o mouse na listra"'), ('"Com um clique"', '"Ao clicar na listra"')):
+    assert opens.count(a) == 1, a
+    opens = opens.replace(a, b)
 seen = seen[0].replace('"Line opacity"', '"Opacity (%)"')
 seen = seen.replace('0 100 10', '0 100 1')
 seen = re.sub(r'\$name:pt-BR: .*', '$name:pt-BR: "Opacidade (%)"', seen)
 top = ['kSectionGlass', 'kSectionStyle', 'kSectionHide', 'kSectionColors', 'kSectionShape', 'kSectionLook', 'kSectionPlace']
 out = ''
 for sec in top + [n for n in names if n not in top]:
-    if sec == 'kSectionStyle': out += f'- Line:\n{own}{seen}  $name: "Line of the hidden island"\n  $name:pt-BR: "Listra da ilha oculta"\n'
+    if sec == 'kSectionStyle': out += f'- Line:\n{opens}{own}{seen}  $name: "Line of the hidden island"\n  $name:pt-BR: "Listra da ilha oculta"\n'
     if sec not in groups: continue
     t = titles[names.index(sec)]
     out += f'- {sec[8:]}:\n' + ''.join(groups[sec]) + (adj if sec == 'kSectionGlass' else '') + f'  $name: {q(t[0].split(" (")[0].split(":")[0])}\n  $name:pt-BR: {q(t[1].split(" (")[0].split(":")[0])}\n'

@@ -77,6 +77,15 @@
   $name: "Glass"
   $name:pt-BR: "Vidro"
 - Line:
+  - islandLineClick: 0
+    $name: "Opens the island"
+    $name:pt-BR: "Como a ilha abre"
+    $options:
+    - 0: "Passing the mouse over the line"
+    - 1: "Clicking the line"
+    $options:pt-BR:
+    - 0: "Ao passar o mouse na listra"
+    - 1: "Ao clicar na listra"
   - line.length: 10
     $name: "Length (%)"
     $name:pt-BR: "Comprimento (%)"
@@ -217,15 +226,6 @@
     - 1: "30 s"
     - 2: "2 min"
     - 3: "10 min"
-  - islandLineClick: 0
-    $name: "Opens the line"
-    $name:pt-BR: "Abre a linha"
-    $options:
-    - 0: "With the mouse"
-    - 1: "With a click"
-    $options:pt-BR:
-    - 0: "Com o mouse"
-    - 1: "Com um clique"
   - islandActivationWidth: 120
     $name: "Area that brings it back"
     $name:pt-BR: "Área que traz de volta"
