@@ -17,7 +17,7 @@
 
 ## See it
 
-### Dock
+### Taskbar
 Your real taskbar, floating in glass. A wave rises under the mouse and carries the icons.
 
 <p align="center"><img src="docs/media/dock.gif" width="720" alt="The dock's wave following the mouse"></p>
@@ -46,10 +46,12 @@ Switches, options, ready looks and profiles, in eleven languages. Changes apply 
 
 | Part | What it does |
 |---|---|
-| **Dock** | The taskbar as a floating dock: glass, magnification and a liquid wave |
-| **Island** | Clock, control center, media, notifications, tray and network at the top of the screen |
+| **Taskbar** | A floating dock, islands or a whole bar: ready themes, and its shape, material, icons and animation as you like |
+| **Dynamic island** | Clock, control center, media, notifications, tray and network at the top of the screen |
 | **Window animations** | Opening, closing, minimizing, restoring, maximizing and switching |
-| **Window glass** | Blur, acrylic, Mica or a tint, with rules for each app |
+| **Start menu** | Ready themes, such as Rosé Pine and liquid glass, and its color, glass, corners and border |
+| **Notification center** | The same for the notifications, the calendar and the quick settings |
+| **Window material** | Blur, acrylic, Mica or a tint, with rules for each app |
 | **Cursors** | Collections, click effects and trails |
 | **MuteFlow** | A floating button that turns audio outputs on and off |
 | **Player** | What plays now, in any app. With your Spotify account: queue, playlists and search |
@@ -104,7 +106,7 @@ Everything is reviewed before it enters. Start with [CONTRIBUTING](CONTRIBUTING.
 ## Credits
 Vitra was created and is maintained by **[Murilo Alexandre](https://github.com/Murilo-Alexandre)**.
 
-It stands on the work of others: the island is a modified version of *Mac Island & Dock*, by caliberda. The animations derive from *Windows Animations*, by ReDrag, and the glass from *Translucent Windows*, by Undisputed00x. The dock uses code from *Windows 11 Taskbar Styler*, by m417z. It all runs on *Windhawk*, by Ramen Software. The full list, with licenses, is in [CREDITS](CREDITS.md).
+It stands on the work of others: the island is a modified version of *Mac Island & Dock*, by caliberda. The animations derive from *Windows Animations*, by ReDrag, and the glass from *Translucent Windows*, by Undisputed00x. The Start menu, the Notification center and part of the taskbar come from the *Windows 11 Stylers*, by m417z, with themes by the community. It all runs on *Windhawk*, by Ramen Software. The full list, with licenses, is in [CREDITS](CREDITS.md).
 
 Much of the code was written with an AI assistant (Claude, by Anthropic), directed, reviewed and tested by Murilo on a real computer.
 

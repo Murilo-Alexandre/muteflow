@@ -34,6 +34,9 @@ There is no `develop`. What waits for the next version is in `main`, and people 
 
 ## Test
 ```powershell
+powershell -STA -File app\tests\layouts.ps1    # every option has its place in the app
+powershell -STA -File app\tests\hits.ps1       # everything clickable answers in all of its area
+python tools\nothing-lost.py                    # nothing that a released version had is missing
 powershell -STA -File app\tests\store.ps1      # options, profiles and presets
 powershell -STA -File app\tests\import.ps1     # cursors from files
 powershell -STA -File app\tests\spotify.ps1    # the player, with a pretend server

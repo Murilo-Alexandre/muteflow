@@ -2,7 +2,7 @@ name=macOS classic
 name:pt-BR=macOS clássico
 description=Large magnification, no wave, black island and the Genie
 description:pt-BR=Ampliação grande, sem onda, ilha preta e o efeito Gênio
-defaults=2
+defaults=3
 [Dock]
 enabled=1
 appearance.background=glass

@@ -2,7 +2,7 @@ name=Performance
 name:pt-BR=Desempenho
 description=Solid colors and short animations, for modest computers and the battery
 description:pt-BR=Cores sólidas e animações curtas, para computadores modestos e bateria
-defaults=2
+defaults=3
 [Dock]
 enabled=1
 appearance.background=solid

@@ -2,7 +2,7 @@ name=Original
 name:pt-BR=Original
 description=The looks the modules were born with: the island in black, without glass, and its simple player
 description:pt-BR=O visual com que os módulos nasceram: a ilha preta, sem vidro, e o player simples
-defaults=2
+defaults=3
 [Island]
 islandLiquidGlass=0
 islandGlassLight=0

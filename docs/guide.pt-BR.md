@@ -45,7 +45,7 @@ O Vitra confere sozinho se cada parte está funcionando e tenta consertar a que 
 
 ## Compatibilidade
 - Desligue o *Mouse Cursor Themes*, ou outro mod que troque os cursores, enquanto os do Vitra estiverem ligados.
-- Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* ou *Taskbar Dock Animation*.
+- Não habilite a versão original de uma parte junto com a do Vitra: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows*, *Windows 11 Start Menu Styler*, *Windows 11 Notification Center Styler* ou *Taskbar Dock Animation*.
 - Os temas do Taskbar Styler funcionam com o fundo da dock em *Deixar com o Windows ou com um tema do Taskbar Styler*.
 - Com o *Windows 11 File Explorer Styler* carregado, o Vitra Vidro não mexe no Explorador de Arquivos: só um dos dois pode mudar as barras dele.
 - O vidro dentro do Explorador precisa do modo escuro. Configurações e Calculadora mostram uma cor lisa enquanto a janela está inativa, como o Windows faz.

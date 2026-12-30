@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Dock
 // @description     Turns the native Windows 11 taskbar into a floating glass dock: one continuous background that follows the icons, macOS-like magnification without clipping, and options kept in sync with Windows
 // @description:pt-BR Transforma a barra de tarefas nativa do Windows 11 em uma dock flutuante de vidro: fundo contínuo que acompanha os ícones, ampliação estilo macOS sem recortes e opções sincronizadas com o Windows
-// @version         1.3.0
+// @version         1.4.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         explorer.exe
@@ -87,6 +87,11 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
 // ==WindhawkModSettings==
 /*
 - appearance:
+  - style: ""
+    $name: Style
+    $name:pt-BR: Estilo
+    $description: "The style chosen in Vitra's app. It only says where the other options came from"
+    $description:pt-BR: "O estilo escolhido no app do Vitra. Só diz de onde vieram as outras opções"
   - background: liquid
     $name: Background
     $name:pt-BR: Fundo
@@ -102,11 +107,34 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     - transparent: Transparente
     - solid: Cor sólida
     - native: Deixar com o Windows ou com um tema do Taskbar Styler
+  - shape: together
+    $name: Pieces
+    $name:pt-BR: Peças
+    $description: "One piece, or cut into several"
+    $description:pt-BR: "Uma peça só, ou cortada em várias"
+    $options:
+    - together: One piece
+    - groups: In groups
+    - pieces: One for each icon
+    $options:pt-BR:
+    - together: Uma peça só
+    - groups: Em grupos
+    - pieces: Uma para cada ícone
+  - gap: 6
+    $name: Space between the pieces
+    $name:pt-BR: Espaço entre as peças
+    $description: "From 0 to 30"
+    $description:pt-BR: "De 0 a 30"
   - color: ""
     $name: Background colour
     $name:pt-BR: Cor do fundo
     $description: "Hexadecimal, such as 1F1F1F. Empty: follows Windows' light or dark mode"
     $description:pt-BR: "Hexadecimal, como 1F1F1F. Vazio: acompanha o modo claro ou escuro do Windows"
+  - color2: ""
+    $name: Second colour
+    $name:pt-BR: Segunda cor
+    $description: "The background goes from the first colour, at the top, to this one. Empty: a single colour"
+    $description:pt-BR: "O fundo vai da primeira cor, no alto, até esta. Vazio: uma cor só"
   - opacity: 70
     $name: Colour opacity (%)
     $name:pt-BR: Opacidade da cor (%)
@@ -169,6 +197,35 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   - plate: true
     $name: Highlight behind the icon (active app and hover)
     $name:pt-BR: Realce atrás do ícone (aplicativo ativo e mouse em cima)
+  - tile: none
+    $name: Tile behind each icon
+    $name:pt-BR: Azulejo atrás de cada ícone
+    $options:
+    - none: None
+    - solid: Solid color
+    - glass: Glass
+    $options:pt-BR:
+    - none: Nenhum
+    - solid: Cor sólida
+    - glass: Vidro
+  - tileColor: ""
+    $name: Color of the tile
+    $name:pt-BR: Cor do azulejo
+    $description: "Hexadecimal. Empty: follows Windows' light or dark mode"
+    $description:pt-BR: "Hexadecimal. Vazio: acompanha o modo claro ou escuro do Windows"
+  - tileOpacity: 60
+    $name: Opacity of the tile (%)
+    $name:pt-BR: Opacidade do azulejo (%)
+  - tileCorners: 40
+    $name: Rounded corners of the tile (%)
+    $name:pt-BR: Cantos arredondados do azulejo (%)
+    $description: "0: square; 100: round"
+    $description:pt-BR: "0: quadrado; 100: redondo"
+  - tileSize: 7
+    $name: Room of the tile around the icon
+    $name:pt-BR: Folga do azulejo em volta do ícone
+    $description: "From 0 to 16"
+    $description:pt-BR: "De 0 a 16"
   $name: Icons
   $name:pt-BR: Ícones
 - elements:
@@ -221,12 +278,78 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   - indicators: true
     $name: Running indicators
     $name:pt-BR: Indicadores de aplicativos em execução
+  - mark: windows
+    $name: Style of the indicator
+    $name:pt-BR: Estilo do indicador
+    $description: "How the open apps are marked"
+    $description:pt-BR: "Como os aplicativos abertos são marcados"
+    $options:
+    - windows: Windows' own
+    - dot: Dot
+    - line: Line
+    - wide: Wide line
+    - top: Line above
+    - outline: Outline
+    - fill: Filled
+    $options:pt-BR:
+    - windows: Do Windows
+    - dot: Ponto
+    - line: Traço
+    - wide: Traço largo
+    - top: Traço em cima
+    - outline: Contorno
+    - fill: Preenchido
+  - markSize: 100
+    $name: Size of the indicator (%)
+    $name:pt-BR: Tamanho do indicador (%)
+    $description: "From 50 to 250"
+    $description:pt-BR: "De 50 a 250"
+  - markColor: ""
+    $name: Color of the indicator
+    $name:pt-BR: Cor do indicador
+    $description: "Of the app in use. Empty: Windows' accent color"
+    $description:pt-BR: "Do aplicativo em uso. Vazio: a cor de destaque do Windows"
+  - othersColor: ""
+    $name: Color of the others
+    $name:pt-BR: Cor dos outros
+    $description: "Of the other open apps. Empty: a soft gray"
+    $description:pt-BR: "Dos outros aplicativos abertos. Vazio: um cinza suave"
   $name: Apps and elements
   $name:pt-BR: Aplicativos e elementos
 - animation:
   - enabled: true
     $name: Magnify icons on hover
     $name:pt-BR: Ampliar ícones ao passar o mouse
+  - motion: zoom
+    $name: What the icons do
+    $name:pt-BR: O que os ícones fazem
+    $options:
+    - zoom: Grow
+    - lift: Jump, at the same size
+    - fan: Open like a fan
+    $options:pt-BR:
+    - zoom: Crescem
+    - lift: Saltam, no mesmo tamanho
+    - fan: Abrem em leque
+  - light: 0
+    $name: Light that follows the mouse (%)
+    $name:pt-BR: Luz que acompanha o mouse (%)
+    $description: "From 0 to 100"
+    $description:pt-BR: "De 0 a 100"
+  - breathe: false
+    $name: The icon under the mouse breathes
+    $name:pt-BR: O ícone sob o mouse respira
+  - launch: none
+    $name: When an app opens
+    $name:pt-BR: Quando um aplicativo abre
+    $options:
+    - none: Nothing
+    - bounce: Its icon bounces
+    - pulse: Its icon pulses
+    $options:pt-BR:
+    - none: Nada
+    - bounce: O ícone quica
+    - pulse: O ícone pulsa
   - scale: 160
     $name: Maximum magnification (%)
     $name:pt-BR: Ampliação máxima (%)
@@ -291,10 +414,10 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   $name:pt-BR: Onda de vidro líquido
 - line:
   - open: mouse
-    $name: Opens the dock
-    $name:pt-BR: Como a dock abre
-    $description: "With a click, passing the mouse by the edge no longer brings the dock. Needs the thin line on, in Behavior"
-    $description:pt-BR: "Com um clique, passar o mouse na borda deixa de trazer a dock. Precisa da listra ligada, em Comportamento"
+    $name: Opens the taskbar
+    $name:pt-BR: Como a barra abre
+    $description: "With a click, passing the mouse by the edge no longer brings the taskbar. Needs the thin line on"
+    $description:pt-BR: "Com um clique, passar o mouse na borda deixa de trazer a barra. Precisa da listra ligada"
     $options:
     - mouse: Passing the mouse over the line
     - click: Clicking the line
@@ -304,8 +427,8 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   - length: 10
     $name: Length (%)
     $name:pt-BR: Comprimento (%)
-    $description: "From 0 to 100. 0: a dot; 100: as long as the open dock"
-    $description:pt-BR: "De 0 a 100. 0: um pontinho; 100: o tamanho da dock aberta"
+    $description: "From 0 to 100. 0: a dot; 100: as long as the open bar"
+    $description:pt-BR: "De 0 a 100. 0: um pontinho; 100: o tamanho da barra aberta"
   - thickness: 5
     $name: Thickness (px)
     $name:pt-BR: Grossura (px)
@@ -326,8 +449,8 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     $name:pt-BR: Opacidade (%)
     $description: From 0 to 100. Less is more see-through
     $description:pt-BR: De 0 a 100. Quanto menos, mais transparente
-  $name: Line of the hidden dock
-  $name:pt-BR: Listra da dock oculta
+  $name: Line of the hidden bar
+  $name:pt-BR: Listra da barra oculta
 - behavior:
   - hiding: windows
     $name: Hiding
@@ -345,8 +468,8 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   - line: true
     $name: Thin line while hidden
     $name:pt-BR: Listra enquanto oculta
-    $description: "Shows where the dock is. Drag it to another edge of the screen to take the dock there"
-    $description:pt-BR: "Mostra onde a dock está. Arraste para outra borda da tela para levar a dock até lá"
+    $description: "Shows where the taskbar is. Drag it to another edge of the screen to take the taskbar there"
+    $description:pt-BR: "Mostra onde a barra está. Arraste para outra borda da tela para levar a barra até lá"
   - showDelay: 50
     $name: Delay before showing (ms)
     $name:pt-BR: Espera para aparecer (ms)
@@ -390,8 +513,8 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     - start: Início (esquerda ou topo)
     - end: Fim (direita ou embaixo)
   - clickThrough: true
-    $name: The empty area beside the dock lets clicks through
-    $name:pt-BR: A área vazia ao lado da dock deixa o clique passar
+    $name: The empty area beside the taskbar lets clicks through
+    $name:pt-BR: A área vazia ao lado da barra deixa o clique passar
   $name: Behaviour
   $name:pt-BR: Comportamento
 - windows:
@@ -493,11 +616,11 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
         $options:
         - hide: Hide these apps
         - only: Show only these apps
-        - noBar: Don't show the dock on this monitor
+        - noBar: Don't show the taskbar on this monitor
         $options:pt-BR:
         - hide: Ocultar estes aplicativos
         - only: Mostrar somente estes aplicativos
-        - noBar: Não mostrar a dock neste monitor
+        - noBar: Não mostrar a barra neste monitor
       - apps: ""
         $name: Apps
         $name:pt-BR: Aplicativos
@@ -1359,10 +1482,18 @@ struct AppRule {
 struct Settings {
     std::wstring fundo;
     bool ligado;
-    std::optional<Color> cor, corBorda;
+    std::optional<Color> cor, cor2, corBorda;
     double opacidade, desfoque, saturacao, cantos, altura, margemInterna,
         distanciaBorda, larguraMinima;
-    bool borda, brilho;
+    bool borda, brilho, salto, leque, respira;
+    int corte;                  // 0 one piece, 1 in groups, 2 one for each icon
+    double folga;
+    int azulejo;                // 0 none, 1 solid, 2 glass
+    std::optional<Color> corAzulejo, corMarca, corMarcaOutros;
+    double opacidadeAzulejo, cantosAzulejo, folgaAzulejo;
+    int marca;                  // 0 Windows' own; see Mark
+    double tamanhoMarca, luz;
+    int abertura;               // 0 nothing, 1 bounce, 2 pulse
     double tamanho, espaco;
     bool altaResolucao, realce;
     bool risco, riscoClique;
@@ -1413,6 +1544,7 @@ void LoadSettings() {
     Settings s{};
     s.fundo = StrSetting(L"appearance.background");
     s.cor = ParseColor(StrSetting(L"appearance.color"));
+    s.cor2 = ParseColor(StrSetting(L"appearance.color2"));
     s.corBorda = ParseColor(StrSetting(L"appearance.borderColor"));
 #ifdef DEV_LOG
     std::wstring dev;
@@ -1443,6 +1575,26 @@ void LoadSettings() {
     s.indicadores = CfgInt(L"elements.indicators");
     s.ampliar = CfgInt(L"animation.enabled");
     s.ampliacao = NumSetting(L"animation.scale", 100, 250) / 100;
+    s.salto = StrSetting(L"animation.motion") == L"lift";
+    s.leque = StrSetting(L"animation.motion") == L"fan";
+    s.respira = CfgInt(L"animation.breathe");
+    s.luz = NumSetting(L"animation.light", 0, 100) / 100;
+    const std::wstring abertura = StrSetting(L"animation.launch"), corte = StrSetting(L"appearance.shape"),
+                       azulejo = StrSetting(L"icons.tile"), marca = StrSetting(L"elements.mark");
+    s.abertura = abertura == L"bounce" ? 1 : abertura == L"pulse" ? 2 : 0;
+    s.corte = corte == L"groups" ? 1 : corte == L"pieces" ? 2 : 0;
+    s.folga = NumSetting(L"appearance.gap", 0, 30);
+    s.azulejo = azulejo == L"solid" ? 1 : azulejo == L"glass" ? 2 : 0;
+    s.corAzulejo = ParseColor(StrSetting(L"icons.tileColor"));
+    s.opacidadeAzulejo = NumSetting(L"icons.tileOpacity", 0, 100) / 100;
+    s.cantosAzulejo = NumSetting(L"icons.tileCorners", 0, 100) / 100;
+    s.folgaAzulejo = NumSetting(L"icons.tileSize", 0, 16);
+    constexpr PCWSTR kMarks[] = {L"windows", L"dot", L"line", L"wide", L"top", L"outline", L"fill"};
+    s.marca = 0;
+    for (int i = 0; i < (int)ARRAYSIZE(kMarks); i++) if (marca == kMarks[i]) s.marca = i;
+    s.tamanhoMarca = NumSetting(L"elements.markSize", 50, 250) / 100;
+    s.corMarca = ParseColor(StrSetting(L"elements.markColor"));
+    s.corMarcaOutros = ParseColor(StrSetting(L"elements.othersColor"));
     s.raio = NumSetting(L"animation.radius", 20, 500);
     std::wstring curva = StrSetting(L"animation.curve");
     s.curva = curva == L"linear" ? 1 : curva == L"sharp" ? 2 : 0;
@@ -1767,8 +1919,15 @@ ID2D1Factory* D2D() {
 struct Shape {
     double start = 0, end = 0, nearC = 0, farC = 0, radius = 0;
     double pos = 0, amp = 0, sigma = 1;
+    struct Part {
+        double start, end, up;  // `up`: how much further from the edge than the rest
+    };
+    std::vector<Part> parts;    // none: a single piece
     bool operator==(const Shape& o) const {
         auto same = [](double a, double b) { return std::abs(a - b) < 0.04; };
+        if (!std::equal(parts.begin(), parts.end(), o.parts.begin(), o.parts.end(), [&](const Part& a, const Part& b) {
+                return same(a.start, b.start) && same(a.end, b.end) && same(a.up, b.up);
+            })) return false;
         return same(start, o.start) && same(end, o.end) && same(nearC, o.nearC) && same(farC, o.farC) &&
                same(radius, o.radius) && same(amp, o.amp) && same(sigma, o.sigma) &&
                (std::abs(amp) < 0.05 || same(pos, o.pos));
@@ -1779,16 +1938,21 @@ struct Shape {
 
 struct Glass {
     wuc::Compositor c{nullptr};
-    wuc::ContainerVisual box{nullptr};
-    wuc::SpriteVisual back{nullptr}, light{nullptr};
+    wuc::ContainerVisual root{nullptr};   // the glass, and over it the tiles and the indicators
+    wuc::ContainerVisual box{nullptr}, marks{nullptr};
+    wuc::SpriteVisual spot{nullptr};      // the light that follows the mouse
+    wuc::SpriteVisual back{nullptr}, tone{nullptr}, light{nullptr};
     wuc::ShapeVisual lines{nullptr};
     wuc::CompositionPathGeometry path{nullptr};
     wuc::CompositionPathGeometry inside{nullptr};  // up to the edge's line, for the highlights
     wf::Numerics::float2 at{};                     // origin of both, in the taskbar's frame
     std::vector<wuc::CompositionLinearGradientBrush> gradients;
+    wuc::CompositionLinearGradientBrush toneBrush{nullptr}, lightBrush{nullptr};  // of these, the ones with an origin of their own
     Shape now;
     bool drawn = false;
 };
+
+constexpr float kSpot = 90;  // reach of the light that follows the mouse
 
 wuc::CompositionBrush BackBrush(wuc::Compositor const& c, float blurAmount, float s, Color tint) {
     auto blur = winrt::make_self<GaussianBlurEffect>();
@@ -1822,6 +1986,7 @@ winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
     winrt::com_ptr<ID2D1PathGeometry> g;
     winrt::com_ptr<ID2D1GeometrySink> k;
     if (!d2d || FAILED(d2d->CreatePathGeometry(g.put())) || FAILED(g->Open(k.put()))) return nullptr;
+    k->SetFillMode(D2D1_FILL_MODE_WINDING);
     // Local coordinates: origin at the start of the glass and at its far limit
     // (or at the screen edge, for bars at the top or on the left).
     auto pt = [&](double m, double c) {
@@ -1833,32 +1998,37 @@ winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
             default: return D2D1::Point2F(-far_, a);
         }
     };
-    const double h = s.farC - s.nearC, w = s.end - s.start;
-    const double r = std::max(0.0, std::min({s.radius, h / 2, w / 2}));
-    const double q = r * 0.5523;
-    auto top = [&](double m) { return s.farC + s.Lift(m); };
-    auto curve = [&](D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_POINT_2F c) { k->AddBezier({a, b, c}); };
-    k->BeginFigure(pt(s.start + r, s.nearC), D2D1_FIGURE_BEGIN_FILLED);
-    curve(pt(s.start + r - q, s.nearC), pt(s.start, s.nearC + r - q), pt(s.start, s.nearC + r));
-    // End caps lean on the wave when it reaches them.
-    double m = s.start + r;
-    k->AddLine(pt(s.start, top(m) - r));
-    curve(pt(s.start, top(m) - r + q), pt(m - q, top(m) - q * s.Slope(m)), pt(m, top(m)));
-    const double last = s.end - r, from = std::clamp(s.pos - 3.6 * s.sigma, m, last), to = std::clamp(s.pos + 3.6 * s.sigma, m, last);
-    if (std::abs(s.amp) > 0.05 && to > from) {
-        if (from > m) k->AddLine(pt(from, top(from)));
-        const int n = std::max(4, (int)std::ceil((to - from) / std::max(4.0, s.sigma / 4)));
-        const double d = (to - from) / n;
-        for (int i = 0; i < n; i++) {
-            const double a = from + d * i, b = a + d;
-            curve(pt(a + d / 3, top(a) + s.Slope(a) * d / 3), pt(b - d / 3, top(b) - s.Slope(b) * d / 3), pt(b, top(b)));
+    auto figure = [&](double from1, double to1, double up) {
+        const double far1 = s.farC + up;
+        const double h = far1 - s.nearC, w = to1 - from1;
+        const double r = std::max(0.0, std::min({s.radius, h / 2, w / 2}));
+        const double q = r * 0.5523;
+        auto top = [&](double m) { return far1 + s.Lift(m); };
+        auto curve = [&](D2D1_POINT_2F a, D2D1_POINT_2F b, D2D1_POINT_2F c) { k->AddBezier({a, b, c}); };
+        k->BeginFigure(pt(from1 + r, s.nearC), D2D1_FIGURE_BEGIN_FILLED);
+        curve(pt(from1 + r - q, s.nearC), pt(from1, s.nearC + r - q), pt(from1, s.nearC + r));
+        // End caps lean on the wave when it reaches them.
+        double m = from1 + r;
+        k->AddLine(pt(from1, top(m) - r));
+        curve(pt(from1, top(m) - r + q), pt(m - q, top(m) - q * s.Slope(m)), pt(m, top(m)));
+        const double last = to1 - r, from = std::clamp(s.pos - 3.6 * s.sigma, m, last), to = std::clamp(s.pos + 3.6 * s.sigma, m, last);
+        if (std::abs(s.amp) > 0.05 && to > from) {
+            if (from > m) k->AddLine(pt(from, top(from)));
+            const int n = std::max(4, (int)std::ceil((to - from) / std::max(4.0, s.sigma / 4)));
+            const double d = (to - from) / n;
+            for (int i = 0; i < n; i++) {
+                const double a = from + d * i, b = a + d;
+                curve(pt(a + d / 3, top(a) + s.Slope(a) * d / 3), pt(b - d / 3, top(b) - s.Slope(b) * d / 3), pt(b, top(b)));
+            }
         }
-    }
-    k->AddLine(pt(last, top(last)));
-    curve(pt(last + q, top(last) + q * s.Slope(last)), pt(s.end, top(last) - r + q), pt(s.end, top(last) - r));
-    k->AddLine(pt(s.end, s.nearC + r));
-    curve(pt(s.end, s.nearC + r - q), pt(s.end - r + q, s.nearC), pt(s.end - r, s.nearC));
-    k->EndFigure(D2D1_FIGURE_END_CLOSED);
+        k->AddLine(pt(last, top(last)));
+        curve(pt(last + q, top(last) + q * s.Slope(last)), pt(to1, top(last) - r + q), pt(to1, top(last) - r));
+        k->AddLine(pt(to1, s.nearC + r));
+        curve(pt(to1, s.nearC + r - q), pt(to1 - r + q, s.nearC), pt(to1 - r, s.nearC));
+        k->EndFigure(D2D1_FIGURE_END_CLOSED);
+    };
+    if (s.parts.empty()) figure(s.start, s.end, 0);
+    for (auto& part : s.parts) figure(part.start, part.end, part.up);
     if (FAILED(k->Close())) return nullptr;
     return g;
 }
@@ -1894,6 +2064,18 @@ struct Item {
     bool placed = false, shown = true, seen = false;
     double pos = 0, mag = 1, presence = 0;
     double plateNow = -1;
+    // What is drawn with it: the tile behind, and the mark of an open app.
+    wuc::ContainerVisual tile{nullptr};
+    wuc::ShapeVisual mark{nullptr};
+    wuc::CompositionRoundedRectangleGeometry markShape{nullptr};
+    wuc::CompositionColorBrush markInk{nullptr};
+    wuc::CompositionSpriteShape markBody{nullptr};
+    VisualStateGroup states{nullptr};
+    int running = -1;          // -1: not looked at yet
+    double use = 0;            // 0 open, 1 in use
+    double opening = -1;       // seconds since it opened, while it moves
+    double turn = 0, over = 0; // in degrees; and how long the mouse has been on it
+    wf::Numerics::float3 tileAt{-1, -1, -1}, markAt{-1, -1, -1};
 };
 
 // What stays of the dock while it is hidden: a thin line on its edge, as the
@@ -1954,6 +2136,9 @@ struct Bar {
     mutable HMONITOR mon = nullptr;  // see ScreenOf
     int wrong = 0;  // checks in a row that found it out of place
     bool visible = true;
+    double age = 0;       // seconds of drawing since it was attached
+    bool lively = false;  // an icon goes past the dock by itself
+    double spot = 0, spotPos = 0;  // the light that follows the mouse
     std::vector<std::pair<const Item*, POINT>> told;  // see TellIcons
 };
 
@@ -2061,6 +2246,7 @@ Metrics GetMetrics() {
     m.iconNear = m.pillNear + (g_s.altura - g_s.tamanho) / 2;
     const double max = g_s.ampliar ? g_s.ampliacao : 1;
     m.top = std::max(m.pillFar, m.iconNear + g_s.tamanho * max + 6 * max);
+    if (g_s.abertura == 1) m.top = std::max(m.top, m.iconNear + g_s.tamanho * 1.55 + g_s.folgaAzulejo + 4);
     if (g_s.onda)  // room for the crest and for the bounce
         m.top = std::max(m.top, m.iconNear + g_s.tamanho * (1 + (max - 1) * (1 + 0.35 * g_s.ondaElastica)) + CrestMargin() + 1);
     return m;
@@ -2266,6 +2452,10 @@ void ResetItem(Item& it) {
                 if (p.clip) Hosting::ElementCompositionPreview::GetElementVisual(e).Clip(nullptr);
             }
         if (auto e = it.indicator.get()) e.ClearValue(UIElement::OpacityProperty());
+        for (auto v : {it.tile.try_as<wuc::Visual>(), it.mark.try_as<wuc::Visual>()})
+            if (v && v.Parent()) v.Parent().Children().Remove(v);
+        it.tile = nullptr;
+        it.mark = nullptr;
         if (it.implicitAnims)
             Hosting::ElementCompositionPreview::GetElementVisual(el).ImplicitAnimations(it.implicitAnims);
         if (auto img = it.image.get(); img && it.big && img.Source() == it.big && it.own)
@@ -2348,6 +2538,9 @@ void ReadItem(Item& it, FrameworkElement const& el) {
             }
         }
         it.indicator = ind;
+        if (!it.states)
+            for (auto const& group : VisualStateManager::GetVisualStateGroups(panel))
+                if (group.Name() == L"RunningIndicatorStates") it.states = group;
     } else if (auto p = FindDown(panel, nullptr, L"BackgroundElement", 3)) {
         addPlate(p);
     }
@@ -2448,6 +2641,14 @@ bool LightTheme() {
                      L"SystemUsesLightTheme", 0) != 0;
 }
 
+// (Asked at every frame: looked at once in a while.)
+bool LightNow() {
+    static ULONGLONG when;
+    static bool light;
+    if (const ULONGLONG t = GetTickCount64(); !when || t - when > 1000) when = t, light = LightTheme();
+    return light;
+}
+
 bool NativeBackground() { return g_s.fundo == L"native"; }
 
 // The background made by Windows, or by a Taskbar Styler theme.
@@ -2474,30 +2675,45 @@ wuc::CompositionLinearGradientBrush Gradient(Bar& b, std::initializer_list<std::
 void StyleGlass(Bar& b) {
     if (!b.host) return;
     ShowNative(b);
-    b.host.Visibility(NativeBackground() ? Visibility::Collapsed : Visibility::Visible);
+    b.host.Visibility(Visibility::Visible);
     Glass& g = b.glass;
     g = {};
     g.c = Hosting::ElementCompositionPreview::GetElementVisual(b.host).Compositor();
+    g.root = g.c.CreateContainerVisual();
     g.box = g.c.CreateContainerVisual();
+    g.marks = g.c.CreateContainerVisual();
+    g.root.Children().InsertAtTop(g.box);
+    g.root.Children().InsertAtTop(g.marks);
+    for (auto& it : b.items) it.tile = nullptr, it.mark = nullptr;
     g.path = g.c.CreatePathGeometry();
     g.inside = g.c.CreatePathGeometry();
     g.box.Clip(g.c.CreateGeometricClip(g.path));
 
     Color tint = g_s.cor.value_or(LightTheme() ? Color{255, 0xE6, 0xE6, 0xE6} : Color{255, 0x1F, 0x1F, 0x1F});
     double op = g_s.opacidade, blur = g_s.desfoque, sat = g_s.saturacao;
-    const bool liquid = g_s.fundo == L"liquid", clear = g_s.fundo == L"transparent";
+    const bool liquid = g_s.fundo == L"liquid", clear = g_s.fundo == L"transparent" || NativeBackground();
     if (liquid) {
         op *= 0.5;
-        blur = std::max(blur * 2.4, 8.0);
-        sat = std::max(sat, 1.5);
+        blur *= 2.4;
+        sat *= 1.5;
     }
     tint.A = (BYTE)std::lround(255 * op);
     if (!clear) {
         g.back = g.c.CreateSpriteVisual();
         g.back.RelativeSizeAdjustment({1, 1});
+        // (With two colours, the glass has none of its own, and they go over it.)
+        const Color tint2 = g_s.cor2 ? Color{tint.A, g_s.cor2->R, g_s.cor2->G, g_s.cor2->B} : tint;
+        const Color tint1 = tint;
+        if (g_s.cor2) tint.A = 0;
         g.back.Brush(g_s.fundo == L"solid" ? g.c.CreateColorBrush(tint).as<wuc::CompositionBrush>()
                                            : BackBrush(g.c, (float)blur, (float)sat, tint));
         g.box.Children().InsertAtTop(g.back);
+        if (g_s.cor2) {
+            g.tone = g.c.CreateSpriteVisual();
+            g.tone.RelativeSizeAdjustment({1, 1});
+            g.tone.Brush(g.toneBrush = Gradient(b, {{0, tint1}, {1, tint2}}));
+            g.box.Children().InsertAtTop(g.tone);
+        }
     }
     const Color white0{0, 255, 255, 255};
     auto white = [](int a) { return Color{(BYTE)a, 255, 255, 255}; };
@@ -2505,8 +2721,20 @@ void StyleGlass(Bar& b) {
     if (shine) {
         g.light = g.c.CreateSpriteVisual();
         g.light.RelativeSizeAdjustment({1, 1});
-        g.light.Brush(Gradient(b, {{0, white(0x34)}, {.4, white(0x0C)}, {.6, white0}, {.85, white0}, {1, white(0x12)}}));
+        g.light.Brush(g.lightBrush = Gradient(b, {{0, white(0x34)}, {.4, white(0x0C)}, {.6, white0}, {.85, white0}, {1, white(0x12)}}));
         g.box.Children().InsertAtTop(g.light);
+    }
+    if (g_s.luz > 0 && !clear) {
+        g.spot = g.c.CreateSpriteVisual();
+        g.spot.Size({kSpot * 2, kSpot * 2});
+        auto glow = g.c.CreateRadialGradientBrush();
+        const auto level = [](double a) { return Color{(BYTE)std::lround(a * 255 * g_s.luz), 255, 255, 255}; };
+        glow.ColorStops().Append(g.c.CreateColorGradientStop(0, level(.6)));
+        glow.ColorStops().Append(g.c.CreateColorGradientStop(.45f, level(.18)));
+        glow.ColorStops().Append(g.c.CreateColorGradientStop(1, level(0)));
+        g.spot.Brush(glow);
+        g.spot.Opacity(0);
+        g.box.Children().InsertAtTop(g.spot);
     }
     g.lines = g.c.CreateShapeVisual();
     g.lines.RelativeSizeAdjustment({1, 1});
@@ -2527,7 +2755,7 @@ void StyleGlass(Bar& b) {
         else line(1, Gradient(b, {{0, {0x50, 0x80, 0x80, 0x80}}, {.25, {0x30, 0x40, 0x40, 0x40}}, {1, {0x40, 0x80, 0x80, 0x80}}}));
     }
     g.box.Children().InsertAtTop(g.lines);
-    Hosting::ElementCompositionPreview::SetElementChildVisual(b.host, g.box);
+    Hosting::ElementCompositionPreview::SetElementChildVisual(b.host, g.root);
     b.dirty = true;
 }
 
@@ -2541,6 +2769,7 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
     Shape in = s;  // same origin, so it is measured from the same start
     const double line = std::min({1.0, (s.farC - s.nearC) / 4, (s.end - s.start) / 4});
     in.end -= 2 * line;
+    for (auto& part : in.parts) part.end -= 2 * line;
     in.pos -= line;
     in.nearC += line;
     in.farC -= line;
@@ -2548,7 +2777,9 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
     if (auto inner = Outline(in, b.edge)) g.inside.Path(wuc::CompositionPath(winrt::make<GeometrySource>(inner)));
     g.now = s;
     g.drawn = true;
-    const double tall = s.farC + std::max(0.0, s.amp) + 2, w = s.end - s.start;
+    double most = std::max(0.0, s.amp);
+    for (auto& part : s.parts) most = std::max(most, part.up);
+    const double tall = s.farC + most + 2, w = s.end - s.start;
     const bool vert = Vertical(b), farSide = b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT;
     // The path is measured from the screen edge: that is the origin of the box.
     wf::Numerics::float3 at{(float)s.start, (float)(farSide ? thick : 0), 0};
@@ -2561,7 +2792,7 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
     // Bars at the bottom or on the right grow towards negative coordinates.
     wf::Numerics::float3 back{};
     if (farSide) (vert ? back.x : back.y) = -(float)tall;
-    for (auto v : {g.back.try_as<wuc::Visual>(), g.light.try_as<wuc::Visual>()}) if (v) v.Offset(back);
+    for (auto v : {g.back.try_as<wuc::Visual>(), g.tone.try_as<wuc::Visual>(), g.light.try_as<wuc::Visual>()}) if (v) v.Offset(back);
     g.lines.Offset(back);
     g.lines.ViewBox(g.lines.ViewBox() ? g.lines.ViewBox() : g.c.CreateViewBox());
     g.lines.ViewBox().Offset({back.x, back.y});
@@ -2569,13 +2800,13 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
     g.lines.ViewBox().Stretch(wuc::CompositionStretch::None);
     g.lines.ViewBox().HorizontalAlignmentRatio(0);
     g.lines.ViewBox().VerticalAlignmentRatio(0);
-    const float f = (float)(s.farC + std::max(0.0, s.amp)), n = (float)s.nearC;
+    const float f = (float)(s.farC + most), n = (float)s.nearC;
     for (size_t i = 0; i < g.gradients.size(); i++) {
         auto& gr = g.gradients[i];
         // Light comes from above. The sheen has its own origin.
         float y0 = b.edge == ABE_BOTTOM ? -f : b.edge == ABE_TOP ? n : 0;
         float y1 = b.edge == ABE_BOTTOM ? -n : b.edge == ABE_TOP ? f : (float)w;
-        if (g.light && i == 0 && b.edge == ABE_BOTTOM) y0 += (float)tall, y1 += (float)tall;
+        if ((gr == g.lightBrush || gr == g.toneBrush) && b.edge == ABE_BOTTOM) y0 += (float)tall, y1 += (float)tall;
         gr.StartPoint({0, y0});
         gr.EndPoint({0, y1});
     }
@@ -2695,6 +2926,7 @@ void Stay(Bar& b, WINDOWPOS* p) {
 // room of the magnified icons; hidden or sliding, all but the extra room.
 void ClipBar(Bar& b) {
     if (Off()) return;
+    const bool roomy = b.hovering || b.lively;
     if (!b.visible || b.line.moved) return SetRegion(b, {});
     RECT w;
     GetWindowRect(b.wnd, &w);
@@ -2702,7 +2934,7 @@ void ClipBar(Bar& b) {
     RECT r{0, 0, cx, cy};
     const bool hidden = WindowHidden(b, w);
     if (hidden || IsRectEmpty(&b.pill) || !g_s.cliqueVazio || NativeBackground()) {
-        if (hidden || !b.hovering) {
+        if (hidden || !roomy) {
             const int cut = hidden ? b.hiddenPx : b.extra;
             if (b.edge == ABE_BOTTOM) r.top = std::min((int)cut, std::max(0, (int)b.pill.top));
             else if (b.edge == ABE_TOP) r.bottom = cy - b.extra;
@@ -2713,11 +2945,11 @@ void ClipBar(Bar& b) {
         const int m = (int)std::ceil(2 * Scale(b));
         RECT p = b.pill;
         InflateRect(&p, m, m);
-        if (b.edge == ABE_BOTTOM) { p.bottom = cy; if (b.hovering) p.top = 0; }
-        else if (b.edge == ABE_TOP) { p.top = 0; if (b.hovering) p.bottom = cy; }
-        else if (b.edge == ABE_LEFT) { p.left = 0; if (b.hovering) p.right = cx; }
-        else { p.right = cx; if (b.hovering) p.left = 0; }
-        if (b.hovering) {  // room for the icons at the ends
+        if (b.edge == ABE_BOTTOM) { p.bottom = cy; if (roomy) p.top = 0; }
+        else if (b.edge == ABE_TOP) { p.top = 0; if (roomy) p.bottom = cy; }
+        else if (b.edge == ABE_LEFT) { p.left = 0; if (roomy) p.right = cx; }
+        else { p.right = cx; if (roomy) p.left = 0; }
+        if (roomy) {  // room for the icons at the ends
             const int e = (int)std::ceil(g_s.tamanho * g_s.ampliacao * Scale(b));
             if (Vertical(b)) InflateRect(&p, 0, e); else InflateRect(&p, e, 0);
             // In steps, so that it doesn't change on every animation frame.
@@ -2928,6 +3160,137 @@ void TellIcons(Bar& b, std::vector<std::pair<const Item*, POINT>>&& now) {
     InterlockedIncrement(&g_shared->version);
 }
 
+// 0 closed, 1 open, 2 in use, 3 asking for attention.
+int StateOf(const Item& it) {
+    if (it.kind != Kind::App || !IsRunning(it)) return 0;
+    if (auto now = it.states ? it.states.CurrentState() : nullptr) {
+        const auto name = now.Name();
+        std::wstring_view v(name);
+        if (v.starts_with(L"No")) return 0;
+        if (v.find(L"Attention") != v.npos) return 3;
+        return v.starts_with(L"Active") ? 2 : 1;
+    }
+    const auto i = it.indicator.get();
+    return i && i.ActualWidth() > 10 ? 2 : 1;
+}
+
+Color Accent() {
+    const DWORD v = ReadDword(L"Software\\Microsoft\\Windows\\DWM", L"AccentColor", 0xFFD47800);
+    return {255, (BYTE)v, (BYTE)(v >> 8), (BYTE)(v >> 16)};
+}
+
+// The tile and the mark of an icon. `along` and `foot`: its centre along the taskbar and
+// its foot across it; `size`: its size now.
+void DrawMarks(Bar& b, Item& it, double along, double foot, double ground, double size, int state, double seen,
+               double thick, wf::Point hostAt, double k) {
+    Glass& g = b.glass;
+    if (!g.marks) return;
+    const bool vert = Vertical(b), farSide = b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT;
+    auto place = [&](double m, double c) {
+        const double across = farSide ? thick - c : c;
+        return vert ? wf::Numerics::float2{(float)(across - hostAt.X), (float)(m - hostAt.Y)}
+                    : wf::Numerics::float2{(float)(m - hostAt.X), (float)(across - hostAt.Y)};
+    };
+    const bool light = LightNow();
+    const float ratio = (float)(size / g_s.tamanho);
+    if (g_s.azulejo) {
+        const float side = (float)(g_s.tamanho + 2 * g_s.folgaAzulejo), round = (float)(side / 2 * g_s.cantosAzulejo);
+        if (!it.tile) {
+            it.tile = g.c.CreateContainerVisual();
+            it.tile.Size({side, side});
+            auto shape = g.c.CreateRoundedRectangleGeometry();
+            shape.Size({side, side});
+            shape.CornerRadius({round, round});
+            Color ink = g_s.corAzulejo.value_or(light ? Color{255, 0xF6, 0xF6, 0xF8} : Color{255, 0x20, 0x20, 0x24});
+            ink.A = (BYTE)std::lround(255 * g_s.opacidadeAzulejo);
+            auto body = g.c.CreateSpriteVisual();
+            body.Size({side, side});
+            body.Clip(g.c.CreateGeometricClip(shape));
+            if (g_s.azulejo == 2) {
+                ink.A = (BYTE)(ink.A / 2);
+                body.Brush(BackBrush(g.c, 14, 1.3f, ink));
+            } else {
+                body.Brush(g.c.CreateColorBrush(ink));
+            }
+            it.tile.Children().InsertAtTop(body);
+            if (g_s.azulejo == 2) {
+                auto lines = g.c.CreateShapeVisual();
+                lines.Size({side, side});
+                auto edge = g.c.CreateRoundedRectangleGeometry();
+                edge.Offset({.5f, .5f});
+                edge.Size({side - 1, side - 1});
+                edge.CornerRadius({std::max(0.f, round - .5f), std::max(0.f, round - .5f)});
+                auto line = g.c.CreateSpriteShape(edge);
+                line.StrokeBrush(g.c.CreateColorBrush({0x48, 255, 255, 255}));
+                line.StrokeThickness(1);
+                lines.Shapes().Append(line);
+                it.tile.Children().InsertAtTop(lines);
+            }
+            it.tileAt = {-1, -1, -1};
+            g.marks.Children().InsertAtBottom(it.tile);
+        }
+        const auto at = place(along, foot + size / 2);
+        const wf::Numerics::float3 now{at.x - side * ratio / 2, at.y - side * ratio / 2, ratio};
+        if (std::abs(now.x - it.tileAt.x) + std::abs(now.y - it.tileAt.y) + std::abs(now.z - it.tileAt.z) * 20 > .02f) {
+            it.tileAt = now;
+            it.tile.Offset({now.x, now.y, 0});
+            it.tile.Scale({ratio, ratio, 1});
+        }
+        if (std::abs(it.tile.Opacity() - (float)seen) > .01f) it.tile.Opacity((float)seen);
+    }
+    if (!g_s.marca || it.kind != Kind::App) return;
+    const bool on = g_s.indicadores && state;
+    if (!it.mark) {
+        if (!on) return;
+        it.mark = g.c.CreateShapeVisual();
+        it.mark.Size({160, 160});
+        it.markShape = g.c.CreateRoundedRectangleGeometry();
+        it.markBody = g.c.CreateSpriteShape(it.markShape);
+        it.markInk = g.c.CreateColorBrush();
+        if (g_s.marca == 5) it.markBody.StrokeBrush(it.markInk); else it.markBody.FillBrush(it.markInk);
+        it.mark.Shapes().Append(it.markBody);
+        it.markAt = {-1, -1, -1};
+        g.marks.Children().InsertAtTop(it.mark);
+    }
+    const float seenNow = on ? (float)seen : 0;
+    if (std::abs(it.mark.Opacity() - seenNow) > .01f) it.mark.Opacity(seenNow);
+    if (!on) return;
+    it.use += ((state >= 2 ? 1 : 0) - it.use) * k;
+    const double u = it.use, z = g_s.tamanhoMarca;
+    double w = 0, h = 0, c = ground / 2 + g_s.distanciaBorda / 2, corner = -1;
+    c = g_s.distanciaBorda + std::max(2.5 * z, (ground - g_s.distanciaBorda) / 2);
+    switch (g_s.marca) {
+        case 1: w = h = (4 + u) * z; break;
+        case 2: w = (6 + 10 * u) * z; h = 3 * z; break;
+        case 3: w = g_s.tamanho * (.6 + .4 * u); h = 2.5 * z; break;
+        case 4: w = (8 + 12 * u) * z; h = 2.5 * z; c = foot + size + 3 + h / 2; break;
+        default: {  // around the icon
+            const double room = (g_s.azulejo ? g_s.folgaAzulejo : 6) * ratio;
+            w = h = size + 2 * room;
+            c = foot + size / 2;
+            corner = w / 2 * (g_s.azulejo ? g_s.cantosAzulejo : .4);
+            if (g_s.marca == 5) {
+                it.markBody.StrokeThickness((float)(1.6 * z));
+                w = h = w - 1.6 * z;
+            }
+        }
+    }
+    if (corner < 0) corner = std::min(w, h) / 2;
+    const wf::Numerics::float2 body = vert ? wf::Numerics::float2{(float)h, (float)w} : wf::Numerics::float2{(float)w, (float)h};
+    it.markShape.Size(body);
+    it.markShape.Offset({80 - body.x / 2, 80 - body.y / 2});
+    it.markShape.CornerRadius({(float)corner, (float)corner});
+    const auto at = place(along, c);
+    const wf::Numerics::float3 now{at.x - 80, at.y - 80, 0};
+    if (std::abs(now.x - it.markAt.x) + std::abs(now.y - it.markAt.y) > .02f) it.mark.Offset(it.markAt = now);
+    Color a = g_s.corMarcaOutros.value_or(light ? Color{0x90, 0x30, 0x30, 0x30} : Color{0x90, 0xF0, 0xF0, 0xF0}),
+          d = state == 3 ? Color{255, 0xFF, 0x8A, 0x3C} : g_s.corMarca.value_or(Accent());
+    if (g_s.marca == 6) a.A = (BYTE)(a.A * .35), d.A = (BYTE)(d.A * .45);
+    auto mix = [&](BYTE x, BYTE y) { return (BYTE)std::lround(x + (y - x) * u); };
+    const Color ink{mix(a.A, d.A), mix(a.R, d.R), mix(a.G, d.G), mix(a.B, d.B)};
+    if (it.markInk.Color() != ink) it.markInk.Color(ink);
+}
+
 bool Tick(Bar& b, double dt) {
     auto frame = b.frame.get();
     auto rep = b.repeater.get();
@@ -2952,7 +3315,7 @@ bool Tick(Bar& b, double dt) {
         return b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT ? thick - d : d;
     };
 
-    struct Slot { Item* it; FrameworkElement el{nullptr}; double lay, w, base, size, rest, mag; float crossLay; double crossSize; };
+    struct Slot { Item* it; FrameworkElement el{nullptr}; double lay, w, base, size, rest, mag; float crossLay; double crossSize; double beat = 1, leap = 0; int state = 0; };
     std::vector<Slot> row;
     auto repAt = rep.TransformToVisual(frame).TransformPoint({0, 0});
     const double k = 1 - std::exp(-dt * g_s.velocidade);
@@ -3080,6 +3443,8 @@ bool Tick(Bar& b, double dt) {
         if (std::abs(b.waveA - (wave ? 1 : 0)) < 0.002 && std::abs(b.waveAV) < 0.02) b.waveA = wave ? 1 : 0, b.waveAV = 0; else busy = true;
         if (std::abs(goal - b.wavePos) < 0.05 && std::abs(b.waveV) < 0.5) b.wavePos = goal, b.waveV = 0; else busy = true;
     }
+    b.age += dt;
+    const bool lively = std::exchange(b.lively, false);
     double before = 0;
     // Leaving, the icons shrink around the point where the mouse was.
     if (wave) b.anchor = mouse;
@@ -3096,9 +3461,42 @@ bool Tick(Bar& b, double dt) {
             mag += (want - mag) * k;
             if (std::abs(want - mag) < 0.002) mag = want; else busy = true;
         }
+        // Breathing: under a mouse that rests there.
+        const bool on = wave && !s.it->still && std::abs(mouse - s.rest) < (s.size + g_s.espaco) * fit / 2;
+        s.it->over = on ? s.it->over + dt : 0;
+        s.beat = 1;
+        if (g_s.respira && on) {
+            busy = true;
+            if (s.it->over > .5) s.beat = 1 + .035 * std::min(1.0, (s.it->over - .5) * 3) * (1 - std::cos((s.it->over - .5) * 5.2)) ;
+        }
+        // Like a fan: each icon leans away from the mouse.
+        const double lean = g_s.leque && wave && !s.it->still
+            ? std::sin(std::clamp((s.rest - mouse) / g_s.raio, -1.0, 1.0) * 3.14159265358979) * 60 * (g_s.ampliacao - 1) : 0;
+        s.it->turn += (std::clamp(lean, -40.0, 40.0) - s.it->turn) * k;
+        if (std::abs(lean - s.it->turn) < .05) s.it->turn = lean; else if (std::abs(lean) <= 40) busy = true;
+        // An app that opens.
+        s.state = StateOf(*s.it);
+        if (s.it->kind == Kind::App) {
+            if (g_s.abertura && s.state && !s.it->running && b.age > 4) s.it->opening = 0;
+            if (g_s.abertura && s.state && s.it->running < 0 && b.age > 4) s.it->opening = 0;
+            s.it->running = s.state != 0;
+        }
+        if (s.it->opening >= 0) {
+            busy = b.lively = true;
+            const double t = s.it->opening += dt;
+            if (g_s.abertura == 1) {
+                const int n = (int)(t / .42);
+                const double u = t / .42 - n;
+                if (n >= 3) s.it->opening = -1;
+                else s.leap = 4 * u * (1 - u) * .55 * g_s.tamanho * std::pow(.8, n);
+            } else {
+                if (t > .9) s.it->opening = -1;
+                else s.beat *= 1 + .22 * std::sin(t / .9 * 3 * 3.14159265358979) * (1 - t / .9);
+            }
+        }
         s.mag = mag;
         const double slot = (s.size + g_s.espaco) * fit;
-        grow[i] = (mag - 1) * s.size * fit * g_s.espalhar;
+        grow[i] = g_s.salto ? 0 : (mag - 1) * s.size * fit * g_s.espalhar;
         const double l = s.rest - slot / 2;
         before += grow[i] * std::clamp((mm - l) / slot, 0.0, 1.0);
     }
@@ -3107,7 +3505,8 @@ bool Tick(Bar& b, double dt) {
     Shape shape;
     shape.sigma = g_s.ondaAlcance * 0.42;
     shape.pos = b.wavePos;
-    double gs = 1e9, ge = -1e9;
+    double gs = 1e9, ge = -1e9, lastPart = -1;
+    const auto markAt = b.host.TransformToVisual(frame).TransformPoint({0, 0});
     for (size_t i = 0; i < row.size(); i++) {
         auto& s = row[i];
         Item& it = *s.it;
@@ -3126,7 +3525,10 @@ bool Tick(Bar& b, double dt) {
         it.presence += (1 - it.presence) * kp;
         if (it.presence > 0.998) it.presence = 1; else busy = true;
         const double center = it.pos + (target - s.rest);
-        const double S = s.base * fit * s.mag * (0.4 + 0.6 * it.presence);
+        // (Jumping, the icon goes up as much as it would have grown.)
+        double hop = g_s.salto && !it.still ? (s.mag - 1) * g_s.tamanho * fit : 0;
+        hop += s.leap;
+        const double S = s.base * fit * (g_s.salto ? 1 : s.mag) * (0.4 + 0.6 * it.presence) * s.beat;
 
         if (!it.tf || s.el.RenderTransform() != it.tf) {
             it.tf = Media::CompositeTransform();
@@ -3143,13 +3545,14 @@ bool Tick(Bar& b, double dt) {
             const double mid = s.crossSize / 2;
             const bool farSide = b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT;
             cNative = farSide ? mid + iconHalf : mid - iconHalf;
-            cTarget = cross(mt.iconNear + g_s.tamanho * (1 - fit) / 2) - s.crossLay;
+            cTarget = cross(mt.iconNear + g_s.tamanho * (1 - fit) / 2 + hop) - s.crossLay;
         }
         auto& tf = it.tf;
         const double tMain = center - s.lay, tCross = cTarget - cNative;
         SET_NUM(tf, CenterX, vert ? cNative : s.w / 2);
         SET_NUM(tf, CenterY, vert ? s.w / 2 : cNative);
         if (std::abs(tf.ScaleX() - S) > 0.0005) { tf.ScaleX(S); tf.ScaleY(S); }
+        SET_NUM(tf, Rotation, vert ? (b.edge == ABE_LEFT ? 1 : -1) * it.turn : b.edge == ABE_TOP ? -it.turn : it.turn);
         SET_NUM(tf, TranslateX, vert ? tCross : tMain);
         SET_NUM(tf, TranslateY, vert ? tMain : tCross);
         if (std::abs(s.el.Opacity() - it.presence) > 0.01 || (it.presence == 1 && s.el.Opacity() != 1))
@@ -3160,17 +3563,31 @@ bool Tick(Bar& b, double dt) {
         if (std::abs(plate - it.plateNow) > 0.01) {
             it.plateNow = plate;
             for (auto& p : it.plates) if (auto e = p.el.get()) e.Opacity(plate);
-            if (auto e = it.indicator.get()) e.Opacity(g_s.indicadores ? 1 : 0);
+            if (auto e = it.indicator.get()) e.Opacity(g_s.indicadores && !g_s.marca ? 1 : 0);
         }
         UpdateIcon(it, scale);
         if (g_s.onda && b.waveA > 0 && !it.still) {
             // As much crest as this icon needs to stay inside the glass.
-            const double tall = mt.iconNear + g_s.tamanho * fit * s.mag + CrestMargin() * std::min(1.0, b.waveA) - mt.pillFar;
+            const double tall = mt.iconNear + g_s.tamanho * fit * s.mag * std::max(1.0, s.beat) + CrestMargin() * std::min(1.0, b.waveA) - mt.pillFar;
             const double side = std::max(0.0, std::abs(center - b.wavePos) - s.size * fit * s.mag * 0.1);
             const double u = side / shape.sigma;
             if (tall > 0 && u < 2.2) shape.amp = std::max(shape.amp, tall / std::exp(-u * u / 2));
         }
-        const double half = ((s.size * s.mag + g_s.espaco) * fit) / 2;
+        const double half = ((s.size * (g_s.salto ? 1 : s.mag) + g_s.espaco) * fit) / 2;
+        if (!it.still && (g_s.azulejo || g_s.marca)) {
+            const double size = g_s.tamanho * fit * (g_s.salto ? 1 : s.mag) * (0.4 + 0.6 * it.presence) * s.beat;
+            DrawMarks(b, it, center, mt.iconNear + g_s.tamanho * (1 - fit) / 2 + hop, mt.iconNear, size, s.state, it.presence, thick, markAt, k);
+            if (s.state && std::abs((s.state >= 2 ? 1 : 0) - it.use) > .01) busy = true;
+        }
+        if (g_s.corte && !NativeBackground()) {
+            const double part = it.kind == Kind::Tray ? 2 : it.kind == Kind::App ? 1 : 0;
+            const double cut = g_s.folga / 2;
+            const double up = g_s.corte == 2 && !it.still ? std::max(0.0, mt.iconNear + hop + g_s.tamanho * fit * (g_s.salto ? 1 : s.mag) + (g_s.altura - g_s.tamanho) / 2 * .8 - mt.pillFar) : 0;
+            if (shape.parts.empty() || g_s.corte == 2 || part != lastPart)
+                shape.parts.push_back({center - half + cut, center + half - cut, up});
+            else shape.parts.back().end = center + half - cut;
+            lastPart = part;
+        }
         gs = std::min(gs, center - half);
         ge = std::max(ge, center + half);
     }
@@ -3179,12 +3596,17 @@ bool Tick(Bar& b, double dt) {
     gs -= g_s.margemInterna - g_s.espaco * fit / 4;
     ge += g_s.margemInterna - g_s.espaco * fit / 4;
     if (ge - gs < g_s.larguraMinima) {
-        const double c = (gs + ge) / 2, w = std::min(g_s.larguraMinima, len - 8);
+        const double c = (gs + ge) / 2, w = g_s.larguraMinima >= len ? len : std::min(g_s.larguraMinima, len - 8);
         gs = c - w / 2;
         ge = c + w / 2;
     }
     gs = std::max(gs, 1.0);
     ge = std::min(ge, len - 1);
+    if (!shape.parts.empty()) {
+        for (auto& part : shape.parts) part.start = std::max(part.start, gs), part.end = std::max(part.start + 4, std::min(part.end, ge));
+        if (g_s.corte == 1) shape.parts.front().start = gs, shape.parts.back().end = ge;
+        if (g_s.corte == 2) shape.amp = 0;  // each piece grows with its own icon
+    }
     b.gs = gs;
     b.ge = ge;
     b.glassInit = true;
@@ -3197,6 +3619,20 @@ bool Tick(Bar& b, double dt) {
     shape.farC = mt.pillFar;
     shape.radius = g_s.cantos;
     DrawGlass(b, shape, hostAt, thick);
+    if (auto& spot = b.glass.spot) {
+        const double want = wave ? 1 : 0;
+        if (b.spot < .02) b.spotPos = mouse;
+        b.spot += (want - b.spot) * k;
+        b.spotPos += (mouse - b.spotPos) * (wave ? std::min(1.0, k * 1.6) : 0);
+        if (std::abs(want - b.spot) < .01) b.spot = want; else busy = true;
+        if (wave && std::abs(mouse - b.spotPos) > .3) busy = true;
+        spot.Opacity((float)b.spot);
+        const double m = b.spotPos - gs, c = (mt.pillNear + mt.pillFar) / 2;
+        const bool farSide = b.edge == ABE_BOTTOM || b.edge == ABE_RIGHT;
+        const double a = farSide ? -c : c;
+        spot.Offset(vert ? wf::Numerics::float3{(float)a - kSpot, (float)m - kSpot, 0} : wf::Numerics::float3{(float)m - kSpot, (float)a - kSpot, 0});
+    }
+    if (b.lively != lively) ClipBar(b);
     for (auto& s : row) CutPlates(b, *s.it, s.el, repAt);
     const double c1 = std::min(cross(mt.pillNear), cross(mt.pillFar));
     const double L = vert ? c1 : gs, T = vert ? gs : c1;
@@ -3985,6 +4421,10 @@ void WINAPI SlideWindow_Hook(void* self, HWND wnd, const RECT* rect, HMONITOR mo
     if (MONITORINFO mi{sizeof(mi)}; mon && GetMonitorInfo(mon, &mi)) b->mon = mon;
     Log(L"Slide %p show=%d animate=%d (%d,%d)", wnd, show, animate, rect->top, rect->bottom);
     if (show) b->dirty = true;
+    // A maximized app that draws its own title (without the menu in its style) looks to Windows like a
+    // game in full screen: the taskbar leaves the front and would open behind it.
+    if (show && !(GetWindowLongPtr(wnd, GWL_EXSTYLE) & WS_EX_TOPMOST) && !ScreenTaken(*b))
+        SetWindowPos(wnd, HWND_TOPMOST, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE | SWP_NOOWNERZORDER);
     if (show && b->turned) b->turned--, b->renewSearch = true;
     if (animate) {
         Slide(*b, Grow(*b, *rect, b->extra), show ? g_s.duracaoMostrar : g_s.duracaoOcultar, show);

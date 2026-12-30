@@ -11,7 +11,7 @@ name=Northern Lights
 name:pt-BR=Aurora Boreal
 description=Green glass, slow waves
 description:pt-BR=Vidro verde, ondas lentas
-defaults=2
+defaults=3
 [Dock]
 appearance.background=liquid
 [Glass]

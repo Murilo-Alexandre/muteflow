@@ -62,7 +62,7 @@ namespace Vitra.Setup
         /// <summary>The mods that do the same as Vitra's, and are on: both at once would fight for the same windows.</summary>
         public static List<string> Rivals()
         {
-            var same = new[] { "mac-island-dock", "dynamic-island-for-windows", "windows-animations", "macos-minimize-animation", "translucent-windows", "taskbar-dock-animation", "taskbar-dock-animation-plus", "vitra-dock", "vitra-island", "vitra-animations", "vitra-glass", "vitra-desktop" };
+            var same = new[] { "mac-island-dock", "dynamic-island-for-windows", "windows-animations", "macos-minimize-animation", "translucent-windows", "taskbar-dock-animation", "taskbar-dock-animation-plus", "windows-11-start-menu-styler", "windows-11-notification-center-styler", "vitra-start", "vitra-center", "vitra-dock", "vitra-island", "vitra-animations", "vitra-glass", "vitra-desktop" };
             var on = new List<string>();
             using (var m = Machine())
                 foreach (var id in Installed().Where(x => same.Contains(x.StartsWith("local@") && !x.StartsWith("local@vitra-") ? x.Substring(6) : x)))
@@ -130,9 +130,10 @@ namespace Vitra.Setup
             return got;
         }
 
+        /// <summary>What Explorer should have.</summary>
         public static List<string> On()
         {
-            using (var m = Machine()) return Setup.Mods.Ids.Where(id => { using (var k = m.OpenSubKey(Mods + "\\" + id)) return k != null && Convert.ToInt32(k.GetValue("Disabled", 0)) == 0; }).ToList();
+            using (var m = Machine()) return Setup.Mods.Ids.Where(id => { using (var k = m.OpenSubKey(Mods + "\\" + id)) return k != null && Convert.ToInt32(k.GetValue("Disabled", 0)) == 0; }).Where(Setup.Mods.InExplorer).ToList();
         }
 
         /// <summary>Waits until Explorer has every mod that is on. What is still missing after that.</summary>
@@ -184,10 +185,13 @@ namespace Vitra.Setup
         }
     }
 
-    /// <summary>Vitra's four mods inside Windhawk.</summary>
+    /// <summary>Vitra's mods inside Windhawk.</summary>
     public static class Mods
     {
-        public static readonly string[] Ids = { "local@vitra-dock", "local@vitra-island", "local@vitra-animations", "local@vitra-glass" };
+        public static readonly string[] Ids = { "local@vitra-dock", "local@vitra-island", "local@vitra-animations", "local@vitra-glass", "local@vitra-start", "local@vitra-center" };
+
+        /// <summary>The ones that live in Explorer. (The Start menu and the notifications are programs of their own, that Windows stops while they aren't seen.)</summary>
+        public static bool InExplorer(string id) { return id != "local@vitra-start" && id != "local@vitra-center"; }
 
         static string Dll(string bits, string name) { return Path.Combine(Windhawk.Files, @"Engine\Mods\" + bits, name); }
         static string Source(string id) { return Path.Combine(Windhawk.Files, @"ModsSource\" + id + ".wh.cpp"); }
@@ -228,7 +232,7 @@ namespace Vitra.Setup
                 }
         }
 
-        /// <summary>What the four are now, to be put back by Restore.</summary>
+        /// <summary>What they are now, to be put back by Restore.</summary>
         public static Dictionary<string, object> Snapshot()
         {
             var r = new Dictionary<string, object>();

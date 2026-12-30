@@ -113,14 +113,14 @@ namespace Vitra
         public static readonly List<WindowsSetting> All = new List<WindowsSetting>
         {
             new WindowsSetting { Name = new Words("Transparency effects", "Efeitos de transparência"),
-                Hint = new Words("Without them, Windows blurs nothing: the dock, the island and the windows get solid colors", "Sem eles, o Windows não desfoca nada: a dock, a ilha e as janelas ficam com cor sólida"),
+                Hint = new Words("Without them, Windows blurs nothing: the taskbar, the island and the windows get solid colors", "Sem eles, o Windows não desfoca nada: a barra, a ilha e as janelas ficam com cor sólida"),
                 Get = () => Flag(Colors, "EnableTransparency", true), Set = v => Put(Colors, "EnableTransparency", v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Dark mode in apps", "Modo escuro nos aplicativos"),
                 Get = () => !Flag(Colors, "AppsUseLightTheme", true), Set = v => Put(Colors, "AppsUseLightTheme", !v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Dark mode in Windows", "Modo escuro no Windows"), Hint = new Words("Taskbar, Start menu and panels", "Barra de tarefas, menu Iniciar e painéis"),
                 Get = () => !Flag(Colors, "SystemUsesLightTheme", true), Set = v => Put(Colors, "SystemUsesLightTheme", !v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Hide the taskbar automatically", "Ocultar a barra de tarefas automaticamente"),
-                Hint = new Words("The dock follows it, unless its own page says otherwise", "A dock acompanha, a não ser que a página dela diga o contrário"),
+                Hint = new Words("The taskbar follows it, unless its own page says otherwise", "A barra acompanha, a não ser que a página dela diga o contrário"),
                 Get = () => Hidden, Set = v => Hidden = v },
             new WindowsSetting { Name = new Words("Taskbar icons in the center", "Ícones da barra no centro"),
                 Get = () => Flag(Taskbar, "TaskbarAl", true), Set = v => Put(Taskbar, "TaskbarAl", v, "TraySettings") },

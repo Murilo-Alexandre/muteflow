@@ -100,7 +100,7 @@ namespace MuteFlow
 
         void StartCursors()
         {
-            Vitra.Store.Load();
+            bool had = Vitra.Store.Known; Vitra.Store.Load(); Vitra.Store.Begin(had);
             var m = Vitra.Store.Get("Cursors");
             Cursors = new Vitra.Pointers.Engine(m);
             if (m.Enabled) Cursors.Apply();

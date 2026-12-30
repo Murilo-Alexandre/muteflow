@@ -45,7 +45,7 @@ Vitra checks by itself that each part is working, and tries to put right the one
 
 ## Compatibility
 - Turn off *Mouse Cursor Themes*, or any other mod that changes the cursors, while Vitra's are on.
-- Do not enable the original version of a part and Vitra's at once: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows* or *Taskbar Dock Animation*.
+- Do not enable the original version of a part and Vitra's at once: *Mac Island & Dock*, *Windows Animations*, *MacOS Minimize Animation*, *Translucent Windows*, *Windows 11 Start Menu Styler*, *Windows 11 Notification Center Styler* or *Taskbar Dock Animation*.
 - Taskbar Styler themes work with the dock's background set to *Leave it to Windows or to a Taskbar Styler theme*.
 - With *Windows 11 File Explorer Styler* loaded, Vitra Glass leaves File Explorer alone: only one of them can change its bars.
 - Glass inside File Explorer needs dark mode. Settings and Calculator show a plain color while their window is inactive, as Windows does.

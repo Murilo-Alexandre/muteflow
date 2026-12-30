@@ -17,7 +17,7 @@
 
 ## Veja
 
-### Dock
+### Barra de tarefas
 A sua própria barra de tarefas, flutuando em vidro. Uma onda sobe sob o mouse e leva os ícones junto.
 
 <p align="center"><img src="docs/media/dock.gif" width="720" alt="A onda da dock acompanhando o mouse"></p>
@@ -46,10 +46,12 @@ Chaves, opções, visuais prontos e perfis, em onze idiomas. As mudanças valem 
 
 | Parte | O que faz |
 |---|---|
-| **Dock** | A barra de tarefas como dock flutuante: vidro, ampliação e uma onda líquida |
-| **Ilha** | Relógio, central de controle, mídia, notificações, bandeja e rede no topo da tela |
+| **Barra de tarefas** | Dock flutuante, ilhotas ou barra inteira: temas prontos, e o formato, o material, os ícones e a animação do seu jeito |
+| **Ilha dinâmica** | Relógio, central de controle, mídia, notificações, bandeja e rede no topo da tela |
 | **Animações de janelas** | Abrir, fechar, minimizar, restaurar, maximizar e alternar |
-| **Vidro das janelas** | Desfoque, acrílico, Mica ou cor, com regras por aplicativo |
+| **Menu Iniciar** | Temas prontos, como Rosé Pine e vidro líquido, e a cor, o vidro, os cantos e a borda |
+| **Central de notificações** | O mesmo para as notificações, o calendário e os ajustes rápidos |
+| **Material das janelas** | Desfoque, acrílico, Mica ou cor, com regras por aplicativo |
 | **Cursores** | Coleções, efeitos de clique e rastros |
 | **MuteFlow** | Botão flutuante que liga e desliga saídas de áudio |
 | **Tocador** | O que toca agora, em qualquer aplicativo. Com a sua conta do Spotify: fila, playlists e busca |
@@ -104,7 +106,7 @@ Tudo passa por revisão antes de entrar. Comece pelo [guia de contribuição](CO
 ## Créditos
 O Vitra foi criado e é mantido por **[Murilo Alexandre](https://github.com/Murilo-Alexandre)**.
 
-Ele se apoia no trabalho de outras pessoas: a ilha é uma versão modificada do *Mac Island & Dock*, de caliberda. As animações derivam do *Windows Animations*, de ReDrag, e o vidro do *Translucent Windows*, de Undisputed00x. A dock usa código do *Windows 11 Taskbar Styler*, de m417z. Tudo roda no *Windhawk*, da Ramen Software. A lista completa, com as licenças, está em [CREDITS](CREDITS.md).
+Ele se apoia no trabalho de outras pessoas: a ilha é uma versão modificada do *Mac Island & Dock*, de caliberda. As animações derivam do *Windows Animations*, de ReDrag, e o vidro do *Translucent Windows*, de Undisputed00x. O menu Iniciar, a Central de notificações e parte da barra de tarefas vêm dos *Windows 11 Stylers*, de m417z, com temas da comunidade. Tudo roda no *Windhawk*, da Ramen Software. A lista completa, com as licenças, está em [CREDITS](CREDITS.md).
 
 Boa parte do código foi escrita com um assistente de IA (Claude, da Anthropic), com direção, revisão e testes do Murilo em um computador real.
 

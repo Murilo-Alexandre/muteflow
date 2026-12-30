@@ -33,7 +33,7 @@ Copy-Item "$root\cursors" "$bin\collections" -Recurse
 
 # The options that the center shows are the ones in each mod.
 $utf8 = New-Object Text.UTF8Encoding $false
-foreach ($m in 'Dock', 'Animations', 'Glass') {
+foreach ($m in 'Dock', 'Start', 'Center', 'Animations', 'Glass') {
     $code = [IO.File]::ReadAllText("$repo\mods\vitra-$($m.ToLower()).wh.cpp")
     $block = [regex]::Match($code, '(?s)==WindhawkModSettings==\s*/\*\r?\n(.*?)\*/').Groups[1].Value
     if (-not $block) { throw "No settings block: $m" }

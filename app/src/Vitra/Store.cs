@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.AccessControl;
+using System.Security.Principal;
 using System.Text;
 using Microsoft.Win32;
 
@@ -104,10 +106,14 @@ namespace Vitra
             return Value(UserPath, false, key) as string;
         }
 
+        /// <summary>The island keeps its own colors as numbers; here they are always "#RRGGBB".</summary>
+        bool Numbered(string key) { return Id == "Island" && key.StartsWith("islandColor"); }
+        static string Colored(string v) { int n; return v.StartsWith("#") || !int.TryParse(v, out n) ? v : "#" + (n & 0xFFFFFF).ToString("X6"); }
+
         public string Get(string key)
         {
             string v = User(key);
-            if (v != null) return v;
+            if (v != null) return Numbered(key) ? Colored(v) : v;
             string id = BuiltIn ? null : Installed();
             if (id != null)
             {
@@ -115,7 +121,7 @@ namespace Vitra
                     ? @"SOFTWARE\Windhawk\Engine\ModsWritable\" + id + @"\LocalStorage" : @"SOFTWARE\Windhawk\Engine\Mods\" + id + @"\Settings";
                 string name = Id == "Island" && key.StartsWith("glass.") ? "vitraGlass." + key.Substring(6) : key;
                 object o = Value(path, true, name);
-                if (o != null) return o.ToString();
+                if (o != null) return Numbered(key) ? Colored(o.ToString()) : o.ToString();
             }
             var f = Find(key);
             return f == null || f.Kind == FieldKind.List ? "" : f.Default;
@@ -128,12 +134,33 @@ namespace Vitra
             return f != null && Get(key) != f.Default;
         }
 
-        void Write(string key, string value) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.SetValue(key, value, RegistryValueKind.String); Again(); Say(); }
-        void Delete(string key) { using (var k = Registry.CurrentUser.CreateSubKey(UserPath)) k.DeleteValue(key, false); Again(); Say(); }
+        void Write(string key, string value) { using (var k = Mine()) k.SetValue(key, value, RegistryValueKind.String); Again(); Say(); }
+        void Delete(string key) { using (var k = Mine()) k.DeleteValue(key, false); Again(); Say(); }
+
+        /// <summary>The Start menu and the notifications run in a container, that only reads what says so: its options may be read by it, and only read.</summary>
+        RegistryKey Mine()
+        {
+            var k = Registry.CurrentUser.CreateSubKey(UserPath);
+            if (Id != "Start" && Id != "Center" || open) return k;
+            try
+            {
+                var apps = new SecurityIdentifier("S-1-15-2-1"); var rules = k.GetAccessControl();
+                if (!rules.GetAccessRules(true, true, typeof(SecurityIdentifier)).Cast<RegistryAccessRule>().Any(r => r.IdentityReference.Equals(apps)))
+                    { rules.AddAccessRule(new RegistryAccessRule(apps, RegistryRights.ReadKey, AccessControlType.Allow)); k.SetAccessControl(rules); }
+                open = true;
+            }
+            catch (Exception ex) { MuteFlow.Log.Error("Start's key", ex); }
+            return k;
+        }
+        bool open;
         static void Again() { if (read != null) read.Clear(); }
         void Say() { var c = Changed; if (c != null) c(); }
 
-        public void Set(string key, string value) { Write(key, value); }
+        public void Set(string key, string value)
+        {
+            int n; if (Numbered(key)) { string hex = value.TrimStart('#'); if (hex.Length != 6 || !int.TryParse(hex, System.Globalization.NumberStyles.HexNumber, null, out n)) hex = Find(key).Default.TrimStart('#'); value = Convert.ToInt32(hex, 16).ToString(); }
+            Write(key, value);
+        }
 
         /// <summary>The value that an option had before it was born with another one, for who never touched it.</summary>
         public void Hold(string key, string value)
@@ -149,7 +176,7 @@ namespace Vitra
             var f = Find(key);
             if (f == null) return;
             if (f.Kind == FieldKind.List) SetList(f, new List<Dictionary<string, string>>());
-            else Write(key, f.Default);
+            else Set(key, f.Default);
         }
 
         public void ResetAll()
@@ -208,7 +235,7 @@ namespace Vitra
         public static Profile Read(string path)
         {
             var p = new Profile { Path = path };
-            Dictionary<string, string> cur = null; bool old = true;
+            Dictionary<string, string> cur = null; int age = 1;
             foreach (var raw in File.ReadAllLines(path, Encoding.UTF8))
             {
                 string l = raw.Trim();
@@ -218,18 +245,19 @@ namespace Vitra
                 if (i <= 0) continue;
                 string k = l.Substring(0, i).Trim(), v = l.Substring(i + 1).Trim();
                 if (cur != null) { cur[k] = v; continue; }
-                if (k == "defaults") old = false; else if (k == "name") p.Name.En = v; else if (k == "name:pt-BR") p.Name.Pt = v;
+                if (k == "defaults") int.TryParse(v, out age); else if (k == "name") p.Name.En = v; else if (k == "name:pt-BR") p.Name.Pt = v;
                 else if (k == "description") p.Hint.En = v; else if (k == "description:pt-BR") p.Hint.Pt = v;
             }
             // Written when these were born otherwise: what it leaves out is what they were then.
-            if (old) foreach (var o in Store.Before) { Dictionary<string, string> v; if (o[1] != "enabled" && p.Values.TryGetValue(o[0], out v) && !v.ContainsKey(o[1])) v[o[1]] = o[2]; }
+            if (age < 3) foreach (var o in Store.Factory) { Dictionary<string, string> v; if (p.Values.TryGetValue(o[0], out v) && !v.ContainsKey(o[1])) v[o[1]] = o[2]; }
+            if (age < 2) foreach (var o in Store.Before) { Dictionary<string, string> v; if (o[1] != "enabled" && p.Values.TryGetValue(o[0], out v) && !v.ContainsKey(o[1])) v[o[1]] = o[2]; }
             if (p.Name.En == null) p.Name.En = System.IO.Path.GetFileNameWithoutExtension(path);
             return p;
         }
 
         public void Write(string path)
         {
-            var sb = new StringBuilder("; Vitra\r\n"); sb.AppendLine("defaults=2");
+            var sb = new StringBuilder("; Vitra\r\n"); sb.AppendLine("defaults=3");
             sb.AppendLine("name=" + Name.En);
             if (Name.Pt != null) sb.AppendLine("name:pt-BR=" + Name.Pt);
             foreach (var m in Values)
@@ -252,22 +280,83 @@ namespace Vitra
         public static void Load()
         {
             if (Modules.Count > 0) return;
-            Modules.Add(new Module { Id = "Dock", ModId = "vitra-dock", Name = new Words("Dock", "Dock"),
-                Hint = new Words("The taskbar as a glass dock, with a wave that follows the icons", "A barra de tarefas como uma dock de vidro, com uma onda que acompanha os ícones") });
-            Modules.Add(new Module { Id = "Island", ModId = "vitra-island", Name = new Words("Island", "Ilha"),
+            Modules.Add(new Module { Id = "Dock", ModId = "vitra-dock", Name = new Words("Taskbar", "Barra de tarefas"),
+                Hint = new Words("Its shape, material, icons and animation: a floating dock, a whole bar, liquid glass…", "O formato, o material, os ícones e a animação dela: dock flutuante, barra inteira, vidro líquido…") });
+            Modules.Add(new Module { Id = "Island", ModId = "vitra-island", Name = new Words("Dynamic island", "Ilha dinâmica"),
                 Hint = new Words("Clock, control center, brightness, volume, media and notifications at the top of the screen", "Relógio, central de controle, brilho, volume, mídia e notificações no topo da tela") });
-            Modules.Add(new Module { Id = "Animations", ModId = "vitra-animations", Name = new Words("Window animations", "Animações de janelas"),
+            Modules.Add(new Module { Id = "Start", ModId = "vitra-start", Name = new Words("Start menu", "Menu Iniciar"),
+                Hint = new Words("Ready themes, and the color, glass, corners and border as you like", "Temas prontos, e a cor, o vidro, os cantos e a borda do seu jeito") });
+            Modules.Add(new Module { Id = "Center", ModId = "vitra-center", Name = new Words("Notification center", "Central de notificações"),
+                Hint = new Words("The notifications, the calendar and the quick settings, with ready themes or as you like", "As notificações, o calendário e os ajustes rápidos, com temas prontos ou do seu jeito") });
+            Modules.Add(new Module { Id = "Animations", ModId = "vitra-animations", Name = new Words("Window animations", "Animações das janelas"),
                 Hint = new Words("Opening, closing, minimizing, restoring and maximizing", "Abrir, fechar, minimizar, restaurar e maximizar") });
-            Modules.Add(new Module { Id = "Glass", ModId = "vitra-glass", Name = new Words("Window glass", "Vidro das janelas"),
+            Modules.Add(new Module { Id = "Glass", ModId = "vitra-glass", Name = new Words("Window material", "Material das janelas"),
                 Hint = new Words("Blur, acrylic, Mica and transparency for each app", "Desfoque, acrílico, Mica e transparência por aplicativo") });
             Modules.Add(Pointers.Engine.Describe());
             foreach (var m in Modules)
             {
-                if (m.BuiltIn) continue;
+                if (m.BuiltIn) { Born(m); continue; }
                 string p = Path.Combine(Home, @"schema\" + m.Id + ".yml");
                 try { if (File.Exists(p)) m.Groups = SchemaReader.Read(p, m.Id); } catch (Exception ex) { MuteFlow.Log.Error("Schema " + m.Id, ex); }
+                Born(m);
             }
         }
+
+        static void Born(Module m) { foreach (var x in Factory) if (x[0] == m.Id) { var f = m.Find(x[1]); if (f != null) f.Default = x[3]; } }
+
+        /// <summary>
+        /// How Vitra is born: the look it was made for. What is written here wins over the modules' own defaults, that are
+        /// what an option is without the app: module, option, the module's default and Vitra's.
+        /// </summary>
+        public static readonly string[][] Factory =
+        {
+            new[] { "Dock", "behavior.hiding", "windows", "auto" }, new[] { "Dock", "monitors.show", "windows", "all" }, new[] { "Dock", "behavior.alignment", "windows", "center" },
+            new[] { "Dock", "line.length", "10", "30" }, new[] { "Dock", "elements.search", "windows", "icon" }, new[] { "Dock", "elements.clock", "0", "1" },
+            new[] { "Start", "menu.theme", "", "LiquidGlass" }, new[] { "Center", "panels.theme", "", "FrostyGlass" },
+            new[] { "Glass", "effect.opacity", "35", "45" }, new[] { "Cursors", "cursors.family", "liquid", "ink-pebble" }, new[] { "Cursors", "cursors.size", "32", "30" },
+        };
+
+        /// <summary>The other mod that does the same as this module, when it is on: both would paint the same windows.</summary>
+        public static string Rival(string module)
+        {
+            string id = module == "Start" ? "windows-11-start-menu-styler" : module == "Center" ? "windows-11-notification-center-styler" : null;
+            if (id == null) return null;
+            using (var root = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry64)) using (var k = root.OpenSubKey(@"SOFTWARE\Windhawk\Engine\Mods\" + id))
+                return k != null && Convert.ToInt32(k.GetValue("Disabled", 0)) == 0 ? id : null;
+        }
+
+        /// <summary>
+        /// Once for each person, as the app opens: who arrives now has everything as Vitra is born; who already had it keeps
+        /// what they see, and what is new comes without changing anything.
+        /// </summary>
+        public static void Begin(bool had)
+        {
+            const string Now = "3.5";
+            if (App("born") == Now) return;
+            foreach (var x in Factory)
+            {
+                var m = Get(x[0]); if (m.Find(x[1]) == null) continue;
+                if (had || Rival(x[0]) != null) m.Hold(x[1], x[2]); else m.Hold(x[1], x[3]);
+            }
+            if (!had)
+            {
+                if (App("player.pinned") == null) SetApp("player.pinned", "0");
+                if (!MuteFlow.Config.Exists) { var c = MuteFlow.Config.Load(); c.Style = "clean"; c.Save(); }
+            }
+            SetApp("born", Now);
+        }
+
+        /// <summary>Everything as Vitra is born, for who asks for it.</summary>
+        public static void Official(MuteFlow.AppHost host)
+        {
+            KeepForUndo();
+            foreach (var m in Modules) m.ResetAll();
+            SetApp("player.pinned", "0");
+            if (host != null) { host.Config.SetLook(new MuteFlow.Config { Style = "clean" }.Look()); host.ApplyLook(); }
+        }
+
+        /// <summary>Whether this person already had Vitra: the app itself wrote something. (The installer writes only what it turned off.)</summary>
+        public static bool Known { get { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Vitra\App")) return k != null && k.ValueCount > 0; } }
 
         /// <summary>What 3.0.2 changed in how options are born: module, option and the value until then.</summary>
         public static readonly string[][] Before =

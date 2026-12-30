@@ -23,7 +23,7 @@ namespace Vitra.Pointers
         static readonly Role[] Roles = (Role[])Enum.GetValues(typeof(Role));
         static readonly Role[] Reacting = { Role.Arrow, Role.Hand };
         readonly Module module;
-        readonly DispatcherTimer later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(320) };
+        readonly DispatcherTimer later = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
         readonly object gate = new object();
         Effects effects;
         int turn;
@@ -41,7 +41,8 @@ namespace Vitra.Pointers
             SystemEvents.DisplaySettingsChanged += Screens;
         }
 
-        void Changed() { later.Dispatcher.BeginInvoke(new Action(() => { later.Stop(); later.Start(); })); }
+        /// <summary>What was still being made for the choice of before isn't wanted any more: it would come late, over the new one.</summary>
+        void Changed() { Interlocked.Increment(ref turn); later.Dispatcher.BeginInvoke(new Action(() => { later.Stop(); later.Start(); })); }
         void Screens(object s, EventArgs e) { if (module.Enabled) Changed(); }
 
         public void Dispose()
