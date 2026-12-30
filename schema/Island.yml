@@ -86,6 +86,29 @@
     $options:pt-BR:
     - 0: "Ao passar o mouse na listra"
     - 1: "Ao clicar na listra"
+  - line.shape: 0
+    $name: "Shape of the closed island"
+    $name:pt-BR: "Forma da ilha fechada"
+    $options:
+    - 0: "Line"
+    - 1: "Drop"
+    $options:pt-BR:
+    - 0: "Listra"
+    - 1: "Gota"
+  - drop.width: 56
+    $name: "Width (px)"
+    $name:pt-BR: "Largura (px)"
+    $range: 20 300 2
+  - drop.height: 22
+    $name: "Height (px)"
+    $name:pt-BR: "Altura (px)"
+    $range: 8 48 1
+  - drop.gap: 0
+    $name: "Distance from the edge (px)"
+    $name:pt-BR: "Distância da borda (px)"
+    $range: 0 24 1
+    $description: "0: joined to the edge of the screen; more: it floats"
+    $description:pt-BR: "0: colada na borda da tela; mais: ela flutua"
   - line.length: 10
     $name: "Length (%)"
     $name:pt-BR: "Comprimento (%)"
@@ -111,8 +134,8 @@
     $name: "Opacity (%)"
     $name:pt-BR: "Opacidade (%)"
     $range: 0 100 1
-  $name: "Line of the hidden island"
-  $name:pt-BR: "Listra da ilha oculta"
+  $name: "Closed island"
+  $name:pt-BR: "Ilha fechada"
 - Style:
   - islandBar: 0
     $name: "Style"
@@ -120,14 +143,14 @@
     $options:
     - 0: "Pill"
     - 1: "Bar"
-    - 2: "Fixed: keeps its room"
+    - 2: "Fixed"
     $options:pt-BR:
     - 0: "Pílula"
     - 1: "Barra"
-    - 2: "Fixa: reserva o espaço"
+    - 2: "Fixa"
   - islandNotchOpen: 0
     $name: "Line that opens the island"
-    $name:pt-BR: "Linha que abre a ilha"
+    $name:pt-BR: "Listra que abre a ilha"
     $options:
     - 0: "All"
     - 1: "Left"
@@ -157,8 +180,56 @@
   - islandVerticalSides: true
     $name: "Upright on the left and right edges"
     $name:pt-BR: "Em pé nas laterais"
+  - islandNotches: 0
+    $name: "Notches"
+    $name:pt-BR: "Entalhes"
+    $options:
+    - 0: "None"
+    - 1: "Middle"
+    - 2: "Corners"
+    - 3: "Three"
+    $options:pt-BR:
+    - 0: "Nenhum"
+    - 1: "Meio"
+    - 2: "Cantos"
+    - 3: "Três"
+  - islandPillNotches: 0
+    $name: "Notches"
+    $name:pt-BR: "Entalhes"
+    $options:
+    - 0: "None"
+    - 1: "Middle"
+    - 2: "Corners"
+    - 3: "Three"
+    $options:pt-BR:
+    - 0: "Nenhum"
+    - 1: "Meio"
+    - 2: "Cantos"
+    - 3: "Três"
   $name: "Style"
   $name:pt-BR: "Estilo"
+- Motion:
+  - motion.feel: 0
+    $name: "How the island moves"
+    $name:pt-BR: "Como a ilha se move"
+    $options:
+    - 0: "As it was made"
+    - 1: "Smooth"
+    - 2: "Bouncy"
+    - 3: "Quick"
+    - 4: "None"
+    $options:pt-BR:
+    - 0: "Como nasceu"
+    - 1: "Suave"
+    - 2: "Elástica"
+    - 3: "Rápida"
+    - 4: "Nenhuma"
+  - motion.speed: 100
+    $name: "Speed (%)"
+    $name:pt-BR: "Velocidade (%)"
+    $range: 50 200 5
+  $name: "Animation"
+  $name:pt-BR: "Animação"
 - Hide:
   - islandExpand: 2
     $name: "How the island opens"
@@ -181,10 +252,10 @@
     $range: 0 1500 50
   - islandAutoHide: true
     $name: "Hide as its line until the mouse reaches it"
-    $name:pt-BR: "Esconder na linha até o mouse chegar nela"
+    $name:pt-BR: "Esconder na listra até o mouse chegar nela"
   - islandBarAutoHide: false
     $name: "Bar: hide as its line too"
-    $name:pt-BR: "Barra: esconder na linha também"
+    $name:pt-BR: "Barra: esconder na listra também"
   - islandBarPinOpen: false
     $name: "Bar: pin to keep it open"
     $name:pt-BR: "Barra: fixar aberta"
@@ -199,23 +270,23 @@
     $name:pt-BR: "Relógio colado na borda da tela"
   - islandTimerLine: true
     $name: "Timer on the minimized line"
-    $name:pt-BR: "Timer na linha minimizada"
+    $name:pt-BR: "Timer na listra"
   - islandTimerHides: false
-    $name: "Timer pill hides under windows"
-    $name:pt-BR: "Pílula do timer some sob janelas"
+    $name: "Timer island hides under windows"
+    $name:pt-BR: "Ilha do timer some sob janelas"
   - islandMusicLine: false
     $name: "What's playing on the minimized line"
-    $name:pt-BR: "O que está tocando na linha minimizada"
+    $name:pt-BR: "O que está tocando na listra"
   - islandMusicLinePill: false
-    $name: "As a small pill, like the timer's"
-    $name:pt-BR: "Como uma pílula pequena, igual à do timer"
+    $name: "As a small island, like the timer's"
+    $name:pt-BR: "Como uma ilha pequena, igual à do timer"
   - islandAutoHideDelay: 8
     $name: "Hide after"
     $name:pt-BR: "Esconder depois de"
     $range: 2 50 1
   - islandLineFade: 0
     $name: "Fade the line after"
-    $name:pt-BR: "Apagar a linha depois de"
+    $name:pt-BR: "Apagar a listra depois de"
     $options:
     - 0: "Never"
     - 1: "30 s"
@@ -231,26 +302,37 @@
     $name:pt-BR: "Área que traz de volta"
     $range: 120 600 20
   - islandZoneAsPill: false
-    $name: "The edge zone as wide as the pill"
-    $name:pt-BR: "Zona da borda tão larga quanto a pílula"
+    $name: "The edge zone as wide as the island"
+    $name:pt-BR: "Zona da borda tão larga quanto a ilha"
   - islandOverFullscreen: false
     $name: "Stay over borderless full-screen apps"
     $name:pt-BR: "Ficar sobre apps em tela cheia sem borda"
   - islandMinimizeButton: true
-    $name: "Minimize arrow at the end of the pill"
-    $name:pt-BR: "Seta de minimizar no fim da pílula"
+    $name: "Minimize arrow at the end of the island"
+    $name:pt-BR: "Seta de minimizar no fim da ilha"
   - islandArrowPins: false
     $name: "The minimize arrow keeps the island open"
     $name:pt-BR: "A seta de minimizar mantém a ilha aberta"
   - islandMinimizeKey: false
     $name: "Win+J minimizes the island to its line and brings it back"
-    $name:pt-BR: "Win+J minimiza a ilha na linha e a traz de volta"
+    $name:pt-BR: "Win+J minimiza a ilha na listra e a traz de volta"
   - islandClickThroughKey: false
-    $name: "Shortcut: let clicks through the pill"
-    $name:pt-BR: "Atalho: deixar os cliques passarem pela pílula"
+    $name: "Shortcut: let clicks through the island"
+    $name:pt-BR: "Atalho: deixar os cliques passarem pela ilha"
   - islandFullscreenKey: false
     $name: "Shortcut: show the island over full screen"
     $name:pt-BR: "Atalho: mostrar a ilha sobre a tela cheia"
+  - islandHideWhen: 0
+    $name: "When it closes"
+    $name:pt-BR: "Quando ela fecha"
+    $options:
+    - 0: "When the mouse leaves"
+    - 1: "With a maximized window"
+    - 2: "With a window over it"
+    $options:pt-BR:
+    - 0: "Quando o mouse sai"
+    - 1: "Com uma janela maximizada"
+    - 2: "Com uma janela por cima"
   $name: "Hiding"
   $name:pt-BR: "Esconder"
 - Colors:
@@ -321,27 +403,36 @@
     $name: "Opacity"
     $name:pt-BR: "Opacidade"
     $range: 30 100 5
+  - islandColorBackground: "#1C1C1E"
+    $name: "Background color"
+    $name:pt-BR: "Cor do fundo"
+  - islandColorText: "#FFFFFF"
+    $name: "Color of the texts"
+    $name:pt-BR: "Cor dos textos"
+  - islandColorIcons: "#64D2FF"
+    $name: "Color of the icons"
+    $name:pt-BR: "Cor dos ícones"
   $name: "Colors"
   $name:pt-BR: "Cores"
 - Shape:
   - islandPillHeight: 100
-    $name: "Pill height"
-    $name:pt-BR: "Altura da pílula"
+    $name: "Island height"
+    $name:pt-BR: "Altura da ilha"
     $range: 70 130 5
   - islandPillCorners: 100
-    $name: "Pill corners"
-    $name:pt-BR: "Cantos da pílula"
+    $name: "Island corners"
+    $name:pt-BR: "Cantos da ilha"
     $range: 0 100 10
   - islandPillEnds: 100
-    $name: "Room at the pill's ends"
-    $name:pt-BR: "Espaço nas pontas da pílula"
+    $name: "Room at the island's ends"
+    $name:pt-BR: "Espaço nas pontas da ilha"
     $range: 50 200 10
   - islandEdge: 100
     $name: "Edge around"
     $name:pt-BR: "Borda em volta"
     $range: 0 100 10
-  $name: "The pill's shape"
-  $name:pt-BR: "Forma da pílula"
+  $name: "The island's shape"
+  $name:pt-BR: "Forma da ilha"
 - Look:
   - islandSize: 100
     $name: "Size"
@@ -498,8 +589,8 @@
     $name: "Keyboard language (like Windows' input indicator)"
     $name:pt-BR: "Idioma do teclado (como o indicador do Windows)"
   - islandCapsLockPill: false
-    $name: "Caps Lock on the pill"
-    $name:pt-BR: "Caps Lock na pílula"
+    $name: "Caps Lock on the island"
+    $name:pt-BR: "Caps Lock na ilha"
   - islandThemeButton: false
     $name: "Light and dark mode button"
     $name:pt-BR: "Botão de modo claro e escuro"
@@ -540,24 +631,24 @@
   $name:pt-BR: "Sistema"
 - Fill:
   - islandDownloadFill: false
-    $name: "The pill fills like a loading bar with downloads"
-    $name:pt-BR: "A pílula enche como uma barra de carregamento com downloads"
+    $name: "The island fills like a loading bar with downloads"
+    $name:pt-BR: "A ilha enche como uma barra de carregamento com downloads"
   - islandDownloadStalled: true
     $name: "A browser's download standing still shows paused"
     $name:pt-BR: "Download do navegador parado aparece pausado"
   - islandChargeFill: false
-    $name: "The pill fills with the battery's charge while charging"
-    $name:pt-BR: "A pílula enche com a carga da bateria enquanto carrega"
+    $name: "The island fills with the battery's charge while charging"
+    $name:pt-BR: "A ilha enche com a carga da bateria enquanto carrega"
   - islandBatteryRing: 0
     $name: "Ring with the battery's charge"
     $name:pt-BR: "Anel com a carga da bateria"
     $options:
     - 0: "Off"
-    - 1: "Battery's notch or pill"
+    - 1: "Battery's notch or island"
     - 2: "Every notch"
     $options:pt-BR:
     - 0: "Desligado"
-    - 1: "Entalhe da bateria ou pílula"
+    - 1: "Entalhe da bateria ou ilha"
     - 2: "Todos os entalhes"
   - islandFillStyle: 1
     $name: "Fill animation"
@@ -572,9 +663,9 @@
     - 2: "Brilho e partículas"
   - islandLineFills: false
     $name: "Downloads and charging on the line"
-    $name:pt-BR: "Downloads e carga na linha"
-  $name: "The pill as a loading bar"
-  $name:pt-BR: "A pílula como barra de carregamento"
+    $name:pt-BR: "Downloads e carga na listra"
+  $name: "The island as a loading bar"
+  $name:pt-BR: "A ilha como barra de carregamento"
 - Desktop:
   - islandDesktops: false
     $name: "Virtual desktops (the mouse wheel switches them)"
@@ -633,8 +724,8 @@
     $name: "Click the wallpaper to show the desktop"
     $name:pt-BR: "Clique no papel de parede mostra a área de trabalho"
   - islandUsbDrives: true
-    $name: "USB drives icon on the pill (open or eject them)"
-    $name:pt-BR: "Ícone dos pendrives na pílula (abrir ou ejetar)"
+    $name: "USB drives icon on the island (open or eject them)"
+    $name:pt-BR: "Ícone dos pendrives na ilha (abrir ou ejetar)"
   - islandUsbNotify: true
     $name: "Notify when a USB drive is plugged in"
     $name:pt-BR: "Avisar quando um pendrive for conectado"
@@ -720,8 +811,8 @@
     $name: "Timer, stopwatch and Pomodoro"
     $name:pt-BR: "Timer, cronômetro e Pomodoro"
   - islandTimerFill: false
-    $name: "The timer fills the pill with color"
-    $name:pt-BR: "O timer enche a pílula de cor"
+    $name: "The timer fills the island with color"
+    $name:pt-BR: "O timer enche a ilha de cor"
   - islandTimerFillOnly: false
     $name: "Hide the numbers"
     $name:pt-BR: "Esconder os números"
@@ -852,14 +943,14 @@
     $name: "komorebi: with masir (focus follows the mouse)"
     $name:pt-BR: "komorebi: com o masir (o foco segue o mouse)"
   - islandKomorebiLayout: false
-    $name: "komorebi: its layout on the pill (a menu changes it)"
-    $name:pt-BR: "komorebi: o layout na pílula (um menu troca)"
+    $name: "komorebi: its layout on the island (a menu changes it)"
+    $name:pt-BR: "komorebi: o layout na ilha (um menu troca)"
   - islandKomorebiHideEmpty: true
     $name: "komorebi: hide the workspaces without windows"
     $name:pt-BR: "komorebi: esconder as áreas de trabalho sem janelas"
   - islandGlazeWorkspaces: false
-    $name: "GlazeWM: its workspaces on the pill (a click switches)"
-    $name:pt-BR: "GlazeWM: as áreas de trabalho na pílula (um clique troca)"
+    $name: "GlazeWM: its workspaces on the island (a click switches)"
+    $name:pt-BR: "GlazeWM: as áreas de trabalho na ilha (um clique troca)"
   - islandGlazeHideEmpty: false
     $name: "GlazeWM: hide the workspaces without windows"
     $name:pt-BR: "GlazeWM: esconder as áreas de trabalho sem janelas"
@@ -869,8 +960,8 @@
   - islandExternalBrightness: true
     $name: "Brightness of external monitors (DDC/CI)"
     $name:pt-BR: "Brilho de monitores externos (DDC/CI)"
-  $name: "Control center buttons on the pill"
-  $name:pt-BR: "Botões da central na pílula"
+  $name: "Control center buttons on the island"
+  $name:pt-BR: "Botões da central na ilha"
 - Tray:
   - islandTray: true
     $name: "Other apps' tray icons"
@@ -879,11 +970,11 @@
     $name: "Icons that aren't pinned"
     $name:pt-BR: "Ícones não fixados"
     $options:
-    - 0: "In the pill"
+    - 0: "In the island"
     - 1: "Grid"
     - 2: "With names"
     $options:pt-BR:
-    - 0: "Na pílula"
+    - 0: "Na ilha"
     - 1: "Grade"
     - 2: "Com nomes"
   - trayKeepOpen: false
@@ -904,11 +995,11 @@
     $name: "What's playing"
     $name:pt-BR: "O que está tocando"
   - islandMediaAlways: true
-    $name: "Always on the pill, even with nothing playing"
-    $name:pt-BR: "Sempre na pílula, mesmo sem nada tocando"
+    $name: "Always on the island, even with nothing playing"
+    $name:pt-BR: "Sempre na ilha, mesmo sem nada tocando"
   - mediaButtons: true
-    $name: "Media buttons on the pill"
-    $name:pt-BR: "Botões de mídia na pílula"
+    $name: "Media buttons on the island"
+    $name:pt-BR: "Botões de mídia na ilha"
   - islandMediaPlayOnly: false
     $name: "Only play and pause"
     $name:pt-BR: "Só tocar e pausar"
@@ -917,11 +1008,11 @@
     $name:pt-BR: "Tamanho dos botões de mídia"
     $range: 100 200 10
   - mediaTitle: true
-    $name: "Cover and title on the pill"
-    $name:pt-BR: "Capa e título na pílula"
+    $name: "Cover and title on the island"
+    $name:pt-BR: "Capa e título na ilha"
   - islandMediaCoverOnly: false
-    $name: "Only the cover on the pill"
-    $name:pt-BR: "Só a capa na pílula"
+    $name: "Only the cover on the island"
+    $name:pt-BR: "Só a capa na ilha"
   - islandMediaTitleLimit: 150
     $name: "Title width"
     $name:pt-BR: "Largura do título"
@@ -958,8 +1049,8 @@
     $name: "Player: Spotify's queue, playlists, search, recent songs and devices"
     $name:pt-BR: "Player: fila, playlists, busca, recentes e aparelhos do Spotify"
   - islandMediaPanelPillSwitches: false
-    $name: "Pill switches in the panel"
-    $name:pt-BR: "Chaves da pílula no painel"
+    $name: "Island switches in the panel"
+    $name:pt-BR: "Chaves da ilha no painel"
   - islandVisualizer: false
     $name: "Audio visualizer (bars moving with the sound)"
     $name:pt-BR: "Visualizador de áudio (barras que se mexem com o som)"
@@ -1005,8 +1096,8 @@
     $name: "Song lyrics (goes online: lrclib.net)"
     $name:pt-BR: "Letras das músicas (acessa a internet: lrclib.net)"
   - islandLyricsSize: 1
-    $name: "Lyrics size on the pill"
-    $name:pt-BR: "Tamanho da letra na pílula"
+    $name: "Lyrics size on the island"
+    $name:pt-BR: "Tamanho da letra na ilha"
     $options:
     - 0: "Small"
     - 1: "Medium"
@@ -1038,6 +1129,59 @@
   - islandLyricsIcon: false
     $name: "Lyrics as an icon"
     $name:pt-BR: "Letras como um ícone"
+  - islandMediaStyle: 0
+    $name: "Style of the player"
+    $name:pt-BR: "Estilo do player"
+    $options:
+    - 0: "Vitra"
+    - 1: "Pixel (Android)"
+    - 2: "One UI (Samsung)"
+    - 3: "Windows 11"
+    - 4: "Compact"
+    $options:pt-BR:
+    - 0: "Vitra"
+    - 1: "Pixel (Android)"
+    - 2: "One UI (Samsung)"
+    - 3: "Windows 11"
+    - 4: "Compacto"
+  - islandVizStyle: 0
+    $name: "Style of the visualizer"
+    $name:pt-BR: "Estilo do visualizador"
+    $options:
+    - 0: "Bars"
+    - 1: "Wave"
+    - 2: "Spectrum"
+    - 3: "Circle"
+    - 4: "Mirrored bars"
+    $options:pt-BR:
+    - 0: "Barras"
+    - 1: "Onda"
+    - 2: "Espectro"
+    - 3: "Círculo"
+    - 4: "Barras espelhadas"
+  - islandVisualizerColor: 0
+    $name: "Colors of the visualizer"
+    $name:pt-BR: "Cores do visualizador"
+    $options:
+    - 0: "The icons'"
+    - 1: "Windows accent"
+    - 2: "Rainbow"
+    - 3: "Its own (chosen on the island)"
+    - 4: "The cover's"
+    - 5: "Gradient"
+    - 6: "Flowing gradient"
+    - 7: "By loudness"
+    - 8: "The theme's"
+    $options:pt-BR:
+    - 0: "A dos ícones"
+    - 1: "Destaque do Windows"
+    - 2: "Arco-íris"
+    - 3: "Própria (escolhida na ilha)"
+    - 4: "A da capa"
+    - 5: "Degradê"
+    - 6: "Degradê fluindo"
+    - 7: "Pelo volume"
+    - 8: "As do tema"
   $name: "What's playing"
   $name:pt-BR: "O que está tocando"
 - Clock:
@@ -1167,8 +1311,8 @@
     $name: "Copy verification codes"
     $name:pt-BR: "Copiar códigos de verificação"
   - islandClipboard: false
-    $name: "Show what's copied (a bubble under the pill)"
-    $name:pt-BR: "Mostrar o que foi copiado (um balão sob a pílula)"
+    $name: "Show what's copied (a bubble under the island)"
+    $name:pt-BR: "Mostrar o que foi copiado (um balão sob a ilha)"
   - islandScreenshotFolder: false
     $name: "Screenshot notifications open the picture (in Explorer)"
     $name:pt-BR: "Avisos de captura abrem a imagem (no Explorador)"
@@ -1176,11 +1320,11 @@
   $name:pt-BR: "Notificações"
 - Banners:
   - bannerEnabled: true
-    $name: "Banners in the pill"
-    $name:pt-BR: "Avisos na pílula"
+    $name: "Banners in the island"
+    $name:pt-BR: "Avisos na ilha"
   - bannerMinimized: false
-    $name: "Banners even with the pill minimized"
-    $name:pt-BR: "Avisos mesmo com a pílula minimizada"
+    $name: "Banners even with the island minimized"
+    $name:pt-BR: "Avisos mesmo com a ilha minimizada"
   - islandBannerMarquee: false
     $name: "Long notification texts scroll under the mouse"
     $name:pt-BR: "Textos longos dos avisos rolam sob o mouse"
@@ -1296,6 +1440,23 @@
   - islandActivityCards: false
     $name: "Expanded card when the mouse rests on a live item"
     $name:pt-BR: "Cartão expandido ao parar o mouse num item ao vivo"
+  - islandBannerSize: 2
+    $name: "Size of the notices"
+    $name:pt-BR: "Tamanho dos avisos"
+    $options:
+    - 0: "50%"
+    - 1: "75%"
+    - 2: "100%"
+    - 3: "125%"
+    - 4: "150%"
+    - 5: "200%"
+    $options:pt-BR:
+    - 0: "50%"
+    - 1: "75%"
+    - 2: "100%"
+    - 3: "125%"
+    - 4: "150%"
+    - 5: "200%"
   $name: "Banners"
   $name:pt-BR: "Avisos"
 - Pet:
@@ -1317,10 +1478,10 @@
     - 1: "Chama"
   - islandPetLine: true
     $name: "Also on the minimized line"
-    $name:pt-BR: "Também na linha minimizada"
+    $name:pt-BR: "Também na listra"
   - islandPetRoom: 100
-    $name: "Room on her small pill"
-    $name:pt-BR: "Espaço na pílula pequena dela"
+    $name: "Room on her small island"
+    $name:pt-BR: "Espaço na ilha pequena dela"
     $range: 0 300 10
   - islandPetLineShift: 0
     $name: "Her height on the hidden island"
@@ -1445,8 +1606,8 @@
     $name: "Glow and hops can leave the island"
     $name:pt-BR: "Brilho e pulos podem sair da ilha"
   - islandPetGlow: true
-    $name: "The pill glows with her"
-    $name:pt-BR: "A pílula brilha com ela"
+    $name: "The island glows with her"
+    $name:pt-BR: "A ilha brilha com ela"
   - islandFaiscaDay: false
     $name: "Her day in her panel"
     $name:pt-BR: "O dia dela no painel"
@@ -1480,5 +1641,30 @@
     $name: "Her volume"
     $name:pt-BR: "O volume dela"
     $range: 0 100 5
+  - islandPetColor: 0
+    $name: "Her color"
+    $name:pt-BR: "A cor dela"
+    $options:
+    - 0: "Cyan"
+    - 1: "Blue"
+    - 2: "Violet"
+    - 3: "Pink"
+    - 4: "Coral"
+    - 5: "Amber"
+    - 6: "Green"
+    - 7: "White"
+    - 8: "Windows accent"
+    - 9: "Its own (chosen on the island)"
+    $options:pt-BR:
+    - 0: "Ciano"
+    - 1: "Azul"
+    - 2: "Violeta"
+    - 3: "Rosa"
+    - 4: "Coral"
+    - 5: "Âmbar"
+    - 6: "Verde"
+    - 7: "Branca"
+    - 8: "Destaque do Windows"
+    - 9: "Própria (escolhida na ilha)"
   $name: "Faísca, the island's pet"
   $name:pt-BR: "Faísca, o bichinho da ilha"

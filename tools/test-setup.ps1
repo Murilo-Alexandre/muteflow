@@ -5,7 +5,7 @@ param([switch]$Disposable, [ValidateSet('clean', 'over', 'old', 'beta')][string]
 $ErrorActionPreference = 'Stop'
 if (-not $Disposable -or -not ($env:CI -or (Get-CimInstance Win32_ComputerSystem).Model -match 'Virtual')) { throw 'Only in a disposable Windows, with -Disposable.' }
 $repo = Split-Path $PSScriptRoot; $t = "$repo\build\setup-test"; New-Item -ItemType Directory -Force $t | Out-Null
-$root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass' | ForEach-Object { "local@vitra-$_" }
+$root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass', 'start', 'center' | ForEach-Object { "local@vitra-$_" }
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $files = "$env:ProgramData\Windhawk\Engine\Mods"
 $script:bad = 0
 function Check($what, $ok) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what"; Logs } }
@@ -19,14 +19,14 @@ function Logs { foreach ($f in "$root\data\setup.log", "$env:LOCALAPPDATA\MuteFl
 function Feed($v) { New-Item 'HKLM:\SOFTWARE\Vitra' -Force:$false -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Vitra' TestFeed "file:///$($v.Replace('\', '/'))/" }
 function Whole($v) {
     Check "version $v in use" ((Version) -eq $v -and (Get-Content "$root\current.txt") -like "$v-*" -and @(Get-ChildItem "$root\versions").Count -le 2) # (the one from before stays until the next)
-    Check 'the four mods are in Windhawk, with their files' (-not ($ids | Where-Object { -not (Dll $_) -or -not (Test-Path "$files\64\$(Dll $_)") }))
+    Check 'every mod is in Windhawk, with their files' (-not ($ids | Where-Object { -not (Dll $_) -or -not (Test-Path "$files\64\$(Dll $_)") }))
     Check 'nothing left half done' (-not (Test-Path "$root\data\journal.json") -and -not (Test-Path "$root\data\work"))
 }
 function Working($name) {
     # Listed in Windhawk isn't enough: in Explorer, and on the screen.
     for ($i = 0; $i -lt 60; $i++) {
         $have = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | ForEach-Object ModuleName | Sort-Object -Unique)
-        $lack = @($ids | Where-Object { $id = $_; (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
+        $lack = @($ids | Where-Object { $id = $_; $id -notmatch '-(start|center)$' -and (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
         if (-not $lack -and [Screen]::Islands() -gt 0) { break }; Start-Sleep 1
     }
     Check "the mods that are on are in Explorer $lack" (-not $lack -and $have -like 'windhawk.dll')
@@ -48,7 +48,7 @@ public static class Screen {
     Directory.CreateDirectory(Path.GetDirectoryName(name)); foreach (var up in new uint[] { 0, 2 }) { keybd_event(0x5B, 0, up, IntPtr.Zero); keybd_event(0x4D, 0, up, IntPtr.Zero); }
     Thread.Sleep(2500); Save(name + "-1.png");
     for (int y = 3000; y >= 0; y -= 300) { mouse_event(0x8001, 32768, y, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(1500); Save(name + "-2-island.png");
-    for (int y = 60000; y <= 64000; y += 500) { mouse_event(0x8001, 32000, y, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(900); Save(name + "-3-dock.png");
+    foreach (int y in new[] { 60000, 62000, 64000, 65535, 65535, 64500, 64000 }) { mouse_event(0x8001, 32000, y, 0, IntPtr.Zero); Thread.Sleep(y == 65535 ? 500 : 40); } Thread.Sleep(900); Save(name + "-3-dock.png");
   }
 }
 '@
@@ -73,6 +73,11 @@ Check 'the uninstaller ends well' ((App '--uninstall', '--quiet') -eq 0)
 elseif ($Which -eq 'clean') {
 Part 'A clean Windows, without Windhawk'
 Check 'Windhawk is not here' (-not (Test-Path "$env:ProgramFiles\Windhawk\windhawk.exe"))
+# Windows' own options that the look needs, as they are before it. (Another way than the look's, for some of them: it has to change them.)
+$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; $colors = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+Set-ItemProperty $adv TaskbarGlomLevel 2 -Type DWord; Set-ItemProperty $colors EnableTransparency 0 -Type DWord
+$native = @(@($adv, 'ShowTaskViewButton', 0), @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Search', 'SearchboxTaskbarMode', 1), @($adv, 'MMTaskbarEnabled', 1), @($adv, 'TaskbarGlomLevel', 0), @($colors, 'AppsUseLightTheme', 0), @($colors, 'SystemUsesLightTheme', 0), @($colors, 'EnableTransparency', 1))
+$first = $native | ForEach-Object { "$($_[1])=$(Val $_[0] $_[1])" }; $guarded = "$(Val $adv 'TaskbarDa')"
 Check 'the installer ends well' ((Setup "$t\9.0.0\Vitra-Setup.exe" '/S') -eq 0)
 Whole '9.0.0'
 Check 'Windhawk was installed and is running' ((Get-Service Windhawk).Status -eq 'Running')
@@ -85,10 +90,19 @@ Check 'only an administrator writes in its folder' (-not $acl)
 Start-Sleep 5
 Check 'the app is open' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
 Working 'installed'
+# What is in use: what the app keeps for the person or, without it, the module's own.
+function Used($m, $n) { $v = Val "HKCU:\Software\Vitra\$m" $n; if ($null -eq $v) { $v = Val "$wh\local@vitra-$($m.ToLower())\Settings" $n }; "$v" }
+$look = @(@('Dock', 'behavior.hiding', 'auto'), @('Dock', 'monitors.show', 'all'), @('Dock', 'line.length', '30'), @('Dock', 'elements.search', 'icon'), @('Dock', 'elements.clock', '1'), @('Start', 'menu.theme', 'LiquidGlass'), @('Center', 'panels.theme', 'FrostyGlass'), @('Cursors', 'cursors.family', 'ink-pebble')) | Where-Object { (Used $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0])/$($_[1])=$(Used $_[0] $_[1])" }
+Check "who installs for the first time has the whole Vitra Default $look" (-not $look)
+$odd = $native | Where-Object { (Val $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[1])=$(Val $_[0] $_[1])" }; Check "and Windows' own options are as it needs $odd" (-not $odd)
+Check 'what Windows keeps for itself was not touched' ("$(Val $adv 'TaskbarDa')" -eq $guarded)
+# Changed by the person later, in Windows: it stays, also when the app starts again.
+Set-ItemProperty $adv ShowTaskViewButton 1 -Type DWord; Start-Sleep 5; Check 'turned on in Windows, Vitra follows' ((Used 'Dock' 'elements.taskView') -eq 'show')
+Stop-Process -Name explorer -Force; Start-Sleep 12; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
+Check 'and it stays so when it all starts again' ((Val $adv 'ShowTaskViewButton') -eq 1); Set-ItemProperty $adv ShowTaskViewButton 0 -Type DWord; Start-Sleep 3
 # As if Vitra had taken the dock to the left and hidden the corner button, and the person had since put the button back.
-$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 foreach ($x in @(@('TaskbarLocation', 3, 0, 0), @('TaskbarSd', 1, 0, 1))) { $k = "HKCU:\Software\Vitra\Windows\$($x[0])"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Key $adv.Substring(6); Set-ItemProperty $k Was $x[1] -Type DWord; Set-ItemProperty $k Now $x[2] -Type DWord; Set-ItemProperty $adv $x[0] $x[3] -Type DWord }
-Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1)
+Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1 -and (Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'ModTasksDialogDelay') -eq 600000)
 
 Part 'Leaving, with nothing left'
 Check 'the uninstaller ends well' ((App '--uninstall', '--quiet') -eq 0)
@@ -99,6 +113,7 @@ Check 'its tasks are gone' (-not (Get-ScheduledTask -TaskPath '\Vitra\' -ErrorAc
 Check 'Windhawk, that it had installed, is gone' (-not (Test-Path "$env:ProgramFiles\Windhawk\windhawk.exe"))
 Check 'and so are its keys and its data' (-not (Test-Path 'HKLM:\SOFTWARE\Windhawk') -and -not (Get-ChildItem "$env:ProgramData\Windhawk" -Recurse -File -ErrorAction SilentlyContinue | Where-Object Extension -ne '.dll'))
 Check 'Windows has its own taskbar options back, and keeps the ones the person changed' ((Val $adv 'TaskbarLocation') -eq 3 -and (Val $adv 'TaskbarSd') -eq 1)
+$last = $native | ForEach-Object { "$($_[1])=$(Val $_[0] $_[1])" }; $odd = Compare-Object $first $last | ForEach-Object { "$($_.InputObject)$($_.SideIndicator)" }; Check "and the ones that the look had changed are as before it $odd" (-not $odd)
 
 }
 else {
@@ -126,6 +141,7 @@ Check 'install.ps1 ends well' ($LASTEXITCODE -eq 0)
 Whole '9.0.0'; Working 'installed'; Mine 'installed over 3.0.1'
 Check 'the icon of the user''s Windhawk is left alone' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -ne 1)
 Check 'what the user never touched looks as before' ((Val 'HKCU:\Software\Vitra\Cursors' 'enabled') -eq '0' -and (Val 'HKCU:\Software\Vitra\Island' 'islandAllMonitors') -eq '0')
+Check 'and nothing of the new look is imposed' ((Val 'HKCU:\Software\Vitra\Dock' 'line.length') -ne '30' -and (Val 'HKCU:\Software\Vitra\Dock' 'elements.search') -ne 'icon' -and (Val 'HKCU:\Software\Vitra\Start' 'menu.theme') -ne 'LiquidGlass')
 Check 'the copy in the user''s folder is gone' (-not (Test-Path "$env:LOCALAPPDATA\Programs\Vitra"))
 Check 'still doesn''t start with Windows' (-not (Val $run 'Vitra'))
 Check 'the mod that does the same is paused' ((Val "$wh\mac-island-dock" 'Disabled') -eq 1)

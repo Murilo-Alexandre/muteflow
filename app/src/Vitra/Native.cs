@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -108,19 +109,27 @@ namespace Vitra
             line.Add(() => { IntPtr r; SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, area, 2, 200, out r); });
         }
 
+        // Vitra Default's: without transparency there is no glass, and its colors were chosen over the dark.
+        // (The taskbar's own are the dock's options, that write them.) Written once, never at each start.
+        static IEnumerable<WindowsSetting> Looks { get { return new[] { All[0], All[1], All[2], All[All.Count - 1] }; } }
+        /// <summary>How they are now, for who undoes it: one letter for each.</summary>
+        public static string Now() { return string.Concat(Looks.Select(w => w.Get() ? "1" : "0")); }
+        public static void Put(string what) { int i = 0; foreach (var w in Looks) { if (i < what.Length && w.Get() != (what[i] == '1')) w.Set(what[i] == '1'); i++; } }
+        public static void Official() { Put("1111"); }
+
         static AppBar Bar() { return new AppBar { cb = Marshal.SizeOf(typeof(AppBar)), hwnd = FindWindow("Shell_TrayWnd", null) }; }
 
         public static readonly List<WindowsSetting> All = new List<WindowsSetting>
         {
             new WindowsSetting { Name = new Words("Transparency effects", "Efeitos de transparência"),
-                Hint = new Words("Without them, Windows blurs nothing: the dock, the island and the windows get solid colors", "Sem eles, o Windows não desfoca nada: a dock, a ilha e as janelas ficam com cor sólida"),
+                Hint = new Words("Without them, Windows blurs nothing: the taskbar, the island and the windows get solid colors", "Sem eles, o Windows não desfoca nada: a barra, a ilha e as janelas ficam com cor sólida"),
                 Get = () => Flag(Colors, "EnableTransparency", true), Set = v => Put(Colors, "EnableTransparency", v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Dark mode in apps", "Modo escuro nos aplicativos"),
                 Get = () => !Flag(Colors, "AppsUseLightTheme", true), Set = v => Put(Colors, "AppsUseLightTheme", !v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Dark mode in Windows", "Modo escuro no Windows"), Hint = new Words("Taskbar, Start menu and panels", "Barra de tarefas, menu Iniciar e painéis"),
                 Get = () => !Flag(Colors, "SystemUsesLightTheme", true), Set = v => Put(Colors, "SystemUsesLightTheme", !v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Hide the taskbar automatically", "Ocultar a barra de tarefas automaticamente"),
-                Hint = new Words("The dock follows it, unless its own page says otherwise", "A dock acompanha, a não ser que a página dela diga o contrário"),
+                Hint = new Words("The taskbar follows it, unless its own page says otherwise", "A barra acompanha, a não ser que a página dela diga o contrário"),
                 Get = () => Hidden, Set = v => Hidden = v },
             new WindowsSetting { Name = new Words("Taskbar icons in the center", "Ícones da barra no centro"),
                 Get = () => Flag(Taskbar, "TaskbarAl", true), Set = v => Put(Taskbar, "TaskbarAl", v, "TraySettings") },

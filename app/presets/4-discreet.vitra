@@ -2,7 +2,7 @@ name=Discreet
 name:pt-BR=Discreto
 description=Small icons, almost no background and quick, quiet animations
 description:pt-BR=Ícones menores, quase sem fundo e animações rápidas e silenciosas
-defaults=2
+defaults=3
 [Dock]
 enabled=1
 appearance.background=glass

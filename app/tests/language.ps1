@@ -22,7 +22,7 @@ public static class T { const BindingFlags F=BindingFlags.Static|BindingFlags.In
  public static string[] Run(Assembly a,string from,string to){ var L=a.GetType("Vitra.Lang").GetProperty("Code",F);L.SetValue(null,from,null);var app=new Application{ShutdownMode=ShutdownMode.OnExplicitShutdown};a.GetType("MuteFlow.Theme").GetMethod("Install",F).Invoke(null,new object[]{app});
   var hub=Activator.CreateInstance(a.GetType("MuteFlow.AudioHub"),true);var cfg=a.GetType("MuteFlow.Config").GetMethod("Load",F).Invoke(null,null);var host=a.GetType("MuteFlow.AppHost").GetConstructors(F)[0].Invoke(new object[]{app,cfg,hub});
   var w=(Window)a.GetType("Vitra.CentralWindow").GetConstructors(F)[0].Invoke(new object[]{host});w.WindowStartupLocation=WindowStartupLocation.Manual;w.Left=-9000;w.Top=-9000;w.ShowActivated=false;w.ShowInTaskbar=false;w.Show();
-  var go=w.GetType().GetMethod("Go",F);var P=new[]{"home","profiles","Dock","Island","Animations","Glass","Cursors","widgets","windows","updates","about"};
+  var go=w.GetType().GetMethod("Go",F);var P=new[]{"home","profiles","Dock","Island","Start","Center","Animations","Glass","Cursors","widgets","windows","updates","about"};
   if(from!=to){foreach(var p in P){go.Invoke(w,new object[]{p});Rest(w,80);}L.SetValue(null,to,null);w.GetType().GetMethod("Build",F,null,Type.EmptyTypes,null).Invoke(w,null);Rest(w,300);}
   var o=new List<string>();foreach(var p in P){go.Invoke(w,new object[]{p});Rest(w,350);All((DependencyObject)w.Content,o,p);}w.Close();return o.ToArray();} }
 '@

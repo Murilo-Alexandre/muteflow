@@ -1,38 +1,69 @@
-name=Vitra
-name:pt-BR=Vitra
-description=The look Vitra is born with: liquid dock, island on every monitor, genie windows and light glass
-description:pt-BR=O visual com que o Vitra nasce: dock líquida, ilha em todos os monitores, janelas com gênio e vidro leve
-defaults=2
+name=Vitra Default
+name:pt-BR=Vitra Default
+description=The official look, as Vitra is born: liquid taskbar that hides, island on every monitor, genie windows and light glass
+description:pt-BR=O visual oficial, com que o Vitra nasce: barra líquida que se esconde, ilha em todos os monitores, janelas com gênio e vidro leve
+defaults=3
 [Dock]
 enabled=1
 appearance.background=liquid
+behavior.hiding=auto
+behavior.line=1
+line.length=30
+monitors.show=all
+elements.search=icon
+elements.clock=1
+elements.taskView=hide
+elements.widgets=hide
+elements.resume=hide
+behavior.position=bottom
+windows.badges=show
+windows.flashing=on
+windows.showDesktop=show
+windows.combine=always
+windows.combineOthers=always
+monitors.buttons=all
 [Island]
 islandExpand=2
 islandAllMonitors=1
+islandAutoHide=1
 islandMediaPanelPillSwitches=0
+islandMediaAlways=1
 islandLiquidGlass=1
 islandGlassLight=1
+islandGlassBlur=0
 islandFrosted=0
 islandMediaMore=1
 mediaTitle=1
 mediaButtons=1
+line.length=10
+line.shape=0
+[Start]
+enabled=1
+menu.theme=LiquidGlass
+[Center]
+enabled=1
+panels.theme=FrostyGlass
 [Animations]
 enabled=1
+minimize.style=genie
 minimize.duration=500
 restore.style=genie
 open.style=ink_splash
+close.style=thanos
+close.duration=630
 [Glass]
 enabled=1
 effect.type=blur
-effect.opacity=35
+effect.opacity=45
 [Cursors]
 enabled=1
-cursors.family=liquid
+cursors.family=ink-pebble
+cursors.size=30
 trail.enabled=1
 trail.length=30
 trail.intensity=30
 [MuteFlow]
-Style=liquid
+Style=clean
 Anim=fluxo
 Size=2.7
 Glow=1

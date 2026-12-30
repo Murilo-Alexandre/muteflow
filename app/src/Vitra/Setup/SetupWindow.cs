@@ -90,7 +90,7 @@ namespace Vitra.Setup
                 : had < Where.Mine ? string.Format(Lang.T("Version {0} is installed. Everything that you set stays as it is.", "A versão {0} está instalada. Tudo o que você configurou continua como está."), had)
                 : Lang.T("This version is already installed. Installing it again repairs it, and keeps what you set.", "Esta versão já está instalada. Instalar de novo a repara, e mantém o que você configurou.");
             sp.Children.Add(Say(text, 13.5, Soft, 14));
-            var parts = new[] { "Dock", "Island", "Animations", "Glass" }.Select(x => Store.Get(x)).ToDictionary(m => m, m => Pick(m.Name.ToString(), m.Hint.ToString(), m.Enabled));
+            var parts = new[] { "Dock", "Island", "Start", "Center", "Animations", "Glass" }.Select(x => Store.Get(x)).ToDictionary(m => m, m => Pick(m.Name.ToString(), m.Hint.ToString(), m.Enabled));
             sp.Children.Add(Box(parts.Values));
             var start = Pick(Lang.T("Start with Windows", "Iniciar com o Windows"), null, UserPart.StartsWithWindows);
             var auto = Pick(Lang.T("Update by itself", "Atualizar automaticamente"), null, Updates.Auto);
@@ -102,13 +102,13 @@ namespace Vitra.Setup
                 pause = Pick(Lang.T("Pause the mods that do the same", "Pausar os mods que fazem o mesmo"), string.Join(", ", rivals.Select(x => x.Replace("local@", ""))) + Lang.T(". They come back if Vitra is removed", ". Eles voltam se o Vitra for removido"), true);
                 sp.Children.Add(Box(new[] { pause }));
             }
-            if (!Windhawk.Ready) sp.Children.Add(Say(Lang.T("Windhawk, the free engine that the dock, the island and the windows' effects run on, will be downloaded from its official page and installed.", "O Windhawk, o motor gratuito que faz a dock, a ilha e os efeitos das janelas funcionarem, será baixado da página oficial e instalado."), 12, Soft, 0));
+            if (!Windhawk.Ready) sp.Children.Add(Say(Lang.T("Windhawk, the free engine that the taskbar, the island and the windows' effects run on, will be downloaded from its official page and installed.", "O Windhawk, o motor gratuito que faz a barra, a ilha e os efeitos das janelas funcionarem, será baixado da página oficial e instalado."), 12, Soft, 0));
             sp.Children.Add(Buttons(CentralWindow.Push(Lang.T("Cancel", "Cancelar"), Close), CentralWindow.Push(had == null ? Lang.T("Install", "Instalar") : had < Where.Mine ? Lang.T("Update", "Atualizar") : Lang.T("Repair", "Reparar"), () =>
             {
                 foreach (var p in parts) if (p.Key.Enabled != p.Value.On) p.Key.Enabled = p.Value.On;
                 if (Updates.Auto != auto.On) Updates.Auto = auto.On;
                 Work(Lang.T("Installing", "Instalando"), step => Flow.Install(pause != null && pause.On, start.On, desk.On, true, true, step),
-                    Lang.T("Vitra is ready", "O Vitra está pronto"), Lang.T("The center opens in a moment. On the first time, the dock may take a minute to appear, while Windhawk gets to know this Windows.", "A Central abre em instantes. Na primeira vez, a dock pode levar um minuto para aparecer, enquanto o Windhawk conhece este Windows."), Welcome);
+                    Lang.T("Vitra is ready", "O Vitra está pronto"), Lang.T("The center opens in a moment. On the first time, the taskbar may take a minute to appear, while Windhawk gets to know this Windows.", "A Central abre em instantes. Na primeira vez, a barra pode levar um minuto para aparecer, enquanto o Windhawk conhece este Windows."), Welcome);
             }, true)));
             Show(sp);
         }

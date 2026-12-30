@@ -214,7 +214,11 @@ namespace MuteFlow
                 var w = new Vitra.CentralWindow(host) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
                 w.Show();
                 Directory.CreateDirectory(dir);
-                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "Cursors", "widgets", "windows", "updates", "about" })
+                w.Height = 980;
+                var pages = new List<string> { "home", "profiles" };
+                foreach (var m in Vitra.Store.Modules) pages.AddRange(Vitra.Layouts.For(m).Select(x => m.Id + "/" + x.Key));
+                pages.AddRange(new[] { "widgets", "windows", "updates", "about" });
+                foreach (var page in pages)
                 {
                     w.Go(page);
                     var until = DateTime.Now.AddMilliseconds(420);
@@ -223,7 +227,7 @@ namespace MuteFlow
                     var back = new DrawingVisual();
                     using (var dc = back.RenderOpen()) dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(0x30, 0x34, 0x60), Color.FromRgb(0x50, 0x30, 0x58), 45), null, new Rect(0, 0, w.ActualWidth, w.ActualHeight));
                     b.Render(back); b.Render((Visual)w.Content);
-                    Save(b, Path.Combine(dir, page + ".png"));
+                    Save(b, Path.Combine(dir, page.Replace('/', '-') + ".png"));
                 }
                 w.Close();
             }
@@ -239,7 +243,7 @@ namespace MuteFlow
                 var clock = System.Diagnostics.Stopwatch.StartNew(); var w = new Vitra.CentralWindow(new AppHost(app, Config.Load(), audio)) { WindowStartupLocation = WindowStartupLocation.Manual, Left = -9000, Top = -9000, ShowActivated = false, ShowInTaskbar = false };
                 Action settle = () => w.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.ContextIdle);
                 w.Show(); settle(); o.AppendLine("window: " + clock.ElapsedMilliseconds + " ms");
-                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Animations", "Glass", "Cursors", "widgets", "windows", "about" })
+                foreach (var page in new[] { "home", "profiles", "Dock", "Island", "Start", "Center", "Animations", "Glass", "Cursors", "widgets", "windows", "about" })
                 {
                     var t = new long[3]; for (int i = 0; i < 3; i++) { clock.Restart(); w.Go(page); w.Dispatcher.Invoke(new Action(() => { }), System.Windows.Threading.DispatcherPriority.Loaded); long seen = clock.ElapsedMilliseconds; settle(); if (i == 0) o.Append(page + " on the screen in " + seen + " ms; ready: "); t[i] = clock.ElapsedMilliseconds; }
                     o.AppendLine(t[0] + " / " + t[1] + " / " + t[2] + " ms");

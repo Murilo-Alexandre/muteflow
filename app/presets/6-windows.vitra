@@ -2,7 +2,7 @@ name=Windows as it comes
 name:pt-BR=Windows original
 description=Turns the dock, the animations, the glass and the cursors off. The island stays as it is
 description:pt-BR=Desliga a dock, as animações, o vidro e os cursores. A ilha continua como está
-defaults=2
+defaults=3
 [Dock]
 enabled=0
 appearance.background=native
@@ -15,6 +15,7 @@ open.style=swell
 enabled=0
 effect.opacity=45
 [Cursors]
+cursors.family=liquid
 enabled=0
 trail.enabled=0
 trail.length=100

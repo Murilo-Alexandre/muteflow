@@ -182,10 +182,11 @@ def other_mod():
 Copy-Item 'C:\\Program Files\\Windhawk\\Compiler\\x86_64-w64-mingw32\\bin\\libc++.dll' "$d\\libc++.whl"; Copy-Item 'C:\\Program Files\\Windhawk\\Compiler\\x86_64-w64-mingw32\\bin\\libunwind.dll' "$d\\libunwind.whl"
 $k = 'HKLM:\\SOFTWARE\\Windhawk\\Engine\\Mods\\{OTHER}'; New-Item "$k\\Settings" -Force | Out-Null
 foreach ($x in @{{ Include = 'explorer.exe'; Exclude = ''; Architecture = ''; Version = '{v}'; LibraryFileName = '{OTHER}_{v}_123456.dll' }}.GetEnumerator()) {{ Set-ItemProperty $k $x.Key $x.Value }}
-Set-ItemProperty "$k\\Settings" TopLine 'MINE %time%'; Set-ItemProperty $k SettingsChangeTime 1 -Type DWord; Set-ItemProperty $k Disabled 0 -Type DWord; Start-Sleep 40""" + OTHER_OK, 'admin')
+Set-ItemProperty "$k\\Settings" TopLine 'MINE %time%'; Set-ItemProperty $k SettingsChangeTime 1 -Type DWord; Set-ItemProperty $k Disabled 0 -Type DWord; """ + OTHER_OK, 'admin', 480)
     print(text); check('the other mod works', 'other: True' in text, text); screen('other-mod')
 OTHER_OK = f"""
-$on = [bool](Get-Process explorer | ForEach-Object {{ $_.Modules }} | Where-Object ModuleName -like '{OTHER}*'); $k = Get-ItemProperty 'HKLM:\\SOFTWARE\\Windhawk\\Engine\\Mods\\{OTHER}'
+for ($i = 0; $i -lt 60; $i++) {{ $on = [bool](Get-Process explorer | ForEach-Object {{ $_.Modules }} | Where-Object ModuleName -like '{OTHER}*'); if ($on) {{ break }}; Start-Sleep 5 }}
+Start-Sleep 5; $k = Get-ItemProperty 'HKLM:\\SOFTWARE\\Windhawk\\Engine\\Mods\\{OTHER}'
 "other: $($on -and $k.Disabled -eq 0 -and (Get-ItemProperty 'HKLM:\\SOFTWARE\\Windhawk\\Engine\\Mods\\{OTHER}\\Settings').TopLine -eq 'MINE %time%')" """
 
 LOADED = "$m = @(Get-Process explorer | ForEach-Object { $_.Modules } | ForEach-Object ModuleName | Where-Object { $_ -like 'local@vitra-*' } | Sort-Object -Unique); \"loaded: $($m.Count)\""
@@ -232,7 +233,7 @@ try:
         if A.scenario == 'mods': other_mod()
         install_vitra('Vitra-Setup.exe'); v = run("(Get-ItemProperty HKLM:\\SOFTWARE\\Vitra).Version")[1].strip(); check(f'version {A.version}', v == A.version, v)
         if A.scenario == 'clean': check('nothing of Windhawk on the desktop', 'False' in run("Test-Path C:\\Users\\Public\\Desktop\\Windhawk.lnk")[1])
-    if A.scenario == 'mods': text = run(OTHER_OK, 'admin')[1]; check('the other mod still works, with its settings', 'other: True' in text, text)
+    if A.scenario == 'mods': text = run(OTHER_OK, 'admin', 480)[1]; check('the other mod still works, with its settings', 'other: True' in text, text)
     working('installed')
     if A.scenario == 'clean':
         put(REPO / 'app' / 'tests' / 'window.ps1', 'window-test.ps1'); say('-- the center\'s window, with the mouse')
@@ -243,7 +244,7 @@ try:
         while time.monotonic() - t < 200 and 'loaded: 4' not in text: time.sleep(5); text = run(LOADED)[1]
         check(f'repaired in {int(time.monotonic() - t)} s', 'loaded: 4' in text, text + run("Get-Content 'C:\\Program Files\\Vitra\\data\\setup.log', \"$env:LOCALAPPDATA\\MuteFlow\\MuteFlow.log\" -Tail 25 -ErrorAction SilentlyContinue", 'admin')[1])
     say('-- Windows restarts'); restart(); time.sleep(30); working('restarted', quick=True)
-    if A.scenario == 'mods': text = run(OTHER_OK, 'admin')[1]; check('the other mod too', 'other: True' in text, text)
+    if A.scenario == 'mods': text = run(OTHER_OK, 'admin', 480)[1]; check('the other mod too', 'other: True' in text, text)
 finally:
     if machine and machine.poll() is None: screen('last'); machine.kill()
 say('Everything works.' if not bad else 'NOT WORKING: ' + '; '.join(bad)); sys.exit(1 if bad else 0)

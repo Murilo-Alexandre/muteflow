@@ -214,7 +214,7 @@ namespace Vitra.Setup
             Store.Load();
             if (Store.Modules.Any(m => !m.BuiltIn && m.Groups.Count == 0)) throw new InvalidDataException("schema");
             var shell = Explorers(); var worked = Windhawk.Loaded() ?? new List<string>();
-            Progress.Say(60, "Setting up the dock, the island, the animations and the glass", "Preparando a dock, a ilha, as animações e o vidro");
+            Progress.Say(60, "Setting up the taskbar, the dynamic island, the Start menu and the windows", "Preparando a barra de tarefas, a ilha dinâmica, o menu Iniciar e as janelas");
             Kept(false);
             Mods.Apply(home);
             Progress.Say(75, "Finishing", "Finalizando");

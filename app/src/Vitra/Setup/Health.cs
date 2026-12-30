@@ -16,12 +16,12 @@ namespace Vitra.Setup
         public static string Title = "", Text = ""; public static volatile bool Mending;
         static int looking; static DateTime last, since; static volatile bool tried;
 
-        static string Name(string id) { return id.EndsWith("dock") ? Lang.T("the dock", "a dock") : id.EndsWith("island") ? Lang.T("the island", "a ilha") : id.EndsWith("animations") ? Lang.T("the animations", "as animações") : Lang.T("the glass", "o vidro"); }
+        static string Name(string id) { return id.EndsWith("dock") ? Lang.T("the taskbar", "a barra de tarefas") : id.EndsWith("island") ? Lang.T("the dynamic island", "a ilha dinâmica") : id.EndsWith("animations") ? Lang.T("the window animations", "as animações das janelas") : Lang.T("the window material", "o material das janelas"); }
 
         /// <summary>Null when all is well (or there is no Explorer to look at); otherwise what is missing, and why.</summary>
         public static string[] Problem()
         {
-            string all = Lang.T("The dock, the island, the animations and the glass aren't working", "A dock, a ilha, as animações e o vidro não estão funcionando");
+            string all = Lang.T("Vitra's effects aren't working", "Os efeitos do Vitra não estão funcionando");
             if (Windhawk.Folder == null) return new[] { all, Lang.T("Windhawk, the engine that runs them, isn't on this computer anymore.", "O Windhawk, o motor que os faz funcionar, não está mais neste computador.") };
             var on = Windhawk.On(); bool gone = Mods.Ids.Except(Windhawk.Installed(), StringComparer.OrdinalIgnoreCase).Any();
             if (gone) return new[] { Lang.T("A part of Vitra is missing", "Falta uma parte do Vitra"), Lang.T("It was removed from Windhawk.", "Ela foi removida do Windhawk.") };
