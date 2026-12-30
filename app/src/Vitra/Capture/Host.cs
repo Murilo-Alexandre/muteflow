@@ -83,12 +83,12 @@ namespace Vitra.Capture
         }
 
         /// <summary>The windows that no magnifier shows: what is only for who records, and what it draws itself.</summary>
-        IntPtr[] Own() { return new[] { Panel == null ? IntPtr.Zero : Panel.Handle, Panel == null ? IntPtr.Zero : Panel.Plate, Board.Guide.Handle, Board.Ink.Handle, Zoom == null ? IntPtr.Zero : Zoom.Handle }.Concat(Covers == null ? new IntPtr[0] : Covers.Eyes).Where(h => h != IntPtr.Zero).ToArray(); }
+        IntPtr[] Own() { return new[] { Panel == null ? IntPtr.Zero : Panel.Handle, Board.Guide.Handle, Board.Ink.Handle, Zoom == null ? IntPtr.Zero : Zoom.Handle }.Concat(Covers == null ? new IntPtr[0] : Covers.Eyes).Where(h => h != IntPtr.Zero).ToArray(); }
 
         /// <summary>From the top: the panel, the guides, the drawings, the zoom, the hidden regions.</summary>
         void Order()
         {
-            var all = new List<IntPtr>(); if (Panel != null) { all.Add(Panel.Handle); all.Add(Panel.Plate); } all.Add(Board.Guide.Handle); all.Add(Board.Ink.Handle); if (Zoom != null) all.Add(Zoom.Handle); all.AddRange(Covers.Handles);
+            var all = new List<IntPtr>(); if (Panel != null) { all.Add(Panel.Handle); } all.Add(Board.Guide.Handle); all.Add(Board.Ink.Handle); if (Zoom != null) all.Add(Zoom.Handle); all.AddRange(Covers.Handles);
             var after = Win.Top; foreach (var h in all.Where(x => x != IntPtr.Zero)) { Win.SetWindowPos(h, after, 0, 0, 0, 0, Win.KeepSize | Win.KeepPlace | Win.Quiet); after = h; } if (Zoom != null) Zoom.Filter();
         }
 

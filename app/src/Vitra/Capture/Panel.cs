@@ -37,19 +37,16 @@ namespace Vitra.Capture
     /// <summary>The floating control center. Only who records sees it, and so everything it opens is inside its own window: a menu of Windows would be another one, and would be in the video.</summary>
     sealed class Panel : Window
     {
-        [StructLayout(LayoutKind.Sequential)] struct Accent { public int State, Flags; public uint Color; public int Anim; } [StructLayout(LayoutKind.Sequential)] struct Data { public int Kind; public IntPtr P; public int Size; }
-        [DllImport("user32.dll")] static extern int SetWindowCompositionAttribute(IntPtr h, ref Data d); [DllImport("gdi32.dll")] static extern IntPtr CreateRoundRectRgn(int l, int t, int r, int b, int w, int h); [DllImport("gdi32.dll")] static extern int CombineRgn(IntPtr d, IntPtr a, IntPtr b, int how); [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr o); [DllImport("user32.dll")] static extern int SetWindowRgn(IntPtr h, IntPtr r, bool now);
-
         static readonly string[] common = { "Pen", "Marker", "Arrow", "Rect", "Ellipse", "Text", "Step", "Eraser" }, few = { "Pen", "Arrow", "Rect", "Text" }, every = { "Select", "Pen", "Pencil", "Marker", "Line", "Arrow", "Rect", "Square", "Ellipse", "Circle", "Text", "Step", "Eraser" };
         readonly Session session; readonly Grid root = new Grid(); readonly Border bar = new Border(), drawer = new Border(), tip = new Border(); readonly TextBlock tipText = new TextBlock(), time = new TextBlock(); readonly DispatcherTimer second = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-        Sheet plate; string open; bool folded, gone, upright, placing; Point at; double scale = 1; string pick; double hue, sat, val; readonly List<string> recent = new List<string>();
-        public IntPtr Handle { get; private set; } public IntPtr Plate { get { return plate == null ? IntPtr.Zero : plate.Handle; } }
+        string open; bool folded, gone, upright, placing; Point at; double scale = 1; string pick; double hue, sat, val; readonly List<string> recent = new List<string>();
+        public IntPtr Handle { get; private set; }
 
         public Panel(Session s)
         {
             session = s; Title = "Vitra.Capture.Panel"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ShowInTaskbar = false; ShowActivated = false; Topmost = true; ResizeMode = ResizeMode.NoResize; SizeToContent = SizeToContent.WidthAndHeight; Focusable = false; WindowStartupLocation = WindowStartupLocation.Manual; FontFamily = Theme.Font; Left = Top = -4000;
             folded = Set.On("panel.collapsed"); Content = root; tip.Child = tipText; tip.IsHitTestVisible = false; tipText.FontSize = 12.5; time.FontSize = 13; time.FontWeight = FontWeights.SemiBold; time.VerticalAlignment = VerticalAlignment.Center; time.HorizontalAlignment = HorizontalAlignment.Center; System.Windows.Documents.Typography.SetNumeralAlignment(time, FontNumeralAlignment.Tabular);
-            foreach (var h in (Store.App("capture.recent") ?? "").Split(',')) if (h.Length == 7) recent.Add(h); session.Board.Changed += Redo; session.Board.Picked = Picked; second.Tick += delegate { Clock(); }; second.Start(); SizeChanged += delegate { Settle(); }; LayoutUpdated += delegate { Settle(); };
+            foreach (var h in (Store.App("capture.recent") ?? "").Split(',')) if (h.Length == 7) recent.Add(h); session.Board.Changed += Redo; session.Board.Picked = Picked; second.Tick += delegate { Clock(); }; second.Start(); glass = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) }; glass.Tick += delegate { See(); }; glass.Start(); SizeChanged += delegate { if (Handle != IntPtr.Zero && !dragging) Keep(); Settle(); }; LayoutUpdated += delegate { Settle(); };
         }
 
         protected override void OnSourceInitialized(EventArgs e)
@@ -58,11 +55,11 @@ namespace Vitra.Capture
             HwndSource.FromHwnd(Handle).AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) => { if (m == 0x21) { done = true; return new IntPtr(3); } return IntPtr.Zero; });
             var i = Win.At(session.Board.Region, out scale); string had = Store.App("capture.place"); var p = had == null ? null : had.Split(','); double x, y; at = new Point(-1, -1);
             if (p != null && p.Length == 2 && double.TryParse(p[0], NumberStyles.Float, CultureInfo.InvariantCulture, out x) && double.TryParse(p[1], NumberStyles.Float, CultureInfo.InvariantCulture, out y)) at = new Point(i.Work.L + x * i.Work.W, i.Work.T + y * i.Work.H);
-            Build(); UpdateLayout(); if (at.X < 0 && at.Y < 0 && had == null) { double k = Dpi; at = new Point(i.Work.L + (i.Work.W - bar.ActualWidth * k) / 2, i.Work.B - bar.ActualHeight * k - 70 * k); } Keep(); Settle(); Appear();
+            Build(); UpdateLayout(); if (at.X < 0 && at.Y < 0 && had == null) { double k = Dpi * Size; at = new Point(i.Work.L + (i.Work.W - bar.ActualWidth * k) / 2, i.Work.B - bar.ActualHeight * k - 70 * k); } Keep(); Settle(); Appear();
         }
         double Dpi { get { var s = PresentationSource.FromVisual(this); return s == null ? scale : s.CompositionTarget.TransformToDevice.M11; } }
 
-        public void Leave() { gone = true; second.Stop(); session.Board.Changed -= Redo; session.Board.Picked = null; if (plate != null) plate.Close(); Close(); }
+        public void Leave() { gone = true; second.Stop(); session.Board.Changed -= Redo; session.Board.Picked = null; glass.Stop(); Close(); }
         public void Redo() { if (gone || Handle == IntPtr.Zero || sliding) return; Build(); }
         public void Call() { if (folded) Fold(); Appear(); }
         public void Fold() { folded = !folded; open = null; Redo(); Appear(); }
@@ -73,37 +70,64 @@ namespace Vitra.Capture
 
         void Keep()
         {
-            double k = Dpi, w = bar.ActualWidth * k, h = bar.ActualHeight * k; var r = new Win.Box((int)at.X, (int)at.Y, (int)(at.X + Math.Max(1, w)), (int)(at.Y + Math.Max(1, h))); double s; var i = Win.At(r, out s);
+            double k = Dpi * Size, w = bar.ActualWidth * k, h = bar.ActualHeight * k; var r = new Win.Box((int)at.X, (int)at.Y, (int)(at.X + Math.Max(1, w)), (int)(at.Y + Math.Max(1, h))); double s; var i = Win.At(r, out s);
             at = new Point(Math.Max(i.Work.L + 4, Math.Min(i.Work.R - w - 4, at.X)), Math.Max(i.Work.T + 4, Math.Min(i.Work.B - h - 4, at.Y))); bool was = up; up = upright ? at.X + w / 2 > (i.Work.L + i.Work.R) / 2 : at.Y + h / 2 > (i.Work.T + i.Work.B) / 2; if (up != was) Arrange2();
         }
-        bool up; Point put = new Point(double.NaN, 0); string cut;
+        bool up, dragging; Point put = new Point(double.NaN, 0);
 
         void Settle()
         {
             if (placing || gone || Handle == IntPtr.Zero || bar.ActualWidth < 1 || !bar.IsDescendantOf(root)) return; placing = true;
             try
             {
-                double k = Dpi; var o = bar.TransformToAncestor(this).Transform(new Point()); var rt = bar.RenderTransform as ScaleTransform; if (rt != null) o = new Point(o.X - bar.ActualWidth * (1 - rt.ScaleX) / 2, o.Y - bar.ActualHeight * (1 - rt.ScaleY) / 2);
+                double k = Dpi; var o = bar.TransformToAncestor(this).Transform(new Point()); var rt = bar.RenderTransform as ScaleTransform; if (rt != null) o = new Point(o.X - bar.ActualWidth * Size * (1 - rt.ScaleX) / 2, o.Y - bar.ActualHeight * Size * (1 - rt.ScaleY) / 2);
                 var to = new Point(Math.Round(at.X - o.X * k), Math.Round(at.Y - o.Y * k)); if (to != put) { put = to; Win.SetWindowPos(Handle, IntPtr.Zero, (int)to.X, (int)to.Y, 0, 0, Win.KeepSize | Win.KeepOrder | Win.Quiet); }
                 Glass(k, to);
             }
             finally { placing = false; }
         }
 
-        /// <summary>The blur is of a window under this one, cut in the shape of the bar and of what is open.</summary>
+        /// <summary>What is behind the panel, out of focus. No capture sees the panel, this one included: what it reads is what is under it.</summary>
+        sealed class Behind
+        {
+            public readonly ImageDrawing Picture = new ImageDrawing { Rect = new Rect(0, 0, 1, 1) }; public System.Drawing.Rectangle At; public byte[] Last;
+            public Brush Under(Brush over) { var g = new DrawingGroup(); g.Children.Add(Picture); g.Children.Add(new GeometryDrawing(over, null, new RectangleGeometry(new Rect(0, 0, 1, 1)))); RenderOptions.SetBitmapScalingMode(g, BitmapScalingMode.HighQuality); return new DrawingBrush(g) { Stretch = Stretch.Fill, Viewbox = new Rect(0, 0, 1, 1), ViewboxUnits = BrushMappingMode.Absolute }; }
+        }
+        readonly Behind barBack = new Behind(), drawerBack = new Behind(); readonly DispatcherTimer glass; bool reading;
+
+        static bool Blurred { get { string t = Set.S("look.theme"); return t == "liquid" || t == "frosted"; } }
         void Glass(double k, Point to)
         {
-            string theme = Set.S("look.theme"); bool blur = theme == "liquid" || theme == "frosted";
-            if (!blur) { if (plate != null) { plate.Close(); plate = null; cut = null; } return; }
-            if (plate == null)
-            {
-                plate = new Sheet(true, "Vitra.Capture.Plate"); plate.Show(); var a = new Accent { State = 3 }; var p = Marshal.AllocHGlobal(16); Marshal.StructureToPtr(a, p, false); var d = new Data { Kind = 19, P = p, Size = 16 }; SetWindowCompositionAttribute(plate.Handle, ref d); Marshal.FreeHGlobal(p); Win.SetWindowPos(plate.Handle, Handle, 0, 0, 0, 0, Win.KeepPlace | Win.KeepSize | Win.Quiet);
-            }
-            var list = new List<Border> { bar }; if (open != null && !folded) list.Add(drawer); var boxes = new List<Win.Box>(); foreach (var b in list) { if (b.ActualWidth < 1) continue; var q = b == bar ? new Point(at.X - to.X, at.Y - to.Y) : (Point)(b.TransformToAncestor(this).Transform(new Point()) - new Point()) ; double x = b == bar ? q.X : q.X * k, y = b == bar ? q.Y : q.Y * k; boxes.Add(new Win.Box((int)Math.Ceiling(x + k), (int)Math.Ceiling(y + k), (int)Math.Floor(x + b.ActualWidth * k - k), (int)Math.Floor(y + b.ActualHeight * k - k))); }
-            string now = to + "|" + ActualWidth + "x" + ActualHeight + "|" + string.Join(";", boxes.Select(b => b.L + "," + b.T + "," + b.R + "," + b.B)); if (now == cut) return; cut = now;
-            plate.Place(new Win.Box((int)to.X, (int)to.Y, (int)(to.X + ActualWidth * k), (int)(to.Y + ActualHeight * k))); Win.SetWindowPos(plate.Handle, Handle, 0, 0, 0, 0, Win.KeepPlace | Win.KeepSize | Win.Quiet);
-            IntPtr all = CreateRoundRectRgn(0, 0, 0, 0, 0, 0); for (int i = 0; i < boxes.Count; i++) { int c = (int)((i == 0 ? bar.CornerRadius : drawer.CornerRadius).TopLeft * 2 * k); var r = CreateRoundRectRgn(boxes[i].L, boxes[i].T, boxes[i].R + 1, boxes[i].B + 1, c, c); CombineRgn(all, all, r, 2); DeleteObject(r); } SetWindowRgn(plate.Handle, all, true);
+            barBack.At = new System.Drawing.Rectangle((int)at.X, (int)at.Y, (int)(bar.ActualWidth * bar.LayoutScale(root) * k), (int)(bar.ActualHeight * bar.LayoutScale(root) * k));
+            if (open == null || folded || !drawer.IsDescendantOf(root) || drawer.ActualWidth < 1) { drawerBack.At = new System.Drawing.Rectangle(); return; }
+            var q = drawer.TransformToAncestor(this).Transform(new Point()); double z = drawer.LayoutScale(root); drawerBack.At = new System.Drawing.Rectangle((int)(to.X + q.X * k), (int)(to.Y + q.Y * k), (int)(drawer.ActualWidth * z * k), (int)(drawer.ActualHeight * z * k));
         }
+
+        void See()
+        {
+            if (reading || gone || !Blurred) return; reading = true; var list = new[] { barBack, drawerBack }.Where(b => b.At.Width > 8 && b.At.Height > 8).Select(b => new { b, r = b.At }).ToArray();
+            System.Threading.ThreadPool.QueueUserWorkItem(_ =>
+            {
+                foreach (var x in list)
+                {
+                    int w = Math.Max(2, x.r.Width / 14), h = Math.Max(2, x.r.Height / 14); byte[] data = null;
+                    try
+                    {
+                        Win.Pixels(); // (the scale of each screen is this thread's too)
+                        using (var small = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) using (var g = System.Drawing.Graphics.FromImage(small))
+                        {
+                            IntPtr to = g.GetHdc(), from = Win.GetDC(IntPtr.Zero); SetStretchBltMode(to, 4); StretchBlt(to, 0, 0, w, h, from, x.r.X, x.r.Y, x.r.Width, x.r.Height, 0x00CC0020); Win.ReleaseDC(IntPtr.Zero, from); g.ReleaseHdc(to);
+                            var d = small.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.ReadOnly, System.Drawing.Imaging.PixelFormat.Format32bppRgb); data = new byte[w * h * 4]; for (int y = 0; y < h; y++) Marshal.Copy(IntPtr.Add(d.Scan0, y * d.Stride), data, y * w * 4, w * 4); small.UnlockBits(d);
+                        }
+                    }
+                    catch (Exception) { continue; }
+                    if (x.b.Last != null && x.b.Last.SequenceEqual(data)) continue; x.b.Last = data; // (nothing moved: nothing is drawn again)
+                    var p = System.Windows.Media.Imaging.BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, data, w * 4); p.Freeze(); var to2 = x.b; Dispatcher.BeginInvoke(new Action(() => { to2.Picture.ImageSource = p; }));
+                }
+                reading = false;
+            });
+        }
+        [DllImport("gdi32.dll")] static extern int SetStretchBltMode(IntPtr dc, int m); [DllImport("gdi32.dll")] static extern bool StretchBlt(IntPtr d, int x, int y, int w, int h, IntPtr s, int a, int b, int c, int e, uint op);
 
         // -------------------------------------------------------------- what it is made of
 
@@ -115,8 +139,8 @@ namespace Vitra.Capture
         {
             string theme = Set.S("look.theme"); double o = Set.N("look.opacity") / 100, r = Math.Min(radius, 26) * Set.N("look.round") / 100; b.CornerRadius = new CornerRadius(r); b.BorderThickness = new Thickness(1.2); b.SnapsToDevicePixels = false; Color a, z;
             if (theme == "light") { a = Color.FromRgb(250, 251, 255); z = Color.FromRgb(232, 236, 246); } else if (theme == "dark") { a = Color.FromRgb(30, 32, 44); z = Color.FromRgb(18, 19, 28); } else { a = Color.FromRgb(42, 48, 74); z = Color.FromRgb(20, 22, 38); }
-            double k = theme == "liquid" ? o * 0.85 : theme == "frosted" ? Math.Min(1, 0.25 + o * 0.75) : Math.Min(1, 0.4 + o * 0.6); var g = new LinearGradientBrush(Color.FromArgb((byte)(255 * k), a.R, a.G, a.B), Color.FromArgb((byte)(255 * Math.Min(1, k * 1.12)), z.R, z.G, z.B), 80);
-            if (theme == "liquid") { g.GradientStops.Insert(0, new GradientStop(Color.FromArgb((byte)Math.Min(255, 255 * k * 0.7 + 40), 150, 165, 215), 0)); g.GradientStops[1].Offset = 0.18; } b.Background = g;
+            double k = theme == "liquid" ? Math.Min(1, 0.3 + o * 0.7) : theme == "frosted" ? Math.Min(1, 0.25 + o * 0.75) : Math.Min(1, 0.4 + o * 0.6); var g = new LinearGradientBrush(Color.FromArgb((byte)(255 * k), a.R, a.G, a.B), Color.FromArgb((byte)(255 * Math.Min(1, k * 1.12)), z.R, z.G, z.B), 80);
+            if (theme == "liquid") { g.GradientStops.Insert(0, new GradientStop(Color.FromArgb((byte)Math.Min(255, 255 * k * 0.7 + 40), 150, 165, 215), 0)); g.GradientStops[1].Offset = 0.18; } b.Background = Blurred ? (b == bar ? barBack : drawerBack).Under(g) : g;
             var e = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, 1) }; e.GradientStops.Add(new GradientStop(Color.FromArgb(theme == "liquid" ? (byte)225 : (byte)120, 255, 255, 255), 0)); e.GradientStops.Add(new GradientStop(Color.FromArgb(45, 190, 205, 255), 0.45)); e.GradientStops.Add(new GradientStop(Color.FromArgb(theme == "liquid" ? (byte)165 : (byte)70, 220, 225, 255), 1)); b.BorderBrush = e;
             if (b.Effect == null) b.Effect = new DropShadowEffect { BlurRadius = 22, ShadowDepth = 5, Direction = 270, Opacity = 0.42, RenderingBias = RenderingBias.Performance };
         }
@@ -141,7 +165,7 @@ namespace Vitra.Capture
 
         void Arrange2()
         {
-            root.Children.Clear(); root.RowDefinitions.Clear(); root.ColumnDefinitions.Clear(); drawer.Visibility = drawer.Child == null ? Visibility.Collapsed : Visibility.Visible; bar.HorizontalAlignment = drawer.HorizontalAlignment = upright ? HorizontalAlignment.Stretch : HorizontalAlignment.Center; if (upright) bar.VerticalAlignment = drawer.VerticalAlignment = VerticalAlignment.Center;
+            tip.Margin = new Thickness(0); root.Children.Clear(); root.RowDefinitions.Clear(); root.ColumnDefinitions.Clear(); drawer.Visibility = drawer.Child == null ? Visibility.Collapsed : Visibility.Visible; bar.HorizontalAlignment = drawer.HorizontalAlignment = upright ? HorizontalAlignment.Stretch : HorizontalAlignment.Center; if (upright) bar.VerticalAlignment = drawer.VerticalAlignment = VerticalAlignment.Center;
             // (Room around for the shadow; and the tips are over what is open, not beside it: the window doesn't change for them.)
             root.Margin = new Thickness(0); bar.Margin = new Thickness(22, 14, 22, 14); drawer.Margin = upright ? new Thickness(0, 14, 0, 14) : new Thickness(22, 0, 22, 0); for (int i = 0; i < 3; i++) if (upright) root.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); else root.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
             Action<UIElement, int> put = (e, n) => { if (upright) { Grid.SetColumn(e, n); Grid.SetRow(e, 0); } else { Grid.SetRow(e, n); Grid.SetColumn(e, 0); } root.Children.Add(e); }; put(bar, 1); put(drawer, up ? 0 : 2); var room = new Border { Width = upright ? 210 : 0, Height = upright ? 0 : 34, Tag = "tips" }; put(room, up ? 0 : 2); if (upright) room.Width = 190; put(tip, up ? 0 : 2);
@@ -185,9 +209,9 @@ namespace Vitra.Capture
             var dots = new Path { Fill = Ink(0.45), Data = Geometry.Parse(upright ? "M0,0 h3 v3 h-3 Z M6,0 h3 v3 h-3 Z M12,0 h3 v3 h-3 Z M0,6 h3 v3 h-3 Z M6,6 h3 v3 h-3 Z M12,6 h3 v3 h-3 Z" : "M0,0 h3 v3 h-3 Z M0,6 h3 v3 h-3 Z M0,12 h3 v3 h-3 Z M6,0 h3 v3 h-3 Z M6,6 h3 v3 h-3 Z M6,12 h3 v3 h-3 Z"), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             var g = new Border { Width = upright ? 36 : 22, Height = upright ? 22 : 36, Background = Brushes.Transparent, Child = dots, Cursor = Cursors.SizeAll }; Win.Spot from = new Win.Spot(); Point was = at; bool held = false;
             g.MouseEnter += delegate { Tip(g, Lang.T("Drag to move. Double click: horizontal or vertical", "Arraste para mover. Clique duplo: horizontal ou vertical")); }; g.MouseLeave += delegate { Tip(g, null); };
-            g.MouseLeftButtonDown += (s, e) => { e.Handled = true; if (e.ClickCount == 2) { Set.Put("panel.direction", upright ? "horizontal" : "vertical"); Redo(); return; } Win.GetCursorPos(out from); was = at; held = g.CaptureMouse(); Tip(g, null); };
+            g.MouseLeftButtonDown += (s, e) => { e.Handled = true; if (e.ClickCount == 2) { Set.Put("panel.direction", upright ? "horizontal" : "vertical"); Redo(); return; } Win.GetCursorPos(out from); was = at; dragging = held = g.CaptureMouse(); Tip(g, null); };
             g.MouseMove += delegate { if (!held) return; Win.Spot p; Win.GetCursorPos(out p); at = new Point(was.X + p.X - from.X, was.Y + p.Y - from.Y); Settle(); };
-            g.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (!held) return; held = false; g.ReleaseMouseCapture(); Keep(); Settle(); var i = Win.At(new Win.Box((int)at.X, (int)at.Y, (int)at.X + 50, (int)at.Y + 40), out scale); Store.SetApp("capture.place", ((at.X - i.Work.L) / i.Work.W).ToString("0.####", CultureInfo.InvariantCulture) + "," + ((at.Y - i.Work.T) / i.Work.H).ToString("0.####", CultureInfo.InvariantCulture)); }; return g;
+            g.MouseLeftButtonUp += (s, e) => { e.Handled = true; if (!held) return; dragging = held = false; g.ReleaseMouseCapture(); Keep(); Settle(); var i = Win.At(new Win.Box((int)at.X, (int)at.Y, (int)at.X + 50, (int)at.Y + 40), out scale); Store.SetApp("capture.place", ((at.X - i.Work.L) / i.Work.W).ToString("0.####", CultureInfo.InvariantCulture) + "," + ((at.Y - i.Work.T) / i.Work.H).ToString("0.####", CultureInfo.InvariantCulture)); }; return g;
         }
 
         Ellipse dot;
@@ -211,7 +235,7 @@ namespace Vitra.Capture
         }
 
         static string Words(string key) { return Layouts.NameOf(Set.M, Set.M.Find(key)).ToString(); }
-        TextBlock Label(string s) { var t = Ui.Text(s, 12, "#FFFFFF", FontWeights.Normal); t.Foreground = Ink(0.7); t.Margin = new Thickness(2, 9, 0, 4); return t; }
+        TextBlock Label(string s) { var t = Ui.Text(s, 12, "#FFFFFF", FontWeights.Normal); t.Foreground = Ink(0.85); t.Margin = new Thickness(2, 9, 0, 4); return t; }
         void Style2(Action<Mark> how) { session.Board.Restyle(how); }
 
         void Paint(Color c, bool keep) { Set.Put("tools.color", Set.Hex(c)); Style2(m => m.Color = c); if (keep) { string h = Set.Hex(c); recent.Remove(h); recent.Insert(0, h); while (recent.Count > 8) recent.RemoveAt(8); Store.SetApp("capture.recent", string.Join(",", recent)); } }
@@ -269,6 +293,7 @@ namespace Vitra.Capture
         static void Hsv(Color c, out double h, out double s, out double v) { double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0, max = Math.Max(r, Math.Max(g, b)), d = max - Math.Min(r, Math.Min(g, b)); v = max; s = max <= 0 ? 0 : d / max; h = d <= 0 ? 0 : max == r ? ((g - b) / d + 6) % 6 * 60 : max == g ? ((b - r) / d + 2) * 60 : ((r - g) / d + 4) * 60; }
     }
 
-    static class Clear { /// <summary>So that the mouse is felt between its pieces too.</summary>
+    static class Clear { public static double LayoutScale(this FrameworkElement e, FrameworkElement of) { var t = of.LayoutTransform as ScaleTransform; return t == null ? 1 : t.ScaleX; }
+        /// <summary>So that the mouse is felt between its pieces too.</summary>
         public static void Background2(this FrameworkElement e) { var p = e as System.Windows.Controls.Panel; if (p != null && p.Background == null) p.Background = Brushes.Transparent; } }
 }
