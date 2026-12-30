@@ -61,7 +61,7 @@ function Modules { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEac
 function Edge {
     $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.ShowInTaskbar = $false; $f.BackColor = 'Black'
     # (Not the whole width: under a big window the island may hide.)
-    $w = [int][Math]::Min(1100, $scr.Width * .75); $x = [int]($mid - $w / 2); $y = $scr.Y; $f.Bounds = New-Object Drawing.Rectangle $x, $y, $w, 300; $f.Show(); $s = [V]::Grab(1, 1, 1, 1).HorizontalResolution / 96
+    $w = [int][Math]::Min(1100, $scr.Width * .75); $x = [int]($mid - $w / 2); $y = $scr.Y; $f.Bounds = New-Object Drawing.Rectangle $x, $y, $w, 300; $f.Show(); $f.TopMost = $true; $f.TopMost = $false; $s = [V]::Grab(1, 1, 1, 1).HorizontalResolution / 96
     [V]::To($mid, 280); [Windows.Forms.Application]::DoEvents(); Start-Sleep 2; $r = [V]::Lit([V]::Grab($x, $y, $w, 100)); $ix = [int]($x + ($r.L + $r.Rr) / 2) # (wherever somebody dragged it to)
     [V]::Slide($ix, 200, $ix, 1); Start-Sleep 1; [V]::To($ix, 14) # (it stays open while the mouse is there)
     $see = { $f.BackColor = $args[0]; $f.Refresh(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 900; ,[V]::Grab($x, $y, $w, 100) }
