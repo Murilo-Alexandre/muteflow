@@ -8,6 +8,7 @@ What changed in each version. The full notes, in English and Portuguese, are in 
 - Island: closed as a drop, with or without the little creature; how it moves, and its speed.
 - Vitra Default is the official look, complete. Each part, or everything, goes back to it with a button. Who already has Vitra keeps their settings.
 - The window of the app: dragged to the top it stays maximized, and leaves the taskbar free. The mouse no longer gets lost over buttons and menus on monitors with another scale.
+- Taskbar: the clock and the tray show in it in every Windows 11. Before, only the newest builds had them there.
 - Taskbar: on a second monitor it no longer opens behind some maximized apps.
 - Island: turning on the song's title or its buttons in the app takes effect at once.
 - Each thing has one name, everywhere in the app.

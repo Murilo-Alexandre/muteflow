@@ -2048,6 +2048,7 @@ struct Plate {
 };
 
 struct Item {
+    bool apart = false;  // the tray, where Windows has it out of the row
     bool still = false;  // keeps its size under the mouse: the tray, the search box
     winrt::weak_ref<FrameworkElement> el;
     void* key = nullptr;
@@ -2114,6 +2115,7 @@ struct Bar {
     bool primary = false;
     winrt::weak_ref<FrameworkElement> frame, repeater, root;
     winrt::weak_ref<FrameworkElement> tray, trayItem;
+    bool trayApart = false;  // see FindTray
     Controls::Canvas host{nullptr};
     Glass glass;
     // Spring of the wave: centre and strength.
@@ -2551,6 +2553,22 @@ bool IsRunning(const Item& it) {
     return i && i.Visibility() == Visibility::Visible && i.ActualWidth() > 0;
 }
 
+// The tray is one of the row's items in the newest Windows 11, and beside the
+// row's frame in the others: there it is put in the row here.
+FrameworkElement FindTray(Bar& b) {
+    auto tray = b.tray.get();
+    if (tray) return tray;
+    auto frame = b.frame.get();
+    if (!frame) return nullptr;
+    tray = FindDown(frame, L"SystemTray.SystemTrayFrame", nullptr);
+    b.trayApart = !tray;
+    if (!tray)
+        if (auto up = Media::VisualTreeHelper::GetParent(frame).try_as<FrameworkElement>())
+            tray = FindDown(up, L"SystemTray.SystemTrayFrame", nullptr, 3);
+    if (tray) b.tray = tray;
+    return tray;
+}
+
 void RefreshItems(Bar& b) {
     auto rep = b.repeater.get();
     if (!rep) return;
@@ -2595,6 +2613,19 @@ void RefreshItems(Bar& b) {
             f->presence = 0;
         }
     }
+    if (auto tray = FindTray(b); tray && b.trayApart) {
+        void* key = winrt::get_abi(tray);
+        auto f = std::find_if(b.items.begin(), b.items.end(), [&](Item& x) { return x.key == key && x.el.get() == tray; });
+        if (f == b.items.end()) {
+            b.items.emplace_back();
+            f = std::prev(b.items.end());
+            f->el = tray;
+            f->key = key;
+            f->kind = Kind::Tray;
+            f->still = f->apart = true;
+        }
+        f->seen = true;
+    }
     std::erase_if(b.items, [](Item& x) {
         if (x.seen) return false;
         ResetItem(x);
@@ -2608,13 +2639,8 @@ void RefreshItems(Bar& b) {
 void UpdateTray(Bar& b) {
     auto rep = b.repeater.get();
     if (!rep) return;
-    auto tray = b.tray.get();
-    if (!tray) {
-        auto frame = b.frame.get();
-        tray = FindDown(frame, L"SystemTray.SystemTrayFrame", nullptr);
-        if (!tray) return;
-        b.tray = tray;
-    }
+    auto tray = FindTray(b);
+    if (!tray) return;
     auto vis = [](UIElement const& e, bool on) {
         if (on) e.ClearValue(UIElement::VisibilityProperty());
         else if (e.Visibility() != Visibility::Collapsed) e.Visibility(Visibility::Collapsed);
@@ -3324,8 +3350,14 @@ bool Tick(Bar& b, double dt) {
         auto el = it.el.get();
         if (!el) continue;
         auto o = el.ActualOffset();
+        auto from = repAt;
+        if (it.apart) {
+            auto up = Media::VisualTreeHelper::GetParent(el).try_as<UIElement>();
+            if (!up) continue;
+            from = up.TransformToVisual(frame).TransformPoint({0, 0});
+        }
         const double w = vert ? el.ActualHeight() : el.ActualWidth();
-        const double at = (vert ? o.y + repAt.Y : o.x + repAt.X);
+        const double at = (vert ? o.y + from.Y : o.x + from.X);
         bool show = w > 1 && at > -1000 && at < len + 3000 && el.Visibility() == Visibility::Visible;
         if (it.kind == Kind::Tray) show = show && (g_s.relogio || g_s.bandeja);
         if (it.kind == Kind::Start) show = show && g_s.iniciar;
@@ -3342,7 +3374,7 @@ bool Tick(Bar& b, double dt) {
         // A usual button is 20 wider than its icon: that is the native spacing.
         const double pad = it.still ? 0 : 20;
         s.size = std::max(0.0, w - pad) * s.base;
-        s.crossLay = vert ? o.x + repAt.X : o.y + repAt.Y;
+        s.crossLay = vert ? o.x + from.X : o.y + from.Y;
         s.crossSize = vert ? el.ActualWidth() : el.ActualHeight();
         row.push_back(s);
     }

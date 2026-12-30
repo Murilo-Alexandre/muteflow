@@ -48,7 +48,7 @@ public static class Screen {
     Directory.CreateDirectory(Path.GetDirectoryName(name)); foreach (var up in new uint[] { 0, 2 }) { keybd_event(0x5B, 0, up, IntPtr.Zero); keybd_event(0x4D, 0, up, IntPtr.Zero); }
     Thread.Sleep(2500); Save(name + "-1.png");
     for (int y = 3000; y >= 0; y -= 300) { mouse_event(0x8001, 32768, y, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(1500); Save(name + "-2-island.png");
-    for (int y = 60000; y <= 64000; y += 500) { mouse_event(0x8001, 32000, y, 0, IntPtr.Zero); Thread.Sleep(40); } Thread.Sleep(900); Save(name + "-3-dock.png");
+    foreach (int y in new[] { 60000, 62000, 64000, 65535, 65535, 64500, 64000 }) { mouse_event(0x8001, 32000, y, 0, IntPtr.Zero); Thread.Sleep(y == 65535 ? 500 : 40); } Thread.Sleep(900); Save(name + "-3-dock.png");
   }
 }
 '@

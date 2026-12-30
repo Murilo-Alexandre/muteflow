@@ -105,10 +105,13 @@ if ($Quick) { [V]::To($mid, $scr.Height / 2); Start-Sleep 2; Shot 'after-restart
 else {
 [V]::To($mid, $scr.Height / 2); [V]::Keys(0x5B, 0x4D); Start-Sleep 4; Shot 'desktop'
 
-# The dock: a wave where the mouse is.
+# The dock: hidden, it comes when the mouse touches the edge, with a wave where the mouse is.
 $dock = { [V]::Grab($mid - 260, $scr.Bottom - 80, 520, 76) }
-$a = & $dock; Start-Sleep 1; $still = [V]::Diff($a, (& $dock)); [V]::Slide($mid - 60, $scr.Bottom - 200, $mid - 20, $scr.Bottom - 24); [V]::Slide($mid - 20, $scr.Bottom - 24, $mid, $scr.Bottom - 24); Start-Sleep -Milliseconds 900
+$a = & $dock; Start-Sleep 1; $still = [V]::Diff($a, (& $dock)); [V]::Slide($mid - 60, $scr.Bottom - 200, $mid - 20, $scr.Bottom - 1); Start-Sleep -Milliseconds 900; [V]::Slide($mid - 20, $scr.Bottom - 1, $mid - 20, $scr.Bottom - 24); [V]::Slide($mid - 20, $scr.Bottom - 24, $mid, $scr.Bottom - 24); Start-Sleep -Milliseconds 900
 $wave = [V]::Diff($a, (& $dock)); Check 'the dock rises under the mouse' ($wave -gt 8 -and $wave -gt $still * 2) "$wave% changed, $still% by itself"; Shot 'dock'
+# (The clock is in the row: without it the dock is shorter.)
+$own = 'HKCU:\Software\Vitra\Dock'; $had = (Get-ItemProperty $own).'elements.clock'; Set-ItemProperty $own 'elements.clock' '0'; Start-Sleep 3; $no = & $dock; Set-ItemProperty $own 'elements.clock' '1'; Start-Sleep 3; $clock = [V]::Diff($no, (& $dock)); Shot 'dock-clock'
+Check 'the clock comes to the dock' ($clock -gt 8) "$clock% changed"; if ($null -eq $had) { Remove-ItemProperty $own 'elements.clock' } else { Set-ItemProperty $own 'elements.clock' $had }
 $corner = [V]::Mean([V]::Grab($scr.X + 2, $scr.Bottom - 40, 40, 36)); $b1 = [V]::Grab($scr.X, $scr.Bottom - 80, 200, 76); [V]::To($mid, $scr.Height / 2)
 Check 'and goes back' (Wait 5 { [V]::Diff($a, (& $dock)) -lt $wave / 2 })
 
