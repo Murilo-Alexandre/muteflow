@@ -59,7 +59,7 @@ jobs:
         shell: powershell
         run: |
           $bad = 0
-          foreach ($t in 'store', 'import', 'spotify') { "== $t"; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "app\tests\$t.ps1"; if ($LASTEXITCODE) { $bad++ } }
+          foreach ($t in 'store', 'import', 'spotify', 'language') { "== $t"; & powershell.exe -NoProfile -STA -ExecutionPolicy Bypass -File "app\tests\$t.ps1"; if ($LASTEXITCODE) { $bad++ } }
           exit $bad
 
   mods:
