@@ -220,7 +220,7 @@ namespace Vitra.Capture
         public void Clock()
         {
             var s = session.State; if (stateShown != s.State || micShown != s.Mic) { bool first = stateShown < 0; stateShown = s.State; micShown = s.Mic; if (!first) { Redo(); return; } }
-            long since = s.State == 2 ? Math.Max(0, Math.Min(5000, (long)GetTickCount64() - s.Stamp)) : 0; long all = s.Seconds + since / 1000; string t = all >= 3600 ? string.Format("{0}:{1:00}:{2:00}", all / 3600, all / 60 % 60, all % 60) : string.Format("{0:00}:{1:00}", all / 60, all % 60); if (time.Text != t) time.Text = t; if (dot != null) dot.Opacity = s.State == 3 ? 0.4 : Environment.TickCount / 500 % 2 == 0 ? 1 : 0.55;
+            long since = s.State == 2 && s.Seconds > 0 ? Math.Max(0, Math.Min(950, (long)GetTickCount64() - s.Stamp)) : 0; long all = s.Seconds + since / 1000; string t = all >= 3600 ? string.Format("{0}:{1:00}:{2:00}", all / 3600, all / 60 % 60, all % 60) : string.Format("{0:00}:{1:00}", all / 60, all % 60); if (time.Text != t) time.Text = t; if (dot != null) dot.Opacity = s.State == 3 ? 0.4 : Environment.TickCount / 500 % 2 == 0 ? 1 : 0.55;
         }
         [DllImport("kernel32.dll")] static extern ulong GetTickCount64();
 

@@ -50,8 +50,6 @@ namespace Vitra.Capture
         {
             string to, field = "encoded_image", more = ""; string data = Convert.ToBase64String(png);
             if (engine == "bing") { to = "https://www.bing.com/images/search?view=detailv2&iss=sbiupload&FORM=SBIIDP&sbisrc=ImgPaste"; field = null; more = "<input type=hidden name=imageBin value=\"" + data + "\">"; }
-            else if (engine == "yandex") { to = "https://yandex.com/images/search?rpt=imageview"; field = "upfile"; }
-            else if (engine == "tineye") { to = "https://tineye.com/search"; field = "image"; }
             else to = "https://lens.google.com/v3/upload?ep=ccm&s=&st=" + (long)(DateTime.UtcNow - new DateTime(1970, 1, 1)).TotalMilliseconds;
             return "<!doctype html><meta charset=utf-8><meta name=referrer content=no-referrer><title>Vitra</title><style>body{font:16px Segoe UI,sans-serif;background:#12141f;color:#eef;display:grid;place-items:center;height:90vh}</style><body><p>" + Lang.T("Opening the search…", "Abrindo a pesquisa…") +
                 "</p><form id=f method=post enctype=multipart/form-data action=\"" + to + "\" hidden>" + more + (field == null ? "" : "<input id=i type=file name=" + field + ">") + "</form><script>" +
@@ -120,7 +118,7 @@ namespace Vitra.Capture
 
         public Sheet4(BitmapSource b)
         {
-            picture = b; wide = b.PixelWidth > b.PixelHeight; grow = Set.S("images.fit") == "page"; Title = Lang.T("Print", "Imprimir"); Icon = null; Width = 820; Height = 560; WindowStartupLocation = WindowStartupLocation.CenterScreen; Topmost = true; ResizeMode = ResizeMode.NoResize; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; FontFamily = Theme.Font;
+            picture = b; wide = b.PixelWidth > b.PixelHeight; grow = Set.S("images.fit") == "page"; Title = Lang.T("Print", "Imprimir"); Icon = null; Width = 820; Height = 610; WindowStartupLocation = WindowStartupLocation.CenterScreen; Topmost = true; ResizeMode = ResizeMode.NoResize; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; FontFamily = Theme.Font;
             var row = new Grid(); row.ColumnDefinitions.Add(new ColumnDefinition()); row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(290) });
             var frame = new Border { Child = page, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; row.Children.Add(frame);
             var side = new StackPanel { Margin = new Thickness(22, 4, 4, 4) }; Grid.SetColumn(side, 1); row.Children.Add(side);

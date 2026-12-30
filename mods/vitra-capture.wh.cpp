@@ -20,7 +20,7 @@ Part of [Vitra](https://github.com/Murilo-Alexandre/vitra). It adds to the Snipp
 without replacing it: its shortcuts, its toolbar and its files stay the same.
 
 * **Print** what was selected, with what was drawn on it, from the toolbar of the selection.
-* **Search with the image** in the default browser, with Google Lens, Bing, Yandex or TinEye.
+* **Search with the image** in the default browser, with Google Lens or Bing.
 * **Quick markup also in recordings**: the button that was off for videos now brings Vitra's drawing panel, that is
   seen by who records and never by who watches.
 
@@ -71,13 +71,9 @@ pelo aplicativo do Vitra. Sem ele, a Ferramenta de Captura funciona como sempre.
     $options:
     - lens: "Google Lens"
     - bing: "Bing"
-    - yandex: "Yandex"
-    - tineye: "TinEye"
     $options:pt-BR:
     - lens: "Google Lens"
     - bing: "Bing"
-    - yandex: "Yandex"
-    - tineye: "TinEye"
   $name: "Images"
   $name:pt-BR: "Capturas de imagem"
 - record:
@@ -639,6 +635,7 @@ template <class B> B Like(FrameworkElement const& other, PCWSTR glyph, PCWSTR na
     b.LabelPosition(Controls::CommandBarLabelPosition::Collapsed); b.Label(name);
     Controls::ToolTip t; t.Content(winrt::box_value(name)); Controls::ToolTipService::SetToolTip(b, t);
     Automation::AutomationProperties::SetName(b, name);
+    Automation::AutomationProperties::SetAutomationId(b, glyph[0] == 0xE749 ? L"VitraPrint" : glyph[0] == 0xF6FA ? L"VitraSearch" : L"VitraMarkup");
     return b;
 }
 /// Beside `other`, in whatever holds it.
@@ -693,7 +690,7 @@ void Take(WPARAM what) {
     Tell(what, seq, true);
 }
 
-PCWSTR EngineName() { return g_s.engine == L"bing" ? L"Bing" : g_s.engine == L"yandex" ? L"Yandex" : g_s.engine == L"tineye" ? L"TinEye" : L"Google Lens"; }
+PCWSTR EngineName() { return g_s.engine == L"bing" ? L"Bing" : L"Google Lens"; }
 
 void Changed() { InterlockedIncrement(&g_shared->turn); Tell(kChanged, 0, false); }
 
