@@ -98097,6 +98097,7 @@ class TimerPanel : public Panel {
     // On a mode's tab (its time clicked on the pill).
     void ShowTab(int tab) {
         m_activity = false;
+        m_ofRecording = false;
         if (tab >= 0 && tab < kTabCount) {
             SetTab(tab, !IsOpen());
         }
@@ -98106,6 +98107,7 @@ class TimerPanel : public Panel {
     // stopwatch last), each with its time, Pause and Cancel, and the next
     // alarm of the day with its switch; "Show all": the whole panel, on the
     // clicked one's tab. The whole panel once none is going.
+    bool RecordingEnded() const { return m_ofRecording && !AnyTimerActive(); }
     void ShowActivity(TimerMode mode) {
         ShowTab(mode == TimerMode::Stopwatch  ? kTabStopwatch
                 : mode == TimerMode::Pomodoro ? kTabPomodoro
@@ -98323,6 +98325,7 @@ class TimerPanel : public Panel {
         }
         if (hit == kShowAll) {
             m_activity = false;
+            m_ofRecording = false;
             m_pageIn = 0;
             m_pageInVelocity = 0;
             Changed();
@@ -99390,6 +99393,7 @@ class TimerPanel : public Panel {
             m_activityModes.insert(m_activityModes.begin(), TimerMode::Recording);
         }
         m_activity = m_activity && !m_activityModes.empty();
+        m_ofRecording = m_ofRecording || (m_activity && recording);
         if (m_activity) {
             const float wide = std::round(340 * s);
             const float ring = std::round(44 * s);
@@ -99675,6 +99679,9 @@ class TimerPanel : public Panel {
     // Shown as the Live Activities (see ShowActivity): the ones going in
     // their order, their rings, and the next alarm (-1 none) and its row.
     bool m_activity = false;
+    // The recording was among them: the panel goes with it (its end is told
+    // by a banner), and doesn't become the timer's.
+    bool m_ofRecording = false;
     std::vector<TimerMode> m_activityModes;
     D2D1_RECT_F m_activityRings[kTimerModes]{};
     int m_activityAlarm = -1;
@@ -119986,6 +119993,9 @@ class Island final : public DropTarget::Receiver {
     // The timer changed (started, ended, again): the pill, its panel and the
     // fill follow (on each island, see CheckTimer).
     void FollowTimer() {
+    if (m_timerPanel.IsOpen() && m_timerPanel.RecordingEnded()) {
+        m_timerPanel.Close();
+    }
         Relayout();
         m_timerPanel.Changed();
         UpdateFill();
@@ -179211,7 +179221,7 @@ void Island::OnClick(IslandItem item, const std::wstring& appId) {
                 if (!m_mediaPanel.IsOpen()) {
                     OnClick(IslandItem::Media, {});
                 }
-            } else if (m_banner.glyph) {
+            } else if (m_banner.glyph && m_banner.openPath.empty()) {
                 // A status notice: it only goes. One whose first button
                 // opens What's new (the version's, the taskbar's without
                 // its symbols) opens it too; never a timer's or an alarm's
@@ -179225,7 +179235,7 @@ void Island::OnClick(IslandItem item, const std::wstring& appId) {
                     OpenWhatsNew();
                 }
             } else if (!m_banner.openPath.empty()) {
-                // A drive: opened in Explorer.
+                // A drive, opened in Explorer; or the video just recorded.
                 const std::wstring path = m_banner.openPath;
                 HideBanner();
                 ShellExecute(nullptr, L"open", path.c_str(), nullptr, nullptr,
