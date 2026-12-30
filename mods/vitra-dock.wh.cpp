@@ -1664,6 +1664,8 @@ struct Glass {
     wuc::SpriteVisual back{nullptr}, light{nullptr};
     wuc::ShapeVisual lines{nullptr};
     wuc::CompositionPathGeometry path{nullptr};
+    wuc::CompositionPathGeometry inside{nullptr};  // up to the edge's line, for the highlights
+    wf::Numerics::float2 at{};                     // origin of both, in the taskbar's frame
     std::vector<wuc::CompositionLinearGradientBrush> gradients;
     Shape now;
     bool drawn = false;
@@ -1747,13 +1749,22 @@ winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
 
 enum class Kind { App, Start, Tray, Other };
 
+// A highlight that Windows draws behind an icon, and its cut in the glass's shape.
+struct Plate {
+    winrt::weak_ref<FrameworkElement> el;
+    wuc::CompositionPathGeometry in{nullptr};
+    wuc::CompositionGeometricClip clip{nullptr};
+    wf::Numerics::float2 offset{};
+    float scale = 0;
+};
+
 struct Item {
     winrt::weak_ref<FrameworkElement> el;
     void* key = nullptr;
     Kind kind = Kind::Other;
     std::wstring appId, appName;
     winrt::weak_ref<Controls::Image> image;
-    std::vector<winrt::weak_ref<UIElement>> plates;
+    std::vector<Plate> plates;
     winrt::weak_ref<FrameworkElement> indicator;
     Media::CompositeTransform tf{nullptr};
     Media::ImageSource own{nullptr}, big{nullptr};
@@ -2087,7 +2098,10 @@ void ResetItem(Item& it) {
         el.ClearValue(UIElement::OpacityProperty());
         el.ClearValue(UIElement::IsHitTestVisibleProperty());
         for (auto& p : it.plates)
-            if (auto e = p.get()) e.ClearValue(UIElement::OpacityProperty());
+            if (auto e = p.el.get()) {
+                e.ClearValue(UIElement::OpacityProperty());
+                if (p.clip) Hosting::ElementCompositionPreview::GetElementVisual(e).Clip(nullptr);
+            }
         if (auto e = it.indicator.get()) e.ClearValue(UIElement::OpacityProperty());
         if (it.implicitAnims)
             Hosting::ElementCompositionPreview::GetElementVisual(el).ImplicitAnimations(it.implicitAnims);
@@ -2110,8 +2124,18 @@ void ReadItem(Item& it, FrameworkElement const& el) {
     } else if (aid == L"StartButton") {
         it.kind = Kind::Start;
     }
-    it.plates.clear();
+    auto had = std::exchange(it.plates, {});
     if (it.kind == Kind::Tray) return;
+    auto addPlate = [&](FrameworkElement const& e) {
+        auto f = std::find_if(had.begin(), had.end(), [&](Plate& p) { return p.el.get() == e; });
+        if (f != had.end()) {
+            it.plates.push_back(std::move(*f));
+            had.erase(f);
+        } else {  // Windows makes some of them only when they are needed
+            it.plates.push_back({e});
+            it.plateNow = -1;
+        }
+    };
     auto panel = Media::VisualTreeHelper::GetChildrenCount(el) > 0
         ? Media::VisualTreeHelper::GetChild(el, 0).try_as<FrameworkElement>() : nullptr;
     if (!panel) return;
@@ -2130,12 +2154,12 @@ void ReadItem(Item& it, FrameworkElement const& el) {
             } else if (name == L"RunningIndicator") {
                 ind = c;
             } else if (c.try_as<Controls::Border>()) {
-                it.plates.push_back(c.as<UIElement>());
+                addPlate(c);
             }
         }
         it.indicator = ind;
     } else if (auto p = FindDown(panel, nullptr, L"BackgroundElement", 3)) {
-        it.plates.push_back(p.as<UIElement>());
+        addPlate(p);
     }
 }
 
@@ -2255,6 +2279,7 @@ void StyleGlass(Bar& b) {
     g.c = Hosting::ElementCompositionPreview::GetElementVisual(b.host).Compositor();
     g.box = g.c.CreateContainerVisual();
     g.path = g.c.CreatePathGeometry();
+    g.inside = g.c.CreatePathGeometry();
     g.box.Clip(g.c.CreateGeometricClip(g.path));
 
     Color tint = g_s.cor.value_or(LightTheme() ? Color{255, 0xE6, 0xE6, 0xE6} : Color{255, 0x1F, 0x1F, 0x1F});
@@ -2312,6 +2337,14 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
     auto geo = Outline(s, b.edge);
     if (!geo) return;
     g.path.Path(wuc::CompositionPath(winrt::make<GeometrySource>(geo)));
+    Shape in = s;  // same origin, so it is measured from the same start
+    const double line = std::min({1.0, (s.farC - s.nearC) / 4, (s.end - s.start) / 4});
+    in.end -= 2 * line;
+    in.pos -= line;
+    in.nearC += line;
+    in.farC -= line;
+    in.radius = std::max(0.0, s.radius - line);
+    if (auto inner = Outline(in, b.edge)) g.inside.Path(wuc::CompositionPath(winrt::make<GeometrySource>(inner)));
     g.now = s;
     g.drawn = true;
     const double tall = s.farC + std::max(0.0, s.amp) + 2, w = s.end - s.start;
@@ -2319,6 +2352,7 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
     // The path is measured from the screen edge: that is the origin of the box.
     wf::Numerics::float3 at{(float)s.start, (float)(farSide ? thick : 0), 0};
     if (vert) std::swap(at.x, at.y);
+    g.at = {at.x + (float)(vert ? 0 : line), at.y + (float)(vert ? line : 0)};
     at.x -= hostAt.X;
     at.y -= hostAt.Y;
     g.box.Offset(at);
@@ -2343,6 +2377,48 @@ void DrawGlass(Bar& b, const Shape& s, wf::Point hostAt, double thick) {
         if (g.light && i == 0 && b.edge == ABE_BOTTOM) y0 += (float)tall, y1 += (float)tall;
         gr.StartPoint({0, y0});
         gr.EndPoint({0, y1});
+    }
+}
+
+// Windows' highlights are squares, made larger with their icons: at the ends of the
+// dock, and under the wave, their corners went past the glass. Each one is cut by the
+// glass's own outline, which is told where that highlight is.
+void CutPlates(Bar& b, Item& it, FrameworkElement const& el, wf::Point repAt) {
+    Glass& g = b.glass;
+    const bool cut = g.drawn && !NativeBackground() && g_s.fundo != L"transparent";
+    for (auto& p : it.plates) {
+        auto e = p.el.get();
+        if (!e) continue;
+        if (!cut) {
+            if (p.clip) Hosting::ElementCompositionPreview::GetElementVisual(e).Clip(nullptr);
+            p.clip = nullptr;
+            p.in = nullptr;
+            continue;
+        }
+        if (p.in != g.inside) {
+            p.in = g.inside;
+            p.clip = g.c.CreateGeometricClip(g.inside);
+            p.scale = 0;
+            Hosting::ElementCompositionPreview::GetElementVisual(e).Clip(p.clip);
+        }
+        // From the frame to the button, whose transform is undone, and to the highlight in it.
+        const float S = std::max(0.01f, (float)it.tf.ScaleX());
+        const float cx = (float)it.tf.CenterX(), cy = (float)it.tf.CenterY();
+        const auto o = el.ActualOffset();
+        float px = 0, py = 0;
+        for (auto n = e; n && n != el; n = Media::VisualTreeHelper::GetParent(n).try_as<FrameworkElement>()) {
+            const auto a = n.ActualOffset();
+            px += a.x;
+            py += a.y;
+        }
+        const wf::Numerics::float2 offset{
+            cx - px + (g.at.x - (o.x + repAt.X) - (float)it.tf.TranslateX() - cx) / S,
+            cy - py + (g.at.y - (o.y + repAt.Y) - (float)it.tf.TranslateY() - cy) / S};
+        if (std::abs(p.scale - 1 / S) < 0.0005f && std::abs(p.offset.x - offset.x) < 0.02f && std::abs(p.offset.y - offset.y) < 0.02f) continue;
+        p.scale = 1 / S;
+        p.offset = offset;
+        p.clip.Scale({p.scale, p.scale});
+        p.clip.Offset(offset);
     }
 }
 
@@ -2826,7 +2902,7 @@ bool Tick(Bar& b, double dt) {
         if (g_s.ampliar && g_s.ampliacao > 1.01) plate *= 1 - std::clamp((s.mag - 1) / (g_s.ampliacao - 1), 0.0, 1.0);
         if (std::abs(plate - it.plateNow) > 0.01) {
             it.plateNow = plate;
-            for (auto& p : it.plates) if (auto e = p.get()) e.Opacity(plate);
+            for (auto& p : it.plates) if (auto e = p.el.get()) e.Opacity(plate);
             if (auto e = it.indicator.get()) e.Opacity(g_s.indicadores ? 1 : 0);
         }
         UpdateIcon(it, scale);
@@ -2864,6 +2940,7 @@ bool Tick(Bar& b, double dt) {
     shape.farC = mt.pillFar;
     shape.radius = g_s.cantos;
     DrawGlass(b, shape, hostAt, thick);
+    for (auto& s : row) CutPlates(b, *s.it, s.el, repAt);
     const double c1 = std::min(cross(mt.pillNear), cross(mt.pillFar));
     const double L = vert ? c1 : gs, T = vert ? gs : c1;
     const double W = vert ? g_s.altura : ge - gs, H = vert ? ge - gs : g_s.altura;
