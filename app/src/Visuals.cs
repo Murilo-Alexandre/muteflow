@@ -340,14 +340,43 @@ namespace MuteFlow
         public static readonly IEasingFunction ExpoOut = F(new ExponentialEase { EasingMode = EasingMode.EaseOut, Exponent = 5 });
         static IEasingFunction F(EasingFunctionBase e) { e.Freeze(); return e; }
 
+        /// <summary>A computer that draws the window by the processor, or too slowly: things go straight to where they were
+        /// going, so that each click is answered at once. Nothing else changes.</summary>
+        public static bool Light = RenderCapability.Tier >> 16 == 0;
+        static int slow;
+
+        /// <summary>How a transition went: after three that were seen in jumps, no more of them.</summary>
+        public static void Watch(int ms)
+        {
+            if (Light) return;
+            int frames = 0; var clock = System.Diagnostics.Stopwatch.StartNew(); EventHandler tick = null;
+            tick = delegate
+            {
+                frames++;
+                if (clock.ElapsedMilliseconds < ms) return;
+                CompositionTarget.Rendering -= tick;
+                slow = clock.ElapsedMilliseconds / frames > 55 ? slow + 1 : 0;
+                if (slow >= 3) { Light = true; Log.Info("Drawing is slow here (" + clock.ElapsedMilliseconds / frames + " ms a frame): no more transitions"); }
+            };
+            CompositionTarget.Rendering += tick;
+        }
+
+        static bool Straight(IAnimatable target, DependencyProperty dp, double to)
+        {
+            if (!Light) return false;
+            target.BeginAnimation(dp, null); ((DependencyObject)target).SetValue(dp, to); return true;
+        }
+
         public static void Animate(IAnimatable target, DependencyProperty dp, double to, double ms, IEasingFunction ease)
         {
+            if (Straight(target, dp, to)) return;
             var a = new DoubleAnimation(to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease };
             target.BeginAnimation(dp, a, HandoffBehavior.SnapshotAndReplace);
         }
 
         public static void Animate(IAnimatable target, DependencyProperty dp, double from, double to, double ms, IEasingFunction ease, double delayMs)
         {
+            if (Straight(target, dp, to)) return;
             var a = new DoubleAnimation(from, to, TimeSpan.FromMilliseconds(ms)) { EasingFunction = ease, BeginTime = TimeSpan.FromMilliseconds(delayMs) };
             target.BeginAnimation(dp, a, HandoffBehavior.SnapshotAndReplace);
         }

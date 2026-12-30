@@ -26,7 +26,7 @@ Thank you for being here. Vitra grows with cursors, looks, translations, ideas, 
 - **Reversible.** A switch turns it off, and uninstalling leaves nothing behind.
 - **Private.** Nothing about the user leaves the computer. Take names, addresses and networks out of screenshots and logs.
 - **Respectful of Windows.** No protection turned off or gone around.
-- **In both languages.** Texts are in English and in Brazilian Portuguese. If you don't write one of them, say so and we will help.
+- **In both languages.** Texts are in English and in Brazilian Portuguese. If you don't write one of them, say so and we will help. The other languages are in `app/lang`, from each English text to its translation: corrections there are welcome, and `python tools/lang.py` says what is missing.
 
 Code is accepted under the [GPL-3.0](LICENSE), or MIT inside the two mods that are MIT. Drawings may use any of the licenses listed in the [cursors guide](docs/cursors.md). You keep your copyright.
 

@@ -1,29 +1,76 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Text.RegularExpressions;
 
 namespace Vitra
 {
-    /// <summary>English or Brazilian Portuguese: what Windows uses, unless chosen in the app.</summary>
+    /// <summary>The language of the app: what Windows uses, unless chosen in it. The texts are in English and in
+    /// Brazilian Portuguese in the code; the other languages, in app/lang, are found by the English text.</summary>
     public static class Lang
     {
-        public static bool English = Resolve();
-
-        public static bool Resolve()
+        /// <summary>Each language, by its own name.</summary>
+        public static readonly string[][] All =
         {
-            string chosen = Store.App("language");
-            if (chosen == "en") return true;
-            if (chosen == "pt-BR") return false;
-            return CultureInfo.CurrentUICulture.TwoLetterISOLanguageName != "pt";
+            new[] { "pt-BR", "Português (Brasil)" }, new[] { "en", "English" }, new[] { "es", "Español" }, new[] { "zh-CN", "简体中文" },
+            new[] { "fr", "Français" }, new[] { "de", "Deutsch" }, new[] { "it", "Italiano" }, new[] { "ja", "日本語" },
+            new[] { "ko", "한국어" }, new[] { "pt-PT", "Português (Portugal)" }, new[] { "ru", "Русский" },
+        };
+
+        static string code; static Dictionary<string, string> table; static List<KeyValuePair<Regex, string>> shapes;
+
+        public static string Code
+        {
+            get { if (code == null) Code = Resolve(); return code; }
+            set { table = Table(value); shapes = Shapes(table); code = value; }
         }
 
-        public static string T(string en, string pt) { return English ? en : pt; }
+        public static string Name(string of) { foreach (var l in All) if (l[0] == of) return l[1]; return of; }
+
+        public static string Resolve()
+        {
+            string chosen = Store.App("language");
+            foreach (var l in All) if (l[0] == chosen) return chosen;
+            var c = CultureInfo.CurrentUICulture; string two = c.TwoLetterISOLanguageName;
+            if (two == "pt") return c.Name == "pt-PT" ? "pt-PT" : "pt-BR";
+            if (two == "zh") return "zh-CN";
+            foreach (var l in All) if (l[0] == two) return two;
+            return "en";
+        }
+
+        static Dictionary<string, string> Table(string of)
+        {
+            var t = new Dictionary<string, string>();
+            using (var s = typeof(Lang).Assembly.GetManifestResourceStream("lang." + of + ".json"))
+                if (s != null) using (var r = new StreamReader(s)) foreach (var p in Setup.Json.Map(r.ReadToEnd())) t[p.Key] = (string)p.Value;
+            return t;
+        }
+
+        // "Vitra {v} is ready": the texts that already come with something of theirs inside.
+        static List<KeyValuePair<Regex, string>> Shapes(Dictionary<string, string> t)
+        {
+            var all = new List<KeyValuePair<Regex, string>>();
+            foreach (var p in t) if (p.Key.Contains("{v}")) all.Add(new KeyValuePair<Regex, string>(new Regex("^" + Regex.Escape(p.Key).Replace("\\{v}", "(.+)") + "$", RegexOptions.Singleline), p.Value));
+            return all;
+        }
+
+        public static string T(string en, string pt) { return Code == "pt-BR" ? pt ?? en : Of(en) ?? pt; }
+
+        static string Of(string en)
+        {
+            string s;
+            if (en == null || table.Count == 0) return en;
+            if (table.TryGetValue(en, out s)) return s;
+            foreach (var p in shapes) { var m = p.Key.Match(en); if (m.Success) return p.Value.Replace("{v}", m.Groups[1].Value); }
+            return en;
+        }
 
         /// <summary>The widgets' texts, written in Portuguese, in the language of the app.</summary>
         public static string Tr(string pt)
         {
             string en;
-            return English && pt != null && Texts.TryGetValue(pt, out en) ? en : pt;
+            return Code != "pt-BR" && pt != null && Texts.TryGetValue(pt, out en) ? Of(en) : pt;
         }
 
         static readonly Dictionary<string, string> Texts = new Dictionary<string, string>

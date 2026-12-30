@@ -36,24 +36,36 @@ namespace Vitra.Pointers
                 var from = PresentationSource.FromVisual(this); double scale = from == null ? 1 : from.CompositionTarget.TransformToDevice.M11;
                 var key = Tuple.Create(l.Family, role, (int)Math.Round(Width * scale)); ImageSource still;
                 if (kept.TryGetValue(key, out still)) { dc.DrawImage(still, new Rect(0, 0, Width, Height)); return; }
-                // The page first, then its pictures, a few at a time.
-                if (!asked) { asked = true; Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { asked = false; if (!kept.ContainsKey(key)) kept[key] = Still(l, key.Item3); InvalidateVisual(); })); }
+                // The page first; its pictures are drawn aside, and come as they are ready.
+                if (!asked) { asked = true; double size = Width; Aside(() => { ImageSource made = null; try { made = Still(l, key.Item3, size); } catch (Exception ex) { Log.Error("Cursor picture", ex); } Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() => { if (made == null) return; asked = false; kept[key] = made; InvalidateVisual(); })); }); }
                 return;
             }
-            Paint(dc, l);
+            Paint(dc, l, Width, at, click);
         }
 
-        ImageSource Still(Look l, int pixels)
+        static Dispatcher aside;
+        static void Aside(Action draw)
         {
-            var v = new DrawingVisual(); using (var dc = v.RenderOpen()) Paint(dc, l);
-            var b = new RenderTargetBitmap(pixels, pixels, 96 * pixels / Width, 96 * pixels / Height, PixelFormats.Pbgra32); b.Render(v); b.Freeze(); return b;
+            if (aside == null)
+            {
+                var ready = new System.Threading.ManualResetEventSlim();
+                var t = new System.Threading.Thread(() => { aside = Dispatcher.CurrentDispatcher; ready.Set(); Dispatcher.Run(); }) { IsBackground = true, Name = "Cursor pictures", Priority = System.Threading.ThreadPriority.BelowNormal };
+                t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); ready.Wait();
+            }
+            aside.BeginInvoke(draw);
         }
 
-        void Paint(DrawingContext dc, Look l)
+        ImageSource Still(Look l, int pixels, double size)
         {
-            dc.PushTransform(new ScaleTransform(Width / 64, Height / 64));
+            var v = new DrawingVisual(); using (var dc = v.RenderOpen()) Paint(dc, l, size, 0, -1);
+            var b = new RenderTargetBitmap(pixels, pixels, 96 * pixels / size, 96 * pixels / size, PixelFormats.Pbgra32); b.Render(v); b.Freeze(); return b;
+        }
+
+        void Paint(DrawingContext dc, Look l, double size, double at, double click)
+        {
+            dc.PushTransform(new ScaleTransform(size / 64, size / 64));
             // The pixel collection needs a whole number of pixels.
-            var a = l.Art(dc, (int)Width); a.T = at > 0 ? at : role == Role.Wait || role == Role.AppStarting ? l.Family.Still : 0; a.P = click;
+            var a = l.Art(dc, (int)size); a.T = at > 0 ? at : role == Role.Wait || role == Role.AppStarting ? l.Family.Still : 0; a.P = click;
             l.Family.Paint(a, role); dc.Pop();
         }
     }

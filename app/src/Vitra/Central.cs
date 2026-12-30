@@ -76,9 +76,25 @@ namespace Vitra
             StateChanged += delegate { ((FrameworkElement)Content).Margin = WindowState == WindowState.Maximized ? new Thickness(7) : new Thickness(0); };
             KeyDown += (s, e) => { if (e.Key == Key.F && (Keyboard.Modifiers & ModifierKeys.Control) != 0 && Store.Modules.Any(m => m.Id == current)) { e.Handled = true; if (search != null) search.Focus(); } };
             watch.Tick += delegate { CheckOutside(); Setup.Health.Look(); };
-            Loaded += delegate { watch.Start(); };
+            Loaded += delegate { watch.Start(); Waits(); };
             Closed += delegate { watch.Stop(); if (demo != null) demo.Close(); };
             Build();
+        }
+
+        /// <summary>When the window takes too long to answer, the log says where and for how long.</summary>
+        void Waits()
+        {
+            bool open = true; Closed += delegate { open = false; };
+            new System.Threading.Thread(() =>
+            {
+                while (open)
+                {
+                    var clock = Stopwatch.StartNew(); string at = current;
+                    try { Dispatcher.Invoke(new Action(() => { }), DispatcherPriority.Input); } catch (OperationCanceledException) { return; }
+                    if (clock.ElapsedMilliseconds > 700) Log.Info("The window took " + clock.ElapsedMilliseconds + " ms to answer: " + at + " (drawing: " + (RenderCapability.Tier >> 16) + (Ui.Light ? ", light)" : ")"));
+                    System.Threading.Thread.Sleep(500);
+                }
+            }) { IsBackground = true, Name = "Waits" }.Start();
         }
 
         // ------------------------------------------------------------------ window
@@ -123,7 +139,7 @@ namespace Vitra
 
         void Build()
         {
-            Store.Load();
+            Store.Load(); Language = System.Windows.Markup.XmlLanguage.GetLanguage(Lang.Code); // the shapes of Chinese and Japanese letters
             var root = new Grid();
             tint = new Border();
             root.Children.Add(tint);
@@ -200,10 +216,32 @@ namespace Vitra
 
         UIElement LanguageButton()
         {
-            var t = Ui.Text(Lang.English ? "Português (Brasil)" : "English", 12, Soft, FontWeights.Normal);
-            t.HorizontalAlignment = HorizontalAlignment.Center;
-            var b = Ui.Button(t, Brushes.Transparent, Theme.Brush("#18FFFFFF"), () => { Store.SetApp("language", Lang.English ? "pt-BR" : "en"); Lang.English = Lang.Resolve(); Build(); }, new CornerRadius(10));
-            b.Padding = new Thickness(0, 7, 0, 7);
+            Func<string, UIElement> row = code =>
+            {
+                var sp = new StackPanel { Orientation = Orientation.Horizontal };
+                sp.Children.Add(new Flag(code));
+                var t = Ui.Text(Lang.Name(code), 12.5, Ink, FontWeights.Normal); t.Margin = new Thickness(10, 0, 0, 1); t.VerticalAlignment = VerticalAlignment.Center;
+                sp.Children.Add(t);
+                return sp;
+            };
+            var line = new DockPanel();
+            var arrow = Icons.Make(Geometry.Parse("M4.5,9.5 L8,6 L11.5,9.5"), Theme.Brush("#AEB8CE"), 16, 1.4); DockPanel.SetDock(arrow, Dock.Right);
+            line.Children.Add(arrow); line.Children.Add(row(Lang.Code));
+            Border b = null;
+            b = Ui.Button(line, Theme.Brush("#0CFFFFFF"), Theme.Brush("#18FFFFFF"), () =>
+            {
+                var menu = new ContextMenu { PlacementTarget = b, Placement = System.Windows.Controls.Primitives.PlacementMode.Top };
+                foreach (var l in Lang.All)
+                {
+                    string code = l[0];
+                    var i = new MenuItem { Header = row(code), IsChecked = code == Lang.Code };
+                    System.Windows.Automation.AutomationProperties.SetName(i, l[1]);
+                    i.Click += delegate { if (code == Lang.Code) return; Store.SetApp("language", code); Lang.Code = code; Build(); };
+                    menu.Items.Add(i);
+                }
+                menu.IsOpen = true;
+            }, new CornerRadius(10));
+            b.Padding = new Thickness(12, 8, 9, 8); b.ToolTip = Lang.T("Language", "Idioma");
             return b;
         }
 
@@ -242,7 +280,7 @@ namespace Vitra
             page.Children.Add(body);
             var sv = Scroller(body);
             if (sv != null && offset > 0) { sv.UpdateLayout(); sv.ScrollToVerticalOffset(offset); }
-            else Ui.Animate(page, OpacityProperty, 0.2, 1, 180, Ui.CubicOut, 0);
+            else { Ui.Animate(page, OpacityProperty, 0.2, 1, 180, Ui.CubicOut, 0); Ui.Watch(260); }
             seen = State();
         }
 

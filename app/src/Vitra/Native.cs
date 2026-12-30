@@ -50,7 +50,33 @@ namespace Vitra
             }
         }
 
-        static bool Hidden { get { var d = Bar(); return ((long)SHAppBarMessage(4, ref d) & 1) != 0; } set { var d = Bar(); d.state = (IntPtr)(((long)SHAppBarMessage(4, ref d) & ~1L) | (value ? 1L : 0L)); SHAppBarMessage(10, ref d); } }
+        static bool HiddenNow { get { var d = Bar(); return ((long)SHAppBarMessage(4, ref d) & 1) != 0; } set { var d = Bar(); d.state = (IntPtr)(((long)SHAppBarMessage(4, ref d) & ~1L) | (value ? 1L : 0L)); SHAppBarMessage(10, ref d); } }
+
+        // Explorer and every open window have to answer these, and a busy one takes its time: they are asked in a line
+        // of their own, one after the other, and the center's window never waits for them.
+        static readonly System.Collections.Concurrent.BlockingCollection<Action> line = Line(); static int sets; static volatile bool hidden, asked; static int asking;
+        static System.Collections.Concurrent.BlockingCollection<Action> Line()
+        {
+            var all = new System.Collections.Concurrent.BlockingCollection<Action>();
+            new System.Threading.Thread(() => { foreach (var a in all.GetConsumingEnumerable()) try { a(); } catch (Exception ex) { MuteFlow.Log.Error("Windows' settings", ex); } }) { IsBackground = true, Name = "Windows' settings" }.Start();
+            return all;
+        }
+
+        static bool Hidden
+        {
+            get
+            {
+                // The first time, what Explorer wrote; then, what it says, as soon as it does.
+                if (!asked) { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\StuckRects3")) { var b = k == null ? null : k.GetValue("Settings") as byte[]; hidden = b != null && b.Length > 8 && (b[8] & 1) != 0; } asked = true; }
+                if (System.Threading.Interlocked.Exchange(ref asking, 1) == 0) line.Add(() => { try { bool h = HiddenNow; if (System.Threading.Volatile.Read(ref sets) == 0) hidden = h; } finally { asking = 0; } });
+                return hidden;
+            }
+            set
+            {
+                asked = true; hidden = value; System.Threading.Interlocked.Increment(ref sets);
+                line.Add(() => { try { WillChange(null, Hiding, HiddenNow ? 1 : 0, value ? 1 : 0); HiddenNow = value; } finally { System.Threading.Interlocked.Decrement(ref sets); } });
+            }
+        }
         static bool Animated { get { var i = new AnimationInfo { size = 8 }; SystemParametersInfo(0x48, 8, ref i, 0); return i.on != 0; } set { var i = new AnimationInfo { size = 8, on = value ? 1 : 0 }; SystemParametersInfo(0x49, 8, ref i, 3); } }
 
         /// <summary>Windows' own settings as they were, for a removal that leaves nothing.</summary>
@@ -63,7 +89,7 @@ namespace Vitra
                     using (var k = all.OpenSubKey(name))
                     {
                         var now = k.GetValue("Now") as int?; var was = k.GetValue("Was") as int?; var path = k.GetValue("Key") as string;
-                        if (name == Hiding) { if (was != null && (Hidden ? 1 : 0) == now) Hidden = was != 0; continue; }
+                        if (name == Hiding) { if (was != null && (HiddenNow ? 1 : 0) == now) HiddenNow = was != 0; continue; }
                         if (name == Animating) { if (was != null && (Animated ? 1 : 0) == now) Animated = was != 0; continue; }
                         if (path == null || Number(path, name) != now) continue;
                         using (var w = Registry.CurrentUser.CreateSubKey(path)) if (was == null) w.DeleteValue(name, false); else w.SetValue(name, was.Value, RegistryValueKind.DWord);
@@ -79,8 +105,7 @@ namespace Vitra
         {
             WillChange(path, name, Number(path, name), on ? 1 : 0);
             using (var k = Registry.CurrentUser.CreateSubKey(path)) k.SetValue(name, on ? 1 : 0, RegistryValueKind.DWord);
-            IntPtr r;
-            SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, area, 2, 200, out r);
+            line.Add(() => { IntPtr r; SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, area, 2, 200, out r); });
         }
 
         static AppBar Bar() { return new AppBar { cb = Marshal.SizeOf(typeof(AppBar)), hwnd = FindWindow("Shell_TrayWnd", null) }; }
@@ -96,7 +121,7 @@ namespace Vitra
                 Get = () => !Flag(Colors, "SystemUsesLightTheme", true), Set = v => Put(Colors, "SystemUsesLightTheme", !v, "ImmersiveColorSet") },
             new WindowsSetting { Name = new Words("Hide the taskbar automatically", "Ocultar a barra de tarefas automaticamente"),
                 Hint = new Words("The dock follows it, unless its own page says otherwise", "A dock acompanha, a não ser que a página dela diga o contrário"),
-                Get = () => Hidden, Set = v => { WillChange(null, Hiding, Hidden ? 1 : 0, v ? 1 : 0); Hidden = v; } },
+                Get = () => Hidden, Set = v => Hidden = v },
             new WindowsSetting { Name = new Words("Taskbar icons in the center", "Ícones da barra no centro"),
                 Get = () => Flag(Taskbar, "TaskbarAl", true), Set = v => Put(Taskbar, "TaskbarAl", v, "TraySettings") },
             new WindowsSetting { Name = new Words("Taskbar on every monitor", "Barra de tarefas em todos os monitores"),

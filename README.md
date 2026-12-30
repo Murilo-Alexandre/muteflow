@@ -40,7 +40,7 @@ Fourteen animation styles to open, close, minimize and restore, such as the geni
 <p align="center"><img src="docs/media/animations-page.png" width="720" alt="The animations page"></p>
 
 ### One place for everything
-Switches, options, ready looks and profiles, in English and Brazilian Portuguese. Changes apply at once.
+Switches, options, ready looks and profiles, in eleven languages. Changes apply at once.
 
 <p align="center"><img src="docs/media/center.png" width="720" alt="The Vitra center"></p>
 

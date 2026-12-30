@@ -40,7 +40,7 @@ Quatorze estilos de animação para abrir, fechar, minimizar e restaurar, como o
 <p align="center"><img src="docs/media/animations-page.png" width="720" alt="A página de animações"></p>
 
 ### Tudo em um só lugar
-Chaves, opções, visuais prontos e perfis, em português e inglês. As mudanças valem na hora.
+Chaves, opções, visuais prontos e perfis, em onze idiomas. As mudanças valem na hora.
 
 <p align="center"><img src="docs/media/center.png" width="720" alt="A Central Vitra"></p>
 

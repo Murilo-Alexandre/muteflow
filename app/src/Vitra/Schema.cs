@@ -7,16 +7,17 @@ using System.Text.RegularExpressions;
 
 namespace Vitra
 {
-    /// <summary>A text in the two languages of the app.</summary>
+    /// <summary>A text in the languages of the app.</summary>
     public struct Words
     {
         public string En, Pt;
         public Words(string en, string pt) { En = en; Pt = pt; }
-        public override string ToString() { return Lang.English ? En ?? Pt ?? "" : Pt ?? En ?? ""; }
+        public override string ToString() { return Lang.T(En, Pt) ?? ""; }
         public bool Has(string text)
         {
             return (En != null && En.IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0) ||
-                   (Pt != null && Pt.IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0);
+                   (Pt != null && Pt.IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0) ||
+                   ToString().IndexOf(text, StringComparison.CurrentCultureIgnoreCase) >= 0;
         }
     }
 
