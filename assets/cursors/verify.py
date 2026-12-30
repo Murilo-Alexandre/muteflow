@@ -1,10 +1,11 @@
+import sys
 import zipfile,struct,io,json
 u=lambda b,i:struct.unpack_from('<I',b,i)[0]
-z=zipfile.ZipFile('out/kit.zip')
+z=zipfile.ZipFile(sys.argv[1] if len(sys.argv)>1 else 'gerados/kit.zip')
 assert not z.testzip()
 count=0;frames=0
 for name in z.namelist():
- if not name.endswith('.json'):continue
+ if not name.endswith('/manifest.json'):continue
  k=name.split('/')[0];meta=json.loads(z.read(name));assert len(meta['roles'])==17
  pack=zipfile.ZipFile(io.BytesIO(z.read('import/'+k+'.zip')))
  assert len(pack.namelist())==17
