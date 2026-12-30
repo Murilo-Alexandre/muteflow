@@ -146,6 +146,16 @@ namespace Vitra
         // Ranges that the settings blocks don't state in words.
         static readonly Dictionary<string, double[]> Ranges = new Dictionary<string, double[]>
         {
+            { "Capture/tools.width", new double[] { 1, 40, 1 } }, { "Capture/tools.opacity", new double[] { 10, 100, 1 } }, { "Capture/tools.text", new double[] { 12, 160, 1 } }, { "Capture/tools.seconds", new double[] { 1, 60, 1 } },
+            { "Capture/panel.size", new double[] { 70, 160, 1 } },
+            { "Capture/look.opacity", new double[] { 10, 100, 1 } }, { "Capture/look.round", new double[] { 10, 100, 1 } },
+            { "Capture/motion.speed", new double[] { 50, 200, 1 } },
+            { "Capture/focus.dim", new double[] { 10, 95, 1 } },
+            { "Capture/zoom.scale", new double[] { 125, 500, 1 } }, { "Capture/zoom.time", new double[] { 0, 900, 1 } },
+            { "Capture/laser.size", new double[] { 6, 60, 1 } }, { "Capture/laser.glow", new double[] { 0, 100, 1 } }, { "Capture/laser.trail", new double[] { 0, 100, 1 } },
+            { "Capture/clicks.size", new double[] { 20, 140, 1 } },
+            { "Capture/keys.size", new double[] { 60, 220, 1 } }, { "Capture/keys.seconds", new double[] { 1, 8, 1 } },
+            { "Capture/privacy.strength", new double[] { 20, 100, 1 } },
             { "Dock/appearance.opacity", new double[] { 0, 100, 1 } }, { "Dock/appearance.saturation", new double[] { 0, 250, 5 } },
             { "Dock/appearance.cornerRadius", new double[] { 0, 60, 1 } }, { "Dock/appearance.height", new double[] { 24, 120, 1 } },
             { "Dock/appearance.padding", new double[] { 0, 40, 1 } }, { "Dock/appearance.edgeDistance", new double[] { 0, 40, 1 } },

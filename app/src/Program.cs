@@ -36,6 +36,7 @@ namespace MuteFlow
                 if (args.Length > 0 && args[0] == "--updated") return RunUi(false, args.Contains("--center"), false, args.Contains("--music"), true);
                 if (args.Length > 0 && args[0] == "--probe") return RunUi(true, false);
                 if (args.Length > 0 && args[0] == "--startup") return RunUi(false, false);
+                if (args.Length > 0 && args[0] == "--capture") return RunUi(false, false); // the Snipping Tool asked for something
                 if (args.Length > 0 && args[0] == "--player") return RunUi(false, false, true);
                 if (args.Length > 0 && args[0] == "--music") return RunUi(false, false, false, true);
                 if (args.Length > 0) return Cli.Run(args);

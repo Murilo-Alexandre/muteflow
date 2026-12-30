@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Input;
@@ -31,15 +32,27 @@ namespace Vitra.Capture
         {
             base.OnSourceInitialized(e);
             Handle = new WindowInteropHelper(this).Handle; var source = HwndSource.FromHwnd(Handle);
-            source.CompositionTarget.BackgroundColor = Colors.Transparent; Win.See(Handle); Through(true);
+            source.AddHook(Hook); outside = Outside; SetWindowSubclass(Handle, outside, new UIntPtr(1), UIntPtr.Zero); source.CompositionTarget.BackgroundColor = Colors.Transparent; Win.See(Handle);
             if (secret) Win.Secret(Handle);
-            source.AddHook(Hook); Put();
+            Put();
+        }
+
+        delegate IntPtr Proc(IntPtr h, uint m, IntPtr w, IntPtr l, UIntPtr id, UIntPtr data);
+        [DllImport("comctl32.dll")] static extern bool SetWindowSubclass(IntPtr h, Proc p, UIntPtr id, UIntPtr data); [DllImport("comctl32.dll")] static extern IntPtr DefSubclassProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+        Proc outside; bool through = true, typing;
+
+        /// <summary>WPF takes away the style of a layered window that isn't its own kind of one: put back after it, or the mouse wouldn't go through.</summary>
+        IntPtr Outside(IntPtr h, uint m, IntPtr w, IntPtr l, UIntPtr id, UIntPtr data)
+        {
+            var r = DefSubclassProc(h, m, w, l);
+            if (m == 0x007C && w.ToInt64() == -20) { int s = Marshal.ReadInt32(l, 4) | Win.Layered | Win.Tool; s = through ? s | Win.Transparent : s & ~Win.Transparent; s = typing ? s & ~Win.NoActivate : s | Win.NoActivate; Marshal.WriteInt32(l, 4, s); }
+            return r;
         }
 
         IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done)
         {
             if (m == 0x02E0) { done = true; Dispatcher.BeginInvoke(new Action(Put)); } // the scale changed: the place stays the one asked for
-            if (m == 0x0021) { done = true; return new IntPtr(3); } // a click doesn't take the keyboard from who has it
+            if (m == 0x0021 && !typing) { done = true; return new IntPtr(3); } // a click doesn't take the keyboard from who has it
             return IntPtr.Zero;
         }
 
@@ -53,7 +66,9 @@ namespace Vitra.Capture
         }
 
         /// <summary>The mouse goes through it to what is under.</summary>
-        public void Through(bool yes) { Win.Style(Handle, yes ? Win.Transparent : 0, yes ? 0 : Win.Transparent); }
+        public void Through(bool yes) { through = yes; Win.Style(Handle, 0); }
+        /// <summary>It takes the keyboard, for a text.</summary>
+        public void Typing(bool yes) { typing = yes; Win.Style(Handle, 0); Focusable = yes; }
     }
 
     /// <summary>Drawings, each kept by the graphics card until it changes.</summary>
@@ -106,6 +121,7 @@ namespace Vitra.Capture
 
         /// <summary>What the zoom shows of the region: the marks go with it.</summary>
         public Matrix View { get { return view.Matrix; } set { view.Matrix = value; } }
+        public bool Writing { get { return box != null; } }
         public bool Busy { get { return down || box != null; } }
         public bool Any { get { return marks.Count > 0; } }
         public bool CanUndo { get { return past.Count > 0; } }
@@ -292,13 +308,13 @@ namespace Vitra.Capture
                 if (e.Key == Key.Escape) { e.Handled = true; Write(true); }
                 else if (e.Key == Key.Return) { e.Handled = true; if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) { int at = box.SelectionStart; box.SelectedText = "\n"; box.SelectionLength = 0; box.SelectionStart = at + 1; } else Write(true); }
             };
-            scene.Children.Add(box); Win.Style(Ink.Handle, 0, Win.NoActivate); Ink.Focusable = true; Ink.Activate(); Win.SetForegroundWindow(Ink.Handle); box.Focus(); box.SelectionStart = box.Text.Length; Tell();
+            scene.Children.Add(box); Ink.Typing(true); Ink.Activate(); Win.SetForegroundWindow(Ink.Handle); box.Focus(); box.SelectionStart = box.Text.Length; Tell();
         }
         Mark writing;
 
         void Write(bool keep)
         {
-            if (box == null) return; var b = box; box = null; var m = writing.Copy(); m.Text = b.Text.TrimEnd(); scene.Children.Remove(b); Win.Style(Ink.Handle, Win.NoActivate); Ink.Focusable = false;
+            if (box == null) return; var b = box; box = null; var m = writing.Copy(); m.Text = b.Text.TrimEnd(); scene.Children.Remove(b); Ink.Typing(false);
             if (had != IntPtr.Zero && Win.GetForegroundWindow() == Ink.Handle) Win.SetForegroundWindow(had); // the keyboard goes back to where it was
             if (!keep || m.Text.Length == 0) { Tell(); return; }
             m.Fades = Set.On("tools.temporary"); m.Born = DateTime.UtcNow; if (before == null) Keep(); before = null; marks.Add(m); Sync(true); if (m.Fades) fade.Start(); Tell();
@@ -343,6 +359,7 @@ namespace Vitra.Capture
 
         Rect? focus;
         public bool Focused { get { return focus != null; } }
+        public void Refocus() { Focus(); Guides(); }
         public void Unfocus() { focus = null; Focus(); Guides(); Tell(); }
 
         void Focus()
