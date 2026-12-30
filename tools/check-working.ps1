@@ -183,7 +183,7 @@ if ($tool) {
         [V]::Keys(0x5B, 0x4D); Start-Sleep 2; Start-Process 'ms-screenclip:?type=recording'; Start-Sleep 8
         $mine = Wait 20 { foreach ($q in @(Get-Process SnippingTool -ErrorAction SilentlyContinue)) { foreach ($w in $ae::RootElement.FindAll('Children', (New-Object Windows.Automation.PropertyCondition($ae::ProcessIdProperty, $q.Id)))) { if ($w.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition($ae::AutomationIdProperty, 'VitraMarkup')))) { return $true } } }; $false }
         $in = [bool](Get-Process SnippingTool -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -like '*vitra-capture*' })
-        "  info  Snipping Tool $($tool.Version): Vitra is in it $in, markup button for videos $mine"; Shot 'capture'; [V]::Keys(27); Start-Sleep 1; [V]::Keys(27)
+        "  info  Snipping Tool $($tool.Version): Vitra is in it $in, markup button for videos $mine"; Shot 'capture'; [V]::Keys(27); Start-Sleep 1; [V]::Keys(27); Start-Sleep 1; Get-Process SnippingTool -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
     } catch { "  info  Snipping Tool $($tool.Version): $_" }
 }
 "$script:bad failure(s)"; exit $script:bad
