@@ -1,6 +1,9 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.4.1
+- The installation could stop halfway, on a computer without Windhawk, when a program closed at the moment that its window was looked for.
+
 ## 3.4.0
 - The app in eleven languages: Brazilian and European Portuguese, English, Spanish, Simplified Chinese, French, German, Italian, Japanese, Korean and Russian. The button shows the language in use, with its flag, and opens the list of them.
 - The app answers at once after a click: it no longer waits for Explorer and for every open window when one of Windows' own settings is changed, and the cursors' page opens without holding the window.
