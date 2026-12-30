@@ -110,8 +110,12 @@ namespace Vitra.Setup
         /// <summary>3.0.2 left Windhawk's icon on the desktop of who never had it.</summary>
         public static void Tidy() { if (Ours) Setup.Files.Drop(Icon); }
 
-        /// <summary>Who didn't have it only wanted Vitra: it stays behind, without an icon by the clock. It is still in the Start menu.</summary>
-        static void Quiet() { using (var m = Machine()) using (var k = m.CreateSubKey(@"SOFTWARE\Windhawk\Settings")) k.SetValue("HideTrayIcon", 1, RegistryValueKind.DWord); }
+        /// <summary>Who didn't have it only wanted Vitra: it stays behind, without an icon by the clock. It is still in the Start menu.
+        /// Its little window of tasks, that shows while it gets to know Windows' files, only comes after ten minutes: it asks for attention, and Windows keeps a hidden taskbar open for that.</summary>
+        static void Quiet() { using (var m = Machine()) using (var k = m.CreateSubKey(@"SOFTWARE\Windhawk\Settings")) { k.SetValue("HideTrayIcon", 1, RegistryValueKind.DWord); k.SetValue("ModTasksDialogDelay", 600000, RegistryValueKind.DWord); }
+            // (What is already running only reads them again when told.)
+            try { using (var p = Process.Start(new ProcessStartInfo(Path.Combine(Folder, "windhawk.exe"), "-app-settings-changed") { UseShellExecute = false })) p.WaitForExit(15000); } catch (Exception) { }
+        }
 
         public static bool Ours { get { return Convert.ToInt32(Where.Value("InstalledWindhawk") ?? 0) != 0 && Folder != null && Installed().All(x => x.StartsWith("local@vitra-")); } }
 

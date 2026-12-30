@@ -166434,6 +166434,8 @@ void Island::Render(bool force) {
         m_liquidShapes.push_back(shape);
     };
 
+    // Vitra: the pill as it is drawn now, between the line and its whole size.
+    D2D1_RECT_F drawn = m_pill;
     if (m_bar) {
         // Hidden with only the clock (islandHideClock): the bar closes into
         // a small pill with the time in its edge's middle (where the mouse
@@ -166771,6 +166773,7 @@ void Island::Render(bool force) {
                 rect.right = centerX + dot / 2;
             }
         }
+        drawn = rect;
         // Round ends, whichever way it stands (a notch: its curves' size).
         const float pillRadius =
             std::min(rect.bottom - rect.top, rect.right - rect.left) / 2;
@@ -167017,6 +167020,28 @@ void Island::Render(bool force) {
         const bool pillClipped = m_pillOverflow > 0;
         if (pillClipped) {
             target->PushAxisAlignedClip(pillView, D2D1_ANTIALIAS_MODE_ALIASED);
+        }
+        // Vitra: while it grows or shrinks, its items are already where they
+        // will be: what doesn't fit yet is not drawn over what is around it.
+        bool growing = false;
+        for (const auto& slot : m_slots) {
+            if (slot.alpha > 0.01f && slot.font != kTrayListFont && !slot.inList &&
+                (m_vertical ? slot.rect.top < drawn.top - 0.5f ||
+                                  slot.rect.bottom > drawn.bottom + 0.5f
+                            : slot.rect.left < drawn.left - 0.5f ||
+                                  slot.rect.right > drawn.right + 0.5f)) {
+                growing = !pillClipped && !m_bar;
+                break;
+            }
+        }
+        if (growing) {
+            const float in = pillEnd * 0.35f;
+            target->PushAxisAlignedClip(
+                m_vertical ? D2D1_RECT_F{-1e4f, drawn.top + in, 1e4f,
+                                         drawn.bottom - in}
+                           : D2D1_RECT_F{drawn.left + in, -1e4f,
+                                         drawn.right - in, 1e4f},
+                D2D1_ANTIALIAS_MODE_ALIASED);
         }
         for (const auto& slot : m_slots) {
             if (slot.font == kTrayListFont) {
@@ -168325,6 +168350,9 @@ void Island::Render(bool force) {
             if (scaled) {
                 target->SetTransform(turn);
             }
+        }
+        if (growing) {
+            target->PopAxisAlignedClip();
         }
         if (pillClipped) {
             target->PopAxisAlignedClip();
