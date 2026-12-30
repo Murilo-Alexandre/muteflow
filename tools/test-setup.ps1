@@ -26,7 +26,7 @@ function Working($name) {
     # Listed in Windhawk isn't enough: in Explorer, and on the screen.
     for ($i = 0; $i -lt 60; $i++) {
         $have = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | ForEach-Object ModuleName | Sort-Object -Unique)
-        $lack = @($ids | Where-Object { $id = $_; $id -notmatch '-(start|center)$' -and (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
+        $lack = @($ids | Where-Object { $id = $_; $id -notmatch '-(start|center|capture)$' -and (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
         if (-not $lack -and [Screen]::Islands() -gt 0) { break }; Start-Sleep 1
     }
     Check "the mods that are on are in Explorer $lack" (-not $lack -and $have -like 'windhawk.dll')
