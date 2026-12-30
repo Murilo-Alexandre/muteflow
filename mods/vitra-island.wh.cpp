@@ -166637,6 +166637,28 @@ void Island::Render(bool force) {
         if (pillClipped) {
             target->PushAxisAlignedClip(pillView, D2D1_ANTIALIAS_MODE_ALIASED);
         }
+        // Vitra: while it grows or shrinks, its items are already where they
+        // will be: what doesn't fit yet is not drawn over what is around it.
+        bool growing = false;
+        for (const auto& slot : m_slots) {
+            if (slot.alpha > 0.01f && slot.font != kTrayListFont && !slot.inList &&
+                (m_vertical ? slot.rect.top < m_pill.top - 0.5f ||
+                                  slot.rect.bottom > m_pill.bottom + 0.5f
+                            : slot.rect.left < m_pill.left - 0.5f ||
+                                  slot.rect.right > m_pill.right + 0.5f)) {
+                growing = !pillClipped && !m_bar;
+                break;
+            }
+        }
+        if (growing) {
+            const float in = pillEnd * 0.35f;
+            target->PushAxisAlignedClip(
+                m_vertical ? D2D1_RECT_F{-1e4f, m_pill.top + in, 1e4f,
+                                         m_pill.bottom - in}
+                           : D2D1_RECT_F{m_pill.left + in, -1e4f,
+                                         m_pill.right - in, 1e4f},
+                D2D1_ANTIALIAS_MODE_ALIASED);
+        }
         for (const auto& slot : m_slots) {
             if (slot.font == kTrayListFont) {
                 continue;
@@ -167942,6 +167964,9 @@ void Island::Render(bool force) {
             if (scaled) {
                 target->SetTransform(turn);
             }
+        }
+        if (growing) {
+            target->PopAxisAlignedClip();
         }
         if (pillClipped) {
             target->PopAxisAlignedClip();

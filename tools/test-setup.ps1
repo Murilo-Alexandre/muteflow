@@ -102,7 +102,7 @@ Stop-Process -Name explorer -Force; Start-Sleep 12; if (-not (Get-Process explor
 Check 'and it stays so when it all starts again' ((Val $adv 'ShowTaskViewButton') -eq 1); Set-ItemProperty $adv ShowTaskViewButton 0 -Type DWord; Start-Sleep 3
 # As if Vitra had taken the dock to the left and hidden the corner button, and the person had since put the button back.
 foreach ($x in @(@('TaskbarLocation', 3, 0, 0), @('TaskbarSd', 1, 0, 1))) { $k = "HKCU:\Software\Vitra\Windows\$($x[0])"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Key $adv.Substring(6); Set-ItemProperty $k Was $x[1] -Type DWord; Set-ItemProperty $k Now $x[2] -Type DWord; Set-ItemProperty $adv $x[0] $x[3] -Type DWord }
-Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1)
+Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1 -and (Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'ModTasksDialogDelay') -eq 600000)
 
 Part 'Leaving, with nothing left'
 Check 'the uninstaller ends well' ((App '--uninstall', '--quiet') -eq 0)

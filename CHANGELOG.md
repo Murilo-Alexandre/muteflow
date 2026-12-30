@@ -12,6 +12,8 @@ What changed in each version. The full notes, in English and Portuguese, are in 
 - Taskbar: the clock and the tray show in it in every Windows 11. Before, only the newest builds had them there.
 - Taskbar: on a second monitor it no longer opens behind some maximized apps.
 - Island: turning on the song's title or its buttons in the app takes effect at once.
+- Island: while it opens and closes, its icons and the clock no longer show outside it for an instant.
+- After a first installation, Windhawk's little window of tasks no longer keeps the hidden taskbar open.
 - Each thing has one name, everywhere in the app.
 
 ## 3.4.1
