@@ -3,7 +3,8 @@ param([switch]$Install, [string]$Who)
 $ProgressPreference = 'SilentlyContinue'; $host1 = 'http://10.0.2.2:8000'
 if ($Install) {
     foreach ($w in 'person', 'admin') {
-        $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\agent.ps1 -Who $w"
+        # (With conhost it is really hidden: in Windows Terminal it has a button in the taskbar, that may ask for attention and keep a hidden taskbar open.)
+        $a = New-ScheduledTaskAction -Execute conhost.exe -Argument "powershell.exe -NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\agent.ps1 -Who $w"
         $p = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\Person" -LogonType Interactive -RunLevel $(if ($w -eq 'admin') { 'Highest' } else { 'Limited' })
         $s = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit 0
         Register-ScheduledTask "test-$w" -Action $a -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $p -Settings $s -Force | Out-Null; Start-ScheduledTask "test-$w"
