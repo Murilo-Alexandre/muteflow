@@ -101,7 +101,7 @@ namespace Vitra.Setup
                 foreach (var p in Process.GetProcesses())
                     using (p)
                         try { if (p.MainModule.FileName.StartsWith(ui, StringComparison.OrdinalIgnoreCase)) { now = seen = true; p.Kill(); } }
-                        catch (System.ComponentModel.Win32Exception) { } catch (InvalidOperationException) { } catch (NotSupportedException) { }
+                        catch (Exception) { } // not for us to look at, or it closed meanwhile: .NET says that in many ways, even with a null
                 quiet = seen && !now ? quiet + 1 : 0;
                 Thread.Sleep(500);
             }
@@ -126,8 +126,7 @@ namespace Vitra.Setup
                         var names = p.Modules.Cast<ProcessModule>().Select(m => m.ModuleName).ToList();
                         got = (got ?? new List<string>()).Union(Setup.Mods.Ids.Where(id => names.Any(n => n.StartsWith(id + "_", StringComparison.OrdinalIgnoreCase)))).ToList();
                     }
-                    catch (System.ComponentModel.Win32Exception) { }
-                    catch (InvalidOperationException) { } // it closed meanwhile
+                    catch (Exception) { } // it closed meanwhile
             return got;
         }
 

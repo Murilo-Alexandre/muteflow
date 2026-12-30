@@ -65,7 +65,8 @@ try {
     Check 'and the mouse stays on the title, in proportion' ($on -gt .2 -and $on -lt .7 -and $qy - $n.T -gt 0 -and $qy - $n.T -lt 45 * $s) "at $on, $($qy - $n.T) px down"; Shot 2-dragging
     [W]::Slide($qx, $qy, $qx + 50, $qy + 30); Start-Sleep -Milliseconds 200; $k = [W]::Rect($h); Check 'it follows the mouse without a jump' ([Math]::Abs($k.L - $n.L - 50) -le 2 -and [Math]::Abs($k.T - $n.T - 30) -le 2) "$n -> $k"; [W]::Up(); Start-Sleep -Milliseconds 600
     $n = [W]::Rect($h); [W]::Drag($n.L + $n.W / 2, $n.T + $bar, $n.L + $n.W / 2, $a.Y, 500); Check 'dragged to the top: maximized' ([W]::IsZoomed($h))
-    [W]::Drag($a.X + $a.Width / 2, $a.Y + $bar, $a.X + $a.Width / 2, $a.Y + 200, 100)
+    # (By the first quarter of its title: the island may be over the middle.)
+    [W]::Drag($a.X + $a.Width / 4, $a.Y + $bar, $a.X + $a.Width / 2, $a.Y + 200, 100)
     $edge = [Windows.Forms.SystemInformation]::VirtualScreen.X; $n = [W]::Rect($h)
     $side = [Windows.Forms.Screen]::AllScreens | Where-Object { $_.Bounds.X -eq $edge } | Select-Object -First 1; [W]::Drag($n.L + $n.W / 2, $n.T + $bar, $edge, $side.WorkingArea.Y + $side.WorkingArea.Height / 2, 700); [W]::Escape(); $n = [W]::Rect($h)
     Check 'dragged to the side: half of the screen' ([Math]::Abs($n.W - $side.WorkingArea.Width / 2) -lt 40 * $s -or [Math]::Abs($n.W - 820 * [W]::Scale($edge, 100)) -lt 4) "$n"; Shot 3-snapped
@@ -78,7 +79,7 @@ try {
     foreach ($o in [Windows.Forms.Screen]::AllScreens | Where-Object { -not $_.Primary }) {
         1..2 | ForEach-Object { [W]::Place($h, $x0, $y0, $w, $t) }; $r = [W]::Rect($h); [W]::Twice($r.L + $w / 2, $r.T + $bar)
         $tx = $o.WorkingArea.X + [int]($o.WorkingArea.Width / 2); $ty = $o.WorkingArea.Y + 200
-        [W]::Drag($a.X + $a.Width / 2, $a.Y + $bar, $tx, $ty, 300); $n = [W]::Rect($h); $s2 = [W]::Scale($tx, $ty)
+        [W]::Drag($a.X + $a.Width / 4, $a.Y + $bar, $tx, $ty, 300); $n = [W]::Rect($h); $s2 = [W]::Scale($tx, $ty)
         Check "maximized, dragged to the other monitor (scale $s2)" (-not [W]::IsZoomed($h) -and $n.L -lt $tx -and $n.Rr -gt $tx -and $ty - $n.T -gt 0 -and $ty - $n.T -lt 45 * [Math]::Max([double]$s, [double]$s2) -and [Math]::Abs($n.W / $s2 - $r.W / $s) -lt 6) "$n, was $r; $tx,$ty zoomed $([W]::IsZoomed($h))"; Check 'what is inside fills it' ([W]::Hit($h, [int]($n.Rr - 72 * $s2), [int]($n.T + 22 * $s2)) -eq 9 -and [W]::Inside($h, $s2)); Shot 5-other-monitor
         [W]::Twice($tx, $n.T + [int](22 * $s2)); $z = [W]::Rect($h); Check 'maximized there' ([W]::IsZoomed($h) -and [Math]::Abs($z.L - $o.WorkingArea.X) -lt 12 * $s2) "$z"
         [W]::Drag($tx, $o.WorkingArea.Y + [int](22 * $s2), $a.X + $a.Width / 2, $a.Y + 200, 300); $n = [W]::Rect($h); Check 'and dragged back' (-not [W]::IsZoomed($h) -and [Math]::Abs($n.W - $r.W) -le 4 -and [Math]::Abs($n.H - $r.H) -le 4) "$n, was $r"

@@ -212,6 +212,8 @@ try:
     if A.scenario == 'incomplete':
         urllib.request.urlretrieve('https://github.com/Murilo-Alexandre/vitra/releases/download/v3.0.2/Vitra-Setup.exe', WORK / 'files' / 'Vitra-3.0.2.exe'); install_vitra('Vitra-3.0.2.exe'); time.sleep(30)
         text = run(LOADED)[1]; check('3.0.2 is as in the report: installed, and no mod working', 'loaded: 0' in text, text); screen('incomplete-before')
+        # (A newer version may have come out since: the one that is public is the right one.)
+        there = lambda x: len(x) == 2 and x[1] == 'False' and (x[0] == A.version or not A.feed and [int(n) for n in x[0].split('.')] > [int(n) for n in A.version.split('.')])
         t = time.monotonic()
         if A.feed:
             # Before it is public: the signed files where the app would have downloaded them, and the same task.
@@ -221,8 +223,8 @@ try:
         else: say('-- the scheduled task finds the update on GitHub, waits until nobody is using the computer, and installs it'); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check", 'admin') # (only the scheduler and an administrator may)
         while time.monotonic() - t < 900:
             time.sleep(10); text = run("(Get-ItemProperty HKLM:\\SOFTWARE\\Vitra).Version; Test-Path 'C:\\Program Files\\Vitra\\data\\journal.json'")[1].split()
-            if text == [A.version, 'False']: break
-        check(f'updated by itself to {A.version}, in {int(time.monotonic() - t)} s', text == [A.version, 'False'], str(text)); time.sleep(20)
+            if there(text): break
+        check(f'updated by itself to {A.version}, in {int(time.monotonic() - t)} s', there(text), str(text)); time.sleep(20)
         if A.feed: run("Remove-Item C:\\ProgramData\\Vitra\\inbox\\*; $e = [Threading.EventWaitHandle]::OpenExisting('Local\\Vitra-restart'); $e.Set() | Out-Null; Start-Sleep 12")
         check('Windhawk\'s icon left the desktop', 'False' in run("Test-Path C:\\Users\\Public\\Desktop\\Windhawk.lnk")[1])
     else:
