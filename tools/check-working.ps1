@@ -41,7 +41,9 @@ public static class V {
   /// Its left and right sides and its bottom, while it changes size: the least that the line stands out there. At heights where the island
   /// has no icon or text (which for a moment go past the edge as it grows): the first thing found there from outside is the line.
   public static double Sides(Bitmap a, R r) { var p = Bytes(a); double least = 999; foreach (double y in new[] { r.T + r.H * .13, r.B - r.H * .13 }) foreach (bool right in new[] { false, true }) { int e = -1; for (int i = 0; i < a.Width / 2 && e < 0; i++) { int x = right ? r.Rr + 2 - i : r.L - 2 + i; if (At(p, a.Width, a.Height, x + .5, y) > 8) e = x; } if (e < 0) return 0; double top = 0, low = 999; for (double d = 0; d < 3; d += .25) top = Math.Max(top, At(p, a.Width, a.Height, e + .5 + (right ? -d : d), y)); for (double d = 3; d < 8; d += .5) low = Math.Min(low, At(p, a.Width, a.Height, e + .5 + (right ? -d : d), y)); least = Math.Min(least, top - low); }
-    double q = 0; for (double d = 0; d < 3; d += .25) q = Math.Max(q, At(p, a.Width, a.Height, r.L + r.W * .3, r.B - d)); return Math.Round(Math.Min(least, q - At(p, a.Width, a.Height, r.L + r.W * .3, r.B - 6)), 1); }
+    // (Below, in three places, and the middle one counts: the ring of a click may be over one of them.)
+    var under = new double[3]; for (int k = 0; k < 3; k++) { double q = 0, x = r.L + r.W * (.3 + .2 * k); for (double d = 0; d < 3; d += .25) q = Math.Max(q, At(p, a.Width, a.Height, x, r.B - d)); under[k] = q - At(p, a.Width, a.Height, x, r.B - 6); }
+    Array.Sort(under); return Math.Round(Math.Min(least, under[1]), 1); }
   public static void Save(string f) { var b = SystemInformation.VirtualScreen; using (var i = Grab(b.X, b.Y, b.Width, b.Height)) i.Save(f); }
   /// How different two cursors are (0 to 100), whatever their sizes: each one cut to what it draws.
   public static double Unlike(Bitmap a, Bitmap b) { return Diff(Cut(a), Cut(b)); }
@@ -79,7 +81,8 @@ function Edge {
     $f.BackColor = 'Black'; $f.Refresh(); [V]::To($mid, 280); Start-Sleep 2; $frames = @(); [V]::Slide($ix, 200, $ix, 1); for ($i = 0; $i -lt 22; $i++) { $frames += [V]::Grab($x, $y, $w, 300); Start-Sleep -Milliseconds 12 }; $btn = @(-99, -60, -130, 60)
     foreach ($dx in $btn) { [V]::Slide($ix, 20, $ix + $dx, 21); [V]::Click(); for ($i = 0; $i -lt 22; $i++) { $frames += [V]::Grab($x, $y, $w, 300); Start-Sleep -Milliseconds 12 }; if ([V]::Find('VitraIslandPanel', '').Count) { break } }
     [V]::Keys(27); [V]::To($mid, $scr.Bottom - 200); for ($i = 0; $i -lt 22; $i++) { $frames += [V]::Grab($x, $y, $w, 300); Start-Sleep -Milliseconds 12 }
-    $least = 999; $n = 0; $worst = $null; foreach ($b in $frames) { $q = [V]::Body($b); if ($q.W -gt 80 -and $q.H -gt 20) { $n++; $v = [V]::Sides($b, $q); if ($v -lt $least) { $least = $v; $worst = $b } } }
+    # (A panel opens right against it, with no gap: it is never taller than when it is open.)
+    $least = 999; $n = 0; $worst = $null; foreach ($b in $frames) { $q = [V]::Body($b); if ($q.H -gt $r.H) { $q.B = $q.T + $r.H }; if ($q.W -gt 80 -and $q.H -gt 20) { $n++; $v = [V]::Sides($b, $q); if ($v -lt $least) { $least = $v; $worst = $b } } }
     if ($worst) { $worst.Save("$Shots\edge-worst-moving.png") }; Check 'and it stays there while the island opens and closes' ($n -gt 10 -and $least -ge 8) "$least in $n pictures"; "        $least at least, in $n pictures"
     $f.Close()
 }

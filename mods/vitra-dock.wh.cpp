@@ -497,6 +497,7 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
 
 #undef GetCurrentTime
 
+#include <winrt/Windows.ApplicationModel.Core.h>
 #include <winrt/Windows.Foundation.Collections.h>
 #include <winrt/Windows.Foundation.h>
 #include <winrt/Windows.Foundation.Numerics.h>
@@ -4036,7 +4037,8 @@ UINT_PTR WINAPI SHAppBarMessage_Hook(DWORD message, PAPPBARDATA data) {
 
 // Windows' settings say that hiding needs the taskbar at the bottom. It hides on
 // every edge: the note, which belongs to the bar made for touch, goes away while
-// the dock is on. The page asks each option what it shows by name.
+// the dock is on. (It is two: a bar when the taskbar is elsewhere, and a line of help
+// when it is at the bottom.) The page asks each option what it shows by name.
 constexpr GUID kSettingItem{0x40C037CC, 0xD8BF, 0x489E, {0x86, 0x97, 0xD6, 0x6B, 0xAA, 0x32, 0x21, 0xBF}};
 constexpr int kGetValueAt = 13;
 using GetValue_t = HRESULT(WINAPI*)(void*, HSTRING, IInspectable**);
@@ -4044,11 +4046,111 @@ GetValue_t GetValue_Original;
 HRESULT WINAPI GetValue_Hook(void* self, HSTRING name, IInspectable** value) {
     PCWSTR n = WindowsGetStringRawBuffer(name, nullptr);
     std::wstring on;
-    if (value && (!wcscmp(n, L"IsInfoBarOpen") || !wcscmp(n, L"IsInfoBarApplicable")) && !(UserValue(L"enabled", &on) && on == L"0")) {
+    if (value && (!wcscmp(n, L"IsInfoBarOpen") || !wcscmp(n, L"IsInfoBarApplicable") || !wcscmp(n, L"IsAdditionalDescriptionApplicable")) && !(UserValue(L"enabled", &on) && on == L"0")) {
         *value = (IInspectable*)winrt::detach_abi(winrt::box_value(false));
         return S_OK;
     }
     return GetValue_Original(self, name, value);
+}
+
+// Newer pages have the same words written in them, whatever the options say, under
+// the box for hiding: that note is taken out of the page as it is laid out.
+struct Page {
+    winrt::weak_ref<FrameworkElement> root, note;
+    winrt::event_token token{};
+    bool looking = false;
+};
+Page g_page;  // of the thread of the Settings window
+winrt::Windows::UI::Core::CoreDispatcher g_pageThread{nullptr};
+
+FrameworkElement FindIn(DependencyObject const& at, bool (*is)(FrameworkElement const&), int depth) {
+    const int n = depth > 0 ? Media::VisualTreeHelper::GetChildrenCount(at) : 0;
+    for (int i = 0; i < n; i++) {
+        auto c = Media::VisualTreeHelper::GetChild(at, i);
+        auto e = c.try_as<FrameworkElement>();
+        if (e && is(e)) return e;
+        if (auto f = FindIn(c, is, depth - 1)) return f;
+    }
+    return nullptr;
+}
+bool IsHideBox(FrameworkElement const& e) {
+    const auto id = Automation::AutomationProperties::GetAutomationId(e);
+    return std::wstring_view(id).starts_with(L"SystemSettings_Taskbar_Autohide_");
+}
+bool IsNote(FrameworkElement const& e) {
+    return winrt::get_class_name(e) == L"Microsoft.UI.Xaml.Controls.InfoBar";
+}
+void LookForNote() try {
+    if (auto n = g_page.note.get(); n && n.IsLoaded()) return;
+    auto root = g_page.root.get();
+    auto box = root ? FindIn(root, IsHideBox, 80) : nullptr;
+    if (!box) return;
+    // (The first with this name is the whole row, with the box and the note.)
+    if (auto n = FindIn(box, IsNote, 20)) {
+        n.Visibility(Visibility::Collapsed);
+        g_page.note = n;
+        Log(L"Settings: note taken out");
+    }
+} catch (...) {
+    Log(L"Settings: %08X", (unsigned)winrt::to_hresult());
+}
+void WatchPage() {
+    std::wstring on;
+    if (UserValue(L"enabled", &on) && on == L"0") return;
+    static std::atomic<bool> once;
+    if (once.exchange(true)) return;
+    try {
+        g_pageThread = winrt::Windows::ApplicationModel::Core::CoreApplication::MainView().Dispatcher();
+        g_pageThread.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Normal, [] {
+            try {
+                auto root = Window::Current().Content().try_as<FrameworkElement>();
+                if (!root) once = false;  // (too early: at the next option)
+                if (!root || g_unloading) return;
+                g_page.root = root;
+                g_page.token = root.LayoutUpdated([](auto&&, auto&&) {
+                    // Once for all that changed together.
+                    if (std::exchange(g_page.looking, true)) return;
+                    g_pageThread.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::Low, [] {
+                        g_page.looking = false;
+                        if (!g_unloading) LookForNote();
+                    });
+                });
+                Log(L"Settings: watching the page");
+                LookForNote();
+            } catch (...) {
+                Log(L"Settings: no page, %08X", (unsigned)winrt::to_hresult());
+            }
+        });
+    } catch (...) {
+        Log(L"Settings: no thread, %08X", (unsigned)winrt::to_hresult());
+        once = false;
+    }
+}
+void LeavePage() {
+    if (!g_pageThread) return;
+    g_unloading = true;
+    HANDLE done = CreateEvent(nullptr, TRUE, FALSE, nullptr);
+    try {
+        g_pageThread.RunAsync(winrt::Windows::UI::Core::CoreDispatcherPriority::High, [done] {
+            try {
+                if (auto r = g_page.root.get(); r && g_page.token) r.LayoutUpdated(g_page.token);
+                if (auto n = g_page.note.get()) n.Visibility(Visibility::Visible);
+            } catch (...) {
+            }
+            g_page = {};
+            SetEvent(done);
+        });
+    } catch (...) {
+        SetEvent(done);
+    }
+    // A Settings window in the background is asleep: what it still has to call stays.
+    if (WaitForSingleObject(done, 2000) != WAIT_OBJECT_0) {
+        HMODULE self;
+        GetModuleHandleEx(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS | GET_MODULE_HANDLE_EX_FLAG_PIN, (PCWSTR)LeavePage, &self);
+    } else {
+        CloseHandle(done);
+    }
+    g_pageThread = nullptr;
 }
 
 using GetSetting_t = HRESULT(WINAPI*)(HSTRING, IUnknown**, HSTRING, void*);
@@ -4056,6 +4158,7 @@ GetSetting_t GetSetting_Original;
 HRESULT WINAPI GetSetting_Hook(HSTRING id, IUnknown** item, HSTRING a, void* b) {
     const HRESULT hr = GetSetting_Original(id, item, a, b);
     static std::atomic<bool> once;
+    WatchPage();
     if (SUCCEEDED(hr) && item && *item && !wcscmp(WindowsGetStringRawBuffer(id, nullptr), L"SystemSettings_DesktopTaskbar_ExpandableTaskbar")) {
         winrt::com_ptr<IUnknown> it;
         if (SUCCEEDED((*item)->QueryInterface(kSettingItem, it.put_void())) && !once.exchange(true)) {
@@ -4142,6 +4245,7 @@ void Wh_ModSettingsChanged() {
 
 void Wh_ModUninit() {
     if (g_guest) return;
+    LeavePage();
     SetEvent(g_watchStop);
     // The thread may be waiting for the taskbar, which is not blocked here.
     WaitForSingleObject(g_watchThread, INFINITE);
