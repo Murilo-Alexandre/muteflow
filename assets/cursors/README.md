@@ -18,3 +18,7 @@ Com Node, sharp e jszip instalados, execute `node build.cjs art.js gerados`. O g
 Coleção adicional com a arte fornecida pelo usuário. Preserve Marvel • Arsenal, Seixo Noturno e as preferências salvas. O ID é marvel-heroes. Use out/marvel-heroes.zip para 32 px e sizes/marvel-heroes/{tamanho}.zip para 14, 16, 20, 24, 48, 64, 96 e 128 px. Cada ZIP contém os 17 estados na raiz. O escudo gira em Wait e as esferas do Hulk pulsam em AppStarting. Use o efeito stars e o rastro do Vitra conforme as preferências do usuário.
 
 A autorização para distribuição de elementos de franquias não foi verificada. Mantenha este tema fora do instalador público enquanto essa questão estiver pendente. Valide a aplicação e a restauração no Windows antes de integrar. Para testes que assumam o mouse, apresente a duração estimada e aguarde confirmação explícita. Se o usuário adiar, prossiga com as demais tarefas. Inatividade não é autorização.
+
+### Atualização para quem já importou 19c76b8
+
+Na coleção marvel-heroes, substitua somente Arrow.cur e Hand.cur nos nove tamanhos e atualize os respectivos hotspots do catálogo e a prévia. A ponta do A inclinado e a ponta da alça do Mjölnir invertido ficam no canto superior esquerdo. Use as coordenadas gravadas em cada CUR antes de aplicar qualquer correção de transparência. Teste no Windows a passagem de ponteiro para link sem deslocar a mira. Os outros 15 estados continuam idênticos.
