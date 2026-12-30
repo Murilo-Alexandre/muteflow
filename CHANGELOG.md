@@ -1,6 +1,9 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.3.0
+- The hidden dock and the hidden island open by passing the mouse over their line or by clicking it, each as you choose.
+
 ## 3.2.0
 - The lines of the hidden dock and of the hidden island are yours: length (up to the open dock's or island's), thickness, roundness, color and opacity.
 - App: the light under the mouse covers the whole button; a ready look asks before changing everything, and can be undone on the first page.
