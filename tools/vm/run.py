@@ -20,7 +20,7 @@ HERE = pathlib.Path(__file__).resolve().parent; REPO = HERE.parent.parent
 # Microsoft's public keys to install each edition. They activate nothing.
 KEYS = {'Home': 'YTMG3-N6DKC-DKB77-7M9GH-8HVX7', 'Pro': 'VK7JG-NPHTM-C97JM-9MPGT-3V66T'}
 WIDTH, HEIGHT = 1600, 900
-p = argparse.ArgumentParser(); p.add_argument('scenario', choices=['install', 'clean', 'unused', 'mods', 'incomplete']); p.add_argument('--setup'); p.add_argument('--edition', choices=list(KEYS), default='Home'); p.add_argument('--iso'); p.add_argument('--base', required=True); p.add_argument('--memory', default='8G'); p.add_argument('--cpu', default='host'); p.add_argument('--port', type=int, default=8000); p.add_argument('--feed'); p.add_argument('--out', default='vm-out'); p.add_argument('--work', default='vm-work'); p.add_argument('--version')
+p = argparse.ArgumentParser(); p.add_argument('scenario', choices=['install', 'clean', 'unused', 'mods', 'incomplete']); p.add_argument('--setup'); p.add_argument('--edition', choices=list(KEYS), default='Home'); p.add_argument('--iso'); p.add_argument('--base', required=True); p.add_argument('--memory', default='8G'); p.add_argument('--cpu'); p.add_argument('--port', type=int, default=8000); p.add_argument('--feed'); p.add_argument('--out', default='vm-out'); p.add_argument('--work', default='vm-work'); p.add_argument('--version')
 A = p.parse_args(); OUT = pathlib.Path(A.out).resolve(); WORK = pathlib.Path(A.work).resolve()
 for d in (OUT, WORK, WORK / 'files'): d.mkdir(parents=True, exist_ok=True)
 T0 = time.monotonic(); bad = []
@@ -68,12 +68,14 @@ class Qmp:
             try: self.s = socket.socket(socket.AF_UNIX); self.s.connect(path); break
             except OSError: time.sleep(.1)
         self.f = self.s.makefile('rw'); self.f.readline(); self('qmp_capabilities')
+    resets = 0
     def __call__(self, name, **a):
         self.f.write(json.dumps({'execute': name, 'arguments': a}) + '\n'); self.f.flush()
         while True:
             r = json.loads(self.f.readline())
             if 'return' in r: return r['return']
             if 'error' in r: raise RuntimeError(r['error'])
+            if r.get('event') == 'RESET': self.resets += 1
     def keys(self, *k): self('send-key', keys=[{'type': 'qcode', 'data': x} for x in k])
     def click(self, x, y):
         self('input-send-event', events=[{'type': 'abs', 'data': {'axis': a, 'value': int(v * 32767 / m)}} for a, v, m in (('x', x, WIDTH), ('y', y, HEIGHT))]); time.sleep(.3)
@@ -82,11 +84,15 @@ def screen(name):
     try: vm('screendump', filename=str(OUT / f'{name}.png'), format='png')
     except Exception as e: say('screen:', e)
 
+# Windows refuses some of the servers' processors as they are (UNSUPPORTED_PROCESSOR, over and over): then, one that it knows.
+CPUS = ['host', *(['EPYC-v3,-svm', 'Skylake-Client-v3,-vmx'] if 'AuthenticAMD' in open('/proc/cpuinfo').read() else ['Skylake-Client-v3,-vmx', 'EPYC-v3,-svm']), 'Nehalem-v2']
+class Refused(Exception): pass
+
 def boot(first=False):
     global machine, vm
     tpm = WORK / 'tpm'; tpm.mkdir(exist_ok=True)
     subprocess.Popen(['swtpm', 'socket', '--tpm2', '--tpmstate', f'dir={tpm}', '--ctrl', f'type=unixio,path={WORK}/tpm.sock', '--terminate'])
-    cmd = ['qemu-system-x86_64', '-enable-kvm', '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on', '-cpu', A.cpu + ',hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time', '-smp', '4,cores=4', '-m', A.memory,
+    cmd = ['qemu-system-x86_64', '-enable-kvm', '-machine', 'q35,smm=on', '-global', 'driver=cfi.pflash01,property=secure,value=on', '-cpu', (A.cpu or (BASE / 'cpu').read_text()) + ',hv_relaxed,hv_vapic,hv_spinlocks=0x1fff,hv_time', '-smp', '4,cores=4', '-m', A.memory,
            '-drive', 'if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.ms.fd', '-drive', f'if=pflash,format=raw,unit=1,file={WORK}/vars.fd',
            '-chardev', f'socket,id=tpm,path={WORK}/tpm.sock', '-tpmdev', 'emulator,id=tpm0,chardev=tpm', '-device', 'tpm-crb,tpmdev=tpm0',
            '-drive', f'file={WORK}/disk.qcow2,if=none,id=d,cache=unsafe,discard=unmap', '-device', 'ide-hd,drive=d,bus=ide.0,bootindex=0',
@@ -105,6 +111,7 @@ def arrived(n, wait, tag):
             last = time.monotonic(); used = sum(b['stats']['wr_bytes'] + b['stats']['rd_bytes'] for b in vm('query-blockstats')); n_shot += 1
             if used - before > 8e6: moved = time.monotonic()
             before = used
+            if tag == 'installing' and vm.resets > 5 and time.monotonic() - t0 < 300: screen(f'{tag}-refused'); raise Refused()
             if n_shot % 4 == 1: say(f'    {tag}: {used / 1e9:.1f} GB read and written, {hello}'); screen(f'{tag}-{int(time.monotonic() - t0):04}')
             if time.monotonic() - moved > 300: screen(f'{tag}-stopped'); raise SystemExit(f'{tag}: Windows stopped getting anywhere; the picture shows where')
         time.sleep(1)
@@ -114,8 +121,14 @@ def install_windows():
     (WORK / 'answers').mkdir(exist_ok=True); (WORK / 'answers' / 'autounattend.xml').write_text((HERE / 'autounattend.xml').read_text(encoding='utf-8').replace('PRODUCT-KEY', KEYS[A.edition]).replace(':8000', f':{A.port}'), encoding='utf-8')
     subprocess.run(['genisoimage', '-quiet', '-J', '-r', '-o', WORK / 'answers.iso', WORK / 'answers'], check=True)
     shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.ms.fd', WORK / 'vars.fd'); subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', WORK / 'disk.qcow2', '64G'], check=True)
-    say(f'Installing Windows 11 {A.edition}'); boot(True)
-    arrived(1, 2100, 'installing'); say('Windows is installed'); time.sleep(40)
+    BASE.mkdir(parents=True, exist_ok=True); say(next((l.partition(':')[2].strip() for l in open('/proc/cpuinfo') if l.startswith('model name')), ''))
+    for cpu in [A.cpu] if A.cpu else CPUS:
+        (BASE / 'cpu').write_text(cpu); say(f'Installing Windows 11 {A.edition}, on {cpu}'); boot(True)
+        try: arrived(1, 2100, 'installing'); break
+        except Refused:
+            say('Windows refuses this processor'); machine.kill(); machine.wait(); time.sleep(2)
+            shutil.copy('/usr/share/OVMF/OVMF_VARS_4M.ms.fd', WORK / 'vars.fd'); subprocess.run(['qemu-img', 'create', '-q', '-f', 'qcow2', WORK / 'disk.qcow2', '64G'], check=True)
+    else: raise SystemExit('Windows refuses every processor'); say('Windows is installed'); time.sleep(40)
 
 def restart():
     n = hello['person'] + 1; start('shutdown.exe /r /t 1', 'admin'); arrived(n, 600, 'restarting'); time.sleep(5)
@@ -205,7 +218,7 @@ try:
             names = [f.name for f in pathlib.Path(A.feed).iterdir() if f.suffix in ('.zip', '.json', '.sig')]
             for n in names: put(pathlib.Path(A.feed) / n)
             say('-- the update, as the scheduled task puts it in'); run(fetch(*names) + "Copy-Item C:\\test\\*.zip, C:\\test\\*.json, C:\\test\\*.sig C:\\ProgramData\\Vitra\\inbox; Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Update")
-        else: say('-- the scheduled task finds the update on GitHub, waits until nobody is using the computer, and installs it'); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check")
+        else: say('-- the scheduled task finds the update on GitHub, waits until nobody is using the computer, and installs it'); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check", 'admin') # (only the scheduler and an administrator may)
         while time.monotonic() - t < 900:
             time.sleep(10); text = run("(Get-ItemProperty HKLM:\\SOFTWARE\\Vitra).Version; Test-Path 'C:\\Program Files\\Vitra\\data\\journal.json'")[1].split()
             if text == [A.version, 'False']: break
@@ -224,9 +237,9 @@ try:
         code, text = run(fetch('window-test.ps1') + "$d = \"C:\\Program Files\\Vitra\\versions\\$((Get-Content 'C:\\Program Files\\Vitra\\current.txt').Trim())\\Vitra.dll\"; Get-Process powershell | Where-Object MainWindowTitle -eq 'Vitra' | ForEach-Object { $_.CloseMainWindow() | Out-Null }; & powershell.exe -NoProfile -ExecutionPolicy Bypass -File C:\\test\\window-test.ps1 -Dll $d -Shots C:\\test\\shots; $code = $LASTEXITCODE; $TAG = 'center'" + SEND, wait=300)
         print(text); check('the center\'s window behaves as any other', code == 0, str(code))
         say('-- something breaks it: it puts itself right'); run("$k = 'HKLM:\\SOFTWARE\\Windhawk\\Engine\\Mods\\local@vitra-dock'; $n = (Get-ItemProperty $k).LibraryFileName; Set-ItemProperty $k Disabled 1; Start-Sleep 5; Remove-Item \"C:\\ProgramData\\Windhawk\\Engine\\Mods\\64\\$n\" -Force; Set-ItemProperty $k Disabled 0; Start-Sleep 5", 'admin')
-        text = run(LOADED)[1]; check('the dock is broken', 'loaded: 3' in text, text); run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check"); t = time.monotonic()
+        text = run(LOADED)[1]; check('the dock is broken', 'loaded: 3' in text, text); code, said = run("Start-ScheduledTask -TaskPath '\\Vitra\\' -TaskName Check", 'admin'); check('the look for what is wrong starts', not said.strip(), said); t = time.monotonic()
         while time.monotonic() - t < 200 and 'loaded: 4' not in text: time.sleep(5); text = run(LOADED)[1]
-        check(f'repaired in {int(time.monotonic() - t)} s', 'loaded: 4' in text, text)
+        check(f'repaired in {int(time.monotonic() - t)} s', 'loaded: 4' in text, text + run("Get-Content 'C:\\Program Files\\Vitra\\data\\setup.log', \"$env:LOCALAPPDATA\\MuteFlow\\MuteFlow.log\" -Tail 25 -ErrorAction SilentlyContinue", 'admin')[1])
     say('-- Windows restarts'); restart(); time.sleep(30); working('restarted', quick=True)
     if A.scenario == 'mods': text = run(OTHER_OK, 'admin')[1]; check('the other mod too', 'other: True' in text, text)
 finally:
