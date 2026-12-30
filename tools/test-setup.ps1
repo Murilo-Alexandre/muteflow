@@ -18,7 +18,7 @@ function Dll($id) { Val "$wh\$id" 'LibraryFileName' }
 function Logs { foreach ($f in "$root\data\setup.log", "$env:LOCALAPPDATA\MuteFlow\MuteFlow.log") { if (Test-Path $f) { "--- $f"; Get-Content $f -Tail 25 } } }
 function Feed($v) { New-Item 'HKLM:\SOFTWARE\Vitra' -Force:$false -ErrorAction SilentlyContinue | Out-Null; Set-ItemProperty 'HKLM:\SOFTWARE\Vitra' TestFeed "file:///$($v.Replace('\', '/'))/" }
 function Whole($v) {
-    Check "version $v in use" ((Version) -eq $v -and (Get-Content "$root\current.txt") -like "$v-*" -and @(Get-ChildItem "$root\versions").Count -eq 1)
+    Check "version $v in use" ((Version) -eq $v -and (Get-Content "$root\current.txt") -like "$v-*" -and @(Get-ChildItem "$root\versions").Count -le 2) # (the one from before stays until the next)
     Check 'the four mods are in Windhawk, with their files' (-not ($ids | Where-Object { -not (Dll $_) -or -not (Test-Path "$files\64\$(Dll $_)") }))
     Check 'nothing left half done' (-not (Test-Path "$root\data\journal.json") -and -not (Test-Path "$root\data\work"))
 }

@@ -189,7 +189,8 @@ namespace Vitra.Setup
             File.Delete(Where.JournalFile);
             using (var m = Windhawk.Machine()) using (var k = m.CreateSubKey(Where.Key)) k.DeleteValue("FailedVersion", false);
             Mods.CleanAll();
-            foreach (var d in Directory.GetDirectories(Where.Versions)) if (Path.GetFileName(d) != name) Files.Drop(d);
+            // The version from before stays until the next one: its window may still be open, and it reads its files.
+            foreach (var d in Directory.GetDirectories(Where.Versions)) if (Path.GetFileName(d) != name && Path.GetFileName(d) != before) Files.Drop(d);
             foreach (var d in new[] { "work", "previous" }) Files.Drop(Path.Combine(Where.Data, d));
             Progress.Say(100, "Vitra " + p.Manifest.Version + " is ready", "O Vitra " + p.Manifest.Version + " está pronto", "done");
         }

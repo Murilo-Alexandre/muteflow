@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.1.0
+// @version         1.2.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe
@@ -57981,6 +57981,21 @@ struct VitraGlassLook {
 VitraGlassLook g_vitraGlass;
 bool g_vitraEnabled = true;
 
+// The minimized line as chosen in Vitra (how long, 0 to 100, see
+// Island::LineLength; px at 100% scaling; how round its ends are, 0 to 1; its
+// color as 0xRRGGBB, or -1 for the island's gray).
+struct VitraLineLook {
+    float length = 10, thickness = kLineHeight, corners = 1;
+    int color = -1;
+};
+VitraLineLook g_vitraLine;
+float LineThickness(float hover) {
+    return g_vitraLine.thickness + kLineHoverGrowth * hover;
+}
+// A color of the user's is that color alone: solid, with no bright edge.
+float LineInk() { return g_vitraLine.color < 0 ? 0.74f : 1.0f; }
+float LineRim() { return g_vitraLine.color < 0 ? 0.3f : 0.0f; }
+
 // The tint over the glass as chosen (lighter when translucent).
 float GlassTint(float tint) {
     return g_settings.islandGlassTranslucent ? tint * kGlassTranslucentTint
@@ -60076,6 +60091,9 @@ void DrawViceNeon(ID2D1RenderTarget* target,
 // alike, going to a light tint of the Vice theme's neon (its middle color,
 // as easy to see) as it shows.
 D2D1_COLOR_F MinimizedLineColor(float alpha) {
+    if (g_vitraLine.color >= 0) {
+        return D2D1::ColorF((UINT32)g_vitraLine.color, alpha);
+    }
     const float vice = ViceAmount();
     const float* middle = g_theme.neon[1];
     auto part = [&](int i) {
@@ -118587,8 +118605,26 @@ class Island final : public DropTarget::Receiver {
     float m_zoneLength = 0;
     // The strip along that edge that brings the minimized line back
     // (islandActivationWidth), at `scale`.
+    // How long the line is, in pixels: a small one at 10, and up to all of
+    // the open pill (or bar).
+    float LineLength(float hover, float scale) const {
+        const float bar = m_vertical ? m_pill.bottom - m_pill.top
+                                     : m_pill.right - m_pill.left;
+        const float open = m_bar || m_zoneLength <= 0 ? bar : m_zoneLength;
+        const float full = open > 0 ? open : kLineWidth * scale;
+        const float small = kLineWidth * scale, p = g_vitraLine.length;
+        const float length = p <= 10 ? (24 + (kLineWidth - 24) * p / 10) * scale
+                                     : small + (full - small) * (p - 10) / 90;
+        return std::min(
+            full, std::min(full, length) *
+                      (1 + (kLineHoverWidth / kLineWidth - 1) * hover));
+    }
     float ActivationLength(float scale) const {
-        const float zone = std::round(g_settings.islandActivationWidth * scale);
+        float zone = std::round(g_settings.islandActivationWidth * scale);
+        // (A line made longer than that: all of it.)
+        if (g_vitraLine.length > 10) {
+            zone = std::max(zone, std::ceil(LineLength(1, scale)));
+        }
         return g_settings.islandZoneAsPill ? std::max(zone, m_zoneLength)
                                            : zone;
     }
@@ -119431,7 +119467,7 @@ class Island final : public DropTarget::Receiver {
     // takes the press, so the line can be taken from there.
     bool m_edgeHold = false;
     bool OnEdge(int y) const {
-        const float strip = (kLineHeight + kLineHoverGrowth) * m_scale;
+        const float strip = LineThickness(1) * m_scale;
         return AtBottom() ? y >= m_size.cy - strip : y < strip;
     }
     void DragTo(POINT cursor);
@@ -119444,7 +119480,7 @@ class Island final : public DropTarget::Receiver {
     // The first and the last place of the line's middle.
     std::pair<float, float> LineSpan() const {
         const RECT insets = TaskbarInsets();
-        const float half = std::round(kLineHoverWidth * m_scale / 2);
+        const float half = std::round(LineLength(1, m_scale) / 2);
         const float from = (float)(m_monitor.left + insets.left) + half;
         return {from, std::max(from + 1, (float)(m_monitor.right -
                                                  insets.right) -
@@ -164008,7 +164044,7 @@ float Island::BarShapeBottom() const {
     const float barLine = (float)std::clamp(m_barLine, 0.0, 1.0);
     if (barLine > 0) {
         const float thin =
-            EdgeLineRect(kLineWidth * m_scale, kLineHeight * m_scale).bottom;
+            EdgeLineRect(LineLength(0, m_scale), LineThickness(0) * m_scale).bottom;
         bottom += (thin - bottom) * barLine;
     }
     return bottom;
@@ -164795,7 +164831,7 @@ float Island::LineMiddle(float width) const {
     const float middle = (m_pill.left + m_pill.right) / 2;
     const float room = std::round(kLineCornerRoom * m_scale);
     const float toCorner =
-        std::max(room + std::round(kLineHoverWidth * m_scale) / 2,
+        std::max(room + std::round(LineLength(1, m_scale)) / 2,
                  room + width / 2);
     if (m_notch == 0) {
         return std::min(middle, m_pill.left + toCorner);
@@ -164808,7 +164844,7 @@ float Island::LineMiddle(float width) const {
     }
     const float free =
         std::max(0.0f, (m_pill.right - m_pill.left -
-                        std::max(width, std::round(kLineHoverWidth * m_scale))) /
+                        std::max(width, std::round(LineLength(1, m_scale)))) /
                            2);
     return middle + std::clamp(m_lineShift, -free, free);
 }
@@ -165601,7 +165637,7 @@ void Island::FillEdgeStrip(ID2D1RenderTarget* target,
     const float extra = MonitorFromPoint(across, MONITOR_DEFAULTTONULL) ? 8 : 0;
     brush->SetColor(D2D1::ColorF(0, 0, 0, 1.0f / 255));
     target->FillRectangle(
-        EdgeLineRect(length, (kLineHeight + kLineHoverGrowth + extra) * scale),
+        EdgeLineRect(length, (LineThickness(1) + extra) * scale),
         brush);
 }
 
@@ -166016,9 +166052,7 @@ void Island::Render(bool force) {
             }
             if (barLine > 0.001f) {
                 const D2D1_RECT_F thin = EdgeLineRect(
-                    (kLineWidth + (kLineHoverWidth - kLineWidth) * hover) *
-                        scale,
-                    (kLineHeight + kLineHoverGrowth * hover) * scale);
+                    LineLength(hover, scale), LineThickness(hover) * scale);
                 rect = RectToward(rect, thin, barLine);
             }
             // A text bubble: it grows out of them (see EdgeTextWanted).
@@ -166031,7 +166065,7 @@ void Island::Render(bool force) {
             const float gray = std::clamp(barLine, 0.0f, 1.0f);
             const float radius =
                 std::min(rect.bottom - rect.top, rect.right - rect.left) / 2 *
-                std::max(k, 0.0f);
+                std::max(k, 0.0f) * (1 - gray * (1 - g_vitraLine.corners));
             // (A see-through or frosted bar: its pill colored as it closes.)
             D2D1_COLOR_F fill = Bg(1);
             if (clear || (g_settings.islandFrosted && g_transparencyEffects)) {
@@ -166053,10 +166087,10 @@ void Island::Render(bool force) {
             // alike, as see-through as chosen (islandLineOpacity); over the
             // Liquid Glass only it has a color.
             if (gray > 0) {
-                const D2D1_COLOR_F lineColor = MinimizedLineColor(0.74f);
+                const D2D1_COLOR_F lineColor = MinimizedLineColor(LineInk());
                 fill = overLiquid
                            ? MinimizedLineColor(
-                                 std::max(0.74f * gray, 1.0f / 255))
+                                 std::max(LineInk() * gray, 1.0f / 255))
                            : D2D1_COLOR_F{
                                  fill.r + (lineColor.r - fill.r) * gray,
                                  fill.g + (lineColor.g - fill.g) * gray,
@@ -166071,7 +166105,7 @@ void Island::Render(bool force) {
             const float edge =
                 (overLiquid ? 0.0f
                             : 0.10f * EdgeAmount() * std::max(k, 0.0f)) +
-                0.3f * gray;
+                LineRim() * gray;
             if (edge > 0) {
                 brush->SetColor(Fg(edge));
                 DrawInsetEdge(target, rect, radius, brush.get());
@@ -166217,8 +166251,7 @@ void Island::Render(bool force) {
             FillEdgeStrip(target, brush.get(), ActivationLength(scale), scale);
         }
         const D2D1_RECT_F line = EdgeLineRect(
-            (kLineWidth + (kLineHoverWidth - kLineWidth) * hover) * scale,
-            (kLineHeight + kLineHoverGrowth * hover) * scale);
+            LineLength(hover, scale), LineThickness(hover) * scale);
         D2D1_RECT_F rect = RectToward(line, m_pill, e);
         float lineMix = 1 - std::clamp(e * 2.5f, 0.0f, 1.0f);
         // Only the clock when hidden: the line becomes a small pill with the
@@ -166304,10 +166337,12 @@ void Island::Render(bool force) {
         // (Corners chosen less round: the pill's, not its line's.)
         const float shapeRadius =
             m_notch >= 0
-                ? std::min(pillRadius, NotchCurve())
+                ? std::min(pillRadius, NotchCurve()) *
+                      (1 - lineMix * (1 - g_vitraLine.corners))
                 : pillRadius *
                       (g_settings.islandPillCorners +
-                       (100 - g_settings.islandPillCorners) * lineMix) /
+                       (100 * g_vitraLine.corners -
+                        g_settings.islandPillCorners) * lineMix) /
                       100;
         const float bannerRadius = BannerRadius();
         const float radius = std::min(
@@ -166324,10 +166359,10 @@ void Island::Render(bool force) {
         const auto lineInk = [&](float a) {
             return centered ? Accent(a) : MinimizedLineColor(a);
         };
-        const D2D1_COLOR_F lineColor = lineInk(0.74f);
+        const D2D1_COLOR_F lineColor = lineInk(LineInk());
         brush->SetColor(
             overLiquid
-                ? lineInk(std::max(0.74f * lineMix, 1.0f / 255))
+                ? lineInk(std::max(LineInk() * lineMix, 1.0f / 255))
                 : D2D1_COLOR_F{
                       background.r + (lineColor.r - background.r) * lineMix,
                       background.g + (lineColor.g - background.g) * lineMix,
@@ -166387,7 +166422,7 @@ void Island::Render(bool force) {
         brush->SetOpacity((1 - lineMix * (1 - lineOpacity)) * (1 - petClear));
         // (Over the Liquid Glass, its own bright edge; only the line's.)
         const float edge =
-            (overLiquid ? 0.0f : 0.10f * EdgeAmount()) + 0.3f * lineMix;
+            (overLiquid ? 0.0f : 0.10f * EdgeAmount()) + LineRim() * lineMix;
         if (notchFill && notchLine) {
             target->FillGeometry(notchFill, brush.get());
             brush->SetColor(Fg(edge));
@@ -181602,7 +181637,8 @@ FARPROC GetComBaseProc(PCSTR name) {
 
 ////////////////////////////////////////////////////////////////////////////////
 // Shared with the Vitra app: HKCU\Software\Vitra\Island, one text value per
-// option. "glass.*" are the adjustments above, "enabled" turns the island off,
+// option. "glass.*" and "line.*" are the adjustments above, "enabled" turns
+// the island off,
 // and the others are the island's own options by the name they're kept with.
 // Changed there, the island takes them at once; changed in the island, they're
 // written there.
@@ -181627,6 +181663,7 @@ bool VitraRead(HKEY key, bool* restart) {
     for (const auto& [name, amount] : amounts) {
         *amount = Wh_GetIntSetting(L"vitraGlass.%s", name) / 100.0f;
     }
+    VitraLineLook line;
     bool enabled = true, changed = false, way = false, parts = false;
     for (DWORD i = 0;; i++) {
         WCHAR name[128], text[64];
@@ -181642,6 +181679,20 @@ bool VitraRead(HKEY key, bool* restart) {
         const int value = _wtoi(text);
         if (wcscmp(name, L"enabled") == 0) {
             enabled = value != 0;
+        } else if (wcscmp(name, L"line.length") == 0) {
+            line.length = (float)std::clamp(value, 0, 100);
+        } else if (wcscmp(name, L"line.thickness") == 0) {
+            line.thickness = (float)std::clamp(value, 2, 20);
+        } else if (wcscmp(name, L"line.corners") == 0) {
+            line.corners = std::clamp(value, 0, 100) / 100.0f;
+        } else if (wcscmp(name, L"line.color") == 0) {
+            const PCWSTR digits = text[0] == L'#' ? text + 1 : text;
+            const size_t count = wcslen(digits);
+            PWSTR end = nullptr;
+            const unsigned long color = wcstoul(digits, &end, 16);
+            line.color = (count == 6 || count == 8) && !*end
+                             ? (int)(color & 0xFFFFFF)
+                             : -1;
         } else if (wcsncmp(name, L"glass.", 6) == 0) {
             for (const auto& [amountName, amount] : amounts) {
                 if (wcscmp(name + 6, amountName) == 0) {
@@ -181689,6 +181740,10 @@ bool VitraRead(HKEY key, bool* restart) {
     if (memcmp(&look, &g_vitraGlass, sizeof(look)) != 0) {
         g_vitraGlass = look;
         g_glassGeneration++;
+        changed = true;
+    }
+    if (memcmp(&line, &g_vitraLine, sizeof(line)) != 0) {
+        g_vitraLine = line;
         changed = true;
     }
     if (enabled != g_vitraEnabled) {

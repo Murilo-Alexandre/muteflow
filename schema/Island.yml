@@ -76,6 +76,34 @@
     $description:pt-BR: "De 0 a 300"
   $name: "Glass"
   $name:pt-BR: "Vidro"
+- Line:
+  - line.length: 10
+    $name: "Length (%)"
+    $name:pt-BR: "Comprimento (%)"
+    $range: 0 100 1
+    $description: "0: a dot; 100: as long as the open island"
+    $description:pt-BR: "0: um pontinho; 100: o tamanho da ilha aberta"
+  - line.thickness: 5
+    $name: "Thickness (px)"
+    $name:pt-BR: "Grossura (px)"
+    $range: 2 20 1
+  - line.corners: 100
+    $name: "Roundness (%)"
+    $name:pt-BR: "Arredondamento (%)"
+    $range: 0 100 1
+    $description: "0: square corners; 100: round ends"
+    $description:pt-BR: "0: cantos retos; 100: pontas redondas"
+  - line.color: ""
+    $name: "Color"
+    $name:pt-BR: "Cor"
+    $description: "Hexadecimal, such as 2F6BFF. Empty: a light gray, seen over dark and light"
+    $description:pt-BR: "Hexadecimal, como 2F6BFF. Vazio: um cinza claro, visível sobre o escuro e o claro"
+  - islandLineOpacity: 100
+    $name: "Opacity (%)"
+    $name:pt-BR: "Opacidade (%)"
+    $range: 0 100 1
+  $name: "Line of the hidden island"
+  $name:pt-BR: "Listra da ilha oculta"
 - Style:
   - islandBar: 0
     $name: "Style"
@@ -176,10 +204,6 @@
     $name: "Hide after"
     $name:pt-BR: "Esconder depois de"
     $range: 2 50 1
-  - islandLineOpacity: 100
-    $name: "Line opacity"
-    $name:pt-BR: "Opacidade da linha"
-    $range: 0 100 10
   - islandLineFade: 0
     $name: "Fade the line after"
     $name:pt-BR: "Apagar a linha depois de"

@@ -621,6 +621,7 @@ namespace Vitra
             if (Setup.Updates.IsNew(Setup.Updates.Known())) { var up = Card(Line(string.Format(Lang.T("Vitra {0} is available", "O Vitra {0} está disponível"), Setup.Updates.Known().Version), null, Push(Lang.T("See", "Ver"), () => Go("updates")))); sp.Children.Add(up); }
             sp.Children.Insert(0, Head(Lang.T("Your Windows, as you like it", "Seu Windows, do seu jeito"), Lang.T("Each part works by itself. Turn on only what you want; everything applies at once.", "Cada parte funciona sozinha. Ligue só o que quiser; tudo vale na hora.")));
             if (Setup.Health.Text != "" || mending != null) sp.Children.Add(HealthCard());
+            if (applied != null && Store.CanUndo) sp.Children.Add(Card(Line(string.Format(Lang.T("“{0}” is in use", "“{0}” está em uso"), applied), Lang.T("Your look from before was kept.", "O seu visual de antes ficou guardado."), Push(Lang.T("Undo", "Desfazer"), () => { applied = null; Store.Undo(host); Go(current); }, true))));
             foreach (var one in Store.Modules)
             {
                 var m = one;
@@ -658,6 +659,8 @@ namespace Vitra
             var card = Card(g); card.BorderBrush = Theme.Brush("#66FFB454"); card.BorderThickness = new Thickness(1); return card;
         }
 
+        string applied; // the ready look chosen now, to undo it from the first page
+
         UIElement PresetCards()
         {
             var wrap = new WrapPanel();
@@ -669,7 +672,7 @@ namespace Vitra
                 box.Children.Add(Ui.Text(p.Name.ToString(), 13.5, Ink, FontWeights.SemiBold));
                 var h = Ui.Text(p.Hint.ToString(), 11.5, Soft, FontWeights.Normal); h.TextWrapping = TextWrapping.Wrap; h.Height = 46; h.Margin = new Thickness(0, 2, 0, 0);
                 box.Children.Add(h);
-                var b = Ui.Button(box, Theme.Brush("#10FFFFFF"), Theme.Brush("#1CFFFFFF"), () => { Store.Apply(p, host); Tell(string.Format(Lang.T("“{0}” applied. To go back: Presets and profiles, Undo.", "“{0}” aplicado. Para voltar: Presets e perfis, Desfazer."), p.Name)); Go(current); }, new CornerRadius(14));
+                var b = Ui.Button(box, Theme.Brush("#10FFFFFF"), Theme.Brush("#1CFFFFFF"), () => { if (!Message(string.Format(Lang.T("Change the look of everything to “{0}”? It changes the dock, the island, the windows, the glass and the cursors. The look you have now is kept: “Undo” brings it back.", "Trocar todo o visual para “{0}”? Isso muda a dock, a ilha, as janelas, o vidro e os cursores. O visual de agora fica guardado: “Desfazer” traz ele de volta."), p.Name), true)) return; Store.Apply(p, host); applied = p.Name.ToString(); Go(current); }, new CornerRadius(14));
                 b.Padding = new Thickness(11); b.Margin = new Thickness(0, 0, 10, 10);
                 wrap.Children.Add(b);
             }
