@@ -51,6 +51,7 @@ Switches, options, ready looks and profiles, in eleven languages. Changes apply 
 | **Window animations** | Opening, closing, minimizing, restoring, maximizing and switching |
 | **Start menu** | Ready themes, such as Rosé Pine and liquid glass, and its color, glass, corners and border |
 | **Notification center** | The same for the notifications, the calendar and the quick settings |
+| **Screen capture** | Windows' own Snipping Tool with printing, image search and, while it records, drawing, focus, zoom, laser and hidden regions, from a panel that never shows in the video |
 | **Window material** | Blur, acrylic, Mica or a tint, with rules for each app |
 | **Cursors** | Collections, click effects and trails |
 | **MuteFlow** | A floating button that turns audio outputs on and off |

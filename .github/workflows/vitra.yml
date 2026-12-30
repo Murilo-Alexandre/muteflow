@@ -78,6 +78,7 @@ jobs:
           - { mod: vitra-dock, bits: 64 }
           - { mod: vitra-start, bits: 64 }
           - { mod: vitra-center, bits: 64 }
+          - { mod: vitra-capture, bits: 64 }
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       # The same code with the same compiler gives the same mod: it isn't built again.

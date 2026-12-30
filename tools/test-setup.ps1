@@ -5,7 +5,7 @@ param([switch]$Disposable, [ValidateSet('clean', 'over', 'old', 'beta')][string]
 $ErrorActionPreference = 'Stop'
 if (-not $Disposable -or -not ($env:CI -or (Get-CimInstance Win32_ComputerSystem).Model -match 'Virtual')) { throw 'Only in a disposable Windows, with -Disposable.' }
 $repo = Split-Path $PSScriptRoot; $t = "$repo\build\setup-test"; New-Item -ItemType Directory -Force $t | Out-Null
-$root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass', 'start', 'center' | ForEach-Object { "local@vitra-$_" }
+$root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass', 'start', 'center', 'capture' | ForEach-Object { "local@vitra-$_" }
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $files = "$env:ProgramData\Windhawk\Engine\Mods"
 $script:bad = 0
 function Check($what, $ok) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what"; Logs } }

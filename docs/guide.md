@@ -33,6 +33,14 @@ There are 49 collections. 41 are drawn by the app's own code at each size and sc
 - The order, the visibility and the behavior of each item on the pill are in the island's options.
 - Right click on an item, on the pill or in the control center, opens its page in Windows' Settings: Wi-Fi, Ethernet, mobile hotspot, Bluetooth, sound, display, battery, notifications, clock and accessibility.
 
+## Screen capture
+Vitra adds to Windows' own Snipping Tool; its shortcuts, toolbar and files stay as they are.
+- **Print**: `Win+Shift+S`, select, and choose the printer icon. What you drew on it is printed too.
+- **Search with the image**: the visual search button opens Google Lens or Bing in your browser. The image is only sent when you click it.
+- **Draw while recording**: in video mode, turn the *Quick markup* button on before starting. The panel comes with the recording: pens, arrows, shapes, texts, numbered steps, focus, zoom, laser and hidden regions. You see the panel; the video doesn't. The arrow button goes back to using the computer, and so does `Alt+Shift+D`.
+- **From the island**: *Add controls* has *Screenshot* and *Screen recording*. While it records, the island shows the time, and has pause, finish, microphone and the drawing panel.
+- For passwords and documents, hide the region with the solid color. Blur and pixels make it unreadable, but keep a trace of its shapes. Cover it before it appears: what was recorded before stays.
+
 ## Player
 Play, pause, skip, seek and volume work with any app that tells Windows what it plays, browsers included, without an account.
 

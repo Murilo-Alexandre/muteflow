@@ -51,6 +51,7 @@ Chaves, opções, visuais prontos e perfis, em onze idiomas. As mudanças valem 
 | **Animações de janelas** | Abrir, fechar, minimizar, restaurar, maximizar e alternar |
 | **Menu Iniciar** | Temas prontos, como Rosé Pine e vidro líquido, e a cor, o vidro, os cantos e a borda |
 | **Central de notificações** | O mesmo para as notificações, o calendário e os ajustes rápidos |
+| **Captura de tela** | A própria Ferramenta de Captura do Windows com impressão, pesquisa por imagem e, durante a gravação, anotações, foco, zoom, laser e regiões ocultas, em um painel que nunca aparece no vídeo |
 | **Material das janelas** | Desfoque, acrílico, Mica ou cor, com regras por aplicativo |
 | **Cursores** | Coleções, efeitos de clique e rastros |
 | **MuteFlow** | Botão flutuante que liga e desliga saídas de áudio |

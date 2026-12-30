@@ -207,7 +207,7 @@ namespace Vitra.Capture
             switch (n)
             {
                 case "Use": return Lang.T("Use the computer", "Usar o computador"); case "Select": return Lang.T("Select and move", "Selecionar e mover"); case "Pen": return Lang.T("Pen", "Caneta"); case "Pencil": return Lang.T("Pencil", "Lápis"); case "Marker": return Lang.T("Highlighter", "Marca-texto"); case "Line": return Lang.T("Line", "Linha"); case "Arrow": return Lang.T("Arrow", "Seta");
-                case "Rect": return Lang.T("Rectangle", "Retângulo"); case "Square": return Lang.T("Square", "Quadrado"); case "Ellipse": return Lang.T("Ellipse", "Elipse"); case "Circle": return Lang.T("Circle", "Círculo"); case "Text": return Lang.T("Text", "Texto"); case "Step": return Lang.T("Numbered step", "Passo numerado"); case "Eraser": return Lang.T("Eraser", "Borracha"); case "Focus": return Lang.T("Focus", "Foco"); case "Cover": return Lang.T("Hide a region", "Ocultar uma região"); default: return Lang.T("Color picker", "Conta-gotas");
+                case "Rect": return Lang.T("Rectangle", "Retângulo"); case "Square": return Lang.T("Perfect square", "Quadrado"); case "Ellipse": return Lang.T("Ellipse", "Elipse"); case "Circle": return Lang.T("Perfect circle", "Círculo"); case "Text": return Lang.T("Text", "Texto"); case "Step": return Lang.T("Numbered step", "Passo numerado"); case "Eraser": return Lang.T("Eraser", "Borracha"); case "Focus": return Lang.T("Focus", "Foco"); case "Cover": return Lang.T("Hide a region", "Ocultar uma região"); default: return Lang.T("Color picker", "Conta-gotas");
             }
         }
 

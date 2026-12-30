@@ -1,6 +1,12 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.6.0
+- Screen capture, a new part: it adds to Windows' own Snipping Tool, whose shortcuts and files stay the same.
+- Images: print from the selection's toolbar, with what was drawn on it, and search with the image in Google Lens or Bing.
+- Recordings: the Quick markup button works for videos too. It brings a floating panel, seen only by who records, with pens, highlighter, lines, arrows, shapes, texts, numbered steps, eraser, selection, undo, color picker, focus, zoom, laser and hidden regions. Clicks and shortcuts can show in the video.
+- Island: the recording's time, with pause, finish, microphone and the drawing panel, and a notice when the video is ready. The island can stay out of the video. A new quick control starts a recording.
+
 ## 3.5.0
 - The app is organized by what each thing is: taskbar, dynamic island, Start menu, Notification center, window animations, window material, cursors. Styles are chosen by moving pictures, and only the settings of the chosen one show. Shape, material, colors, icons and animation combine freely.
 - Start menu and Notification center: two new parts, with ready themes (Rosé Pine, liquid glass and dozens more) and their color, transparency, blur, corners and border as you like.
