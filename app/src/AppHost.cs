@@ -26,7 +26,9 @@ namespace MuteFlow
             Config = config;
             Audio = audio;
             reconcile = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) };
-            reconcile.Tick += delegate { Audio.Refresh(); };
+            // Windows tells of every change; this is only for one that it didn't. Where reading them is slow, seldom.
+            int turn = 0; bool slow = false;
+            reconcile.Tick += delegate { if (slow && ++turn % 12 != 0) return; var clock = System.Diagnostics.Stopwatch.StartNew(); Audio.Refresh(); slow = clock.ElapsedMilliseconds > 40; };
         }
 
         public IEnumerable<WidgetWindow> Widgets { get { return widgets; } }

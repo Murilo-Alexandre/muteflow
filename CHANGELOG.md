@@ -1,6 +1,11 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.4.0
+- The app in eleven languages: Brazilian and European Portuguese, English, Spanish, Simplified Chinese, French, German, Italian, Japanese, Korean and Russian. The button shows the language in use, with its flag, and opens the list of them.
+- The app answers at once after a click: it no longer waits for Explorer and for every open window when one of Windows' own settings is changed, and the cursors' page opens without holding the window.
+- On computers that draw by the processor, or slowly, the app's transitions are skipped. When the window takes long to answer, the log says where.
+
 ## 3.3.0
 - The hidden dock and the hidden island open by passing the mouse over their line or by clicking it, each as you choose.
 

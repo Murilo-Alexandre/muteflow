@@ -104,10 +104,10 @@ namespace Vitra
             this.m = m; Height = 170; ClipToBounds = true;
             MouseMove += (s, e) => { mouse = e.GetPosition(this).X; want = 1; timer.Start(); InvalidateVisual(); };
             MouseLeave += delegate { want = 0; timer.Start(); };
-            int idle = 0;
             timer.Tick += delegate { amount += (want - amount) * 0.2; if (Math.Abs(want - amount) < 0.005) { amount = want; timer.Stop(); } InvalidateVisual(); };
             var slow = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
-            slow.Tick += delegate { if (IsVisible) InvalidateVisual(); idle++; };
+            string was = null; // drawn again only when something changed
+            slow.Tick += delegate { if (!IsVisible) return; string now = m.Snapshot(); if (now != was) { was = now; InvalidateVisual(); } };
             Loaded += delegate { slow.Start(); };
             Unloaded += delegate { slow.Stop(); timer.Stop(); };
         }

@@ -20,7 +20,7 @@ New-Item -ItemType Directory -Force "$repo\build" | Out-Null
 $info = "$repo\build\Version.cs"
 [IO.File]::WriteAllText($info, "[assembly: System.Reflection.AssemblyVersion(`"$Version.0`")]`r`n[assembly: System.Reflection.AssemblyFileVersion(`"$Version.0`")]`r`n")
 $sources = @($info) + @(Get-ChildItem (Join-Path $root 'src') -Filter *.cs -Recurse | ForEach-Object { $_.FullName })
-$common = @('/nologo', '/optimize+', '/codepage:65001', '/warn:4', '/nowarn:0108', "/resource:$PublicKey,public-key.xml") + @(if ($Test) { '/define:VITRA_TEST' })
+$common = @('/nologo', '/optimize+', '/codepage:65001', '/warn:4', '/nowarn:0108', "/resource:$PublicKey,public-key.xml") + @(Get-ChildItem "$root\lang" -Filter *.json | ForEach-Object { "/resource:$($_.FullName),lang.$($_.Name)" }) + @(if ($Test) { '/define:VITRA_TEST' })
 & (Join-Path $fx 'csc.exe') /target:library /platform:anycpu "/out:$bin\Vitra.dll" @common @refs @sources
 if ($LASTEXITCODE -ne 0) { throw "csc: $LASTEXITCODE" }
 Copy-Item "$root\launcher\*" $bin -Force

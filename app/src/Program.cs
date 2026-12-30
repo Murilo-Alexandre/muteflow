@@ -62,7 +62,7 @@ namespace MuteFlow
                 if (!created) { if (central) show.Set(); if (player) showPlayer.Set(); return 0; } // already running
 
                 Timeline.DesiredFrameRateProperty.OverrideMetadata(typeof(Timeline),
-                    new FrameworkPropertyMetadata((int?)Display.RefreshRate()));
+                    new FrameworkPropertyMetadata((int?)(Ui.Light ? 30 : Display.RefreshRate())));
 
                 var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                 app.DispatcherUnhandledException += (s, e) => { Log.Error("Dispatcher", e.Exception); e.Handled = true; };
@@ -202,10 +202,10 @@ namespace MuteFlow
             return new ImageBrush(new BitmapImage(new Uri(path))) { Stretch = Stretch.UniformToFill, AlignmentX = AlignmentX.Right, AlignmentY = AlignmentY.Bottom };
         }
 
-        /// <summary>--center dir en|pt-BR: each page of the center as a picture, with a real window off the screen.</summary>
+        /// <summary>--center dir en|pt-BR|…: each page of the center as a picture, with a real window off the screen.</summary>
         public static int Center(string dir, string language)
         {
-            Vitra.Lang.English = language == "en";
+            Vitra.Lang.Code = language;
             var app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
             Theme.Install(app);
             using (var audio = new AudioHub())
