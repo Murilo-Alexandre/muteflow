@@ -166053,6 +166053,8 @@ void Island::Render(bool force) {
         m_liquidShapes.push_back(shape);
     };
 
+    // Vitra: the pill as it is drawn now, between the line and its whole size.
+    D2D1_RECT_F drawn = m_pill;
     if (m_bar) {
         // Hidden with only the clock (islandHideClock): the bar closes into
         // a small pill with the time in its edge's middle (where the mouse
@@ -166390,6 +166392,7 @@ void Island::Render(bool force) {
                 rect.right = centerX + dot / 2;
             }
         }
+        drawn = rect;
         // Round ends, whichever way it stands (a notch: its curves' size).
         const float pillRadius =
             std::min(rect.bottom - rect.top, rect.right - rect.left) / 2;
@@ -166642,10 +166645,10 @@ void Island::Render(bool force) {
         bool growing = false;
         for (const auto& slot : m_slots) {
             if (slot.alpha > 0.01f && slot.font != kTrayListFont && !slot.inList &&
-                (m_vertical ? slot.rect.top < m_pill.top - 0.5f ||
-                                  slot.rect.bottom > m_pill.bottom + 0.5f
-                            : slot.rect.left < m_pill.left - 0.5f ||
-                                  slot.rect.right > m_pill.right + 0.5f)) {
+                (m_vertical ? slot.rect.top < drawn.top - 0.5f ||
+                                  slot.rect.bottom > drawn.bottom + 0.5f
+                            : slot.rect.left < drawn.left - 0.5f ||
+                                  slot.rect.right > drawn.right + 0.5f)) {
                 growing = !pillClipped && !m_bar;
                 break;
             }
@@ -166653,10 +166656,10 @@ void Island::Render(bool force) {
         if (growing) {
             const float in = pillEnd * 0.35f;
             target->PushAxisAlignedClip(
-                m_vertical ? D2D1_RECT_F{-1e4f, m_pill.top + in, 1e4f,
-                                         m_pill.bottom - in}
-                           : D2D1_RECT_F{m_pill.left + in, -1e4f,
-                                         m_pill.right - in, 1e4f},
+                m_vertical ? D2D1_RECT_F{-1e4f, drawn.top + in, 1e4f,
+                                         drawn.bottom - in}
+                           : D2D1_RECT_F{drawn.left + in, -1e4f,
+                                         drawn.right - in, 1e4f},
                 D2D1_ANTIALIAS_MODE_ALIASED);
         }
         for (const auto& slot : m_slots) {

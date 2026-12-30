@@ -115,7 +115,7 @@ Check 'the clock comes to the dock' ($clock -gt 8) "$clock% changed"; if ($null 
 $corner = [V]::Mean([V]::Grab($scr.X + 2, $scr.Bottom - 40, 40, 36)); $b1 = [V]::Grab($scr.X, $scr.Bottom - 80, 200, 76); [V]::To($mid, $scr.Height / 2)
 # (Who already had Windhawk keeps its little window of tasks: it asks for attention, and Windows keeps a hidden taskbar open until it closes.)
 $back = Wait 5 { [V]::Diff($a, (& $dock)) -lt $wave / 2 }
-if (-not $back -and (Get-ItemProperty HKLM:\SOFTWARE\Windhawk\Settings -ErrorAction SilentlyContinue).ModTasksDialogDelay -ne 600000) { '  info  still there after 5 s, with the Windhawk of who uses this computer: waiting for its window of tasks'; $back = Wait 120 { [V]::Diff($a, (& $dock)) -lt $wave / 2 } }
+if (-not $back -and (Get-ItemProperty HKLM:\SOFTWARE\Windhawk\Settings -ErrorAction SilentlyContinue).ModTasksDialogDelay -ne 600000) { '  info  still there after 5 s, with the Windhawk of who uses this computer: waiting for its window of tasks'; $t = Get-Date; $null = Wait 420 { -not [V]::Find('', 'Mod tasks in progress - Windhawk').Count }; "  info  it closed after $([int]((Get-Date) - $t).TotalSeconds) s"; $back = Wait 20 { [V]::Diff($a, (& $dock)) -lt $wave / 2 } }
 Check 'and goes back' $back
 
 # The island: opens with the mouse, and its button opens the control center.
