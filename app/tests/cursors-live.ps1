@@ -15,6 +15,7 @@ public static class CL {
   [DllImport("gdi32.dll")] static extern int GetObject(IntPtr h, int n, ref BM b);
   [DllImport("gdi32.dll")] static extern int GetBitmapBits(IntPtr h, int n, byte[] b);
   [DllImport("gdi32.dll")] static extern bool DeleteObject(IntPtr h);
+  [DllImport("user32.dll")] public static extern void mouse_event(int f, int x, int y, int d, IntPtr e);
   [DllImport("user32.dll")] static extern bool SystemParametersInfo(int a, int n, ref int v, int f);
   // The size in use. LoadCursor always gives a 32 px picture, whatever the size on the screen.
   public static int Size() { int v = 0; SystemParametersInfo(0x2028, 0, ref v, 0); return v; }
@@ -49,9 +50,13 @@ try {
             $rest = [CL]::Now(32512); $n = $en.Effects.Frames; $seen = @{}; $en.Effects.Show($false)
             $c = [Diagnostics.Stopwatch]::StartNew(); while ($c.ElapsedMilliseconds -lt 320) { $seen[[CL]::Now(32512)] = 1; Start-Sleep -Milliseconds 8 }
             Start-Sleep -Milliseconds 900; Check "$f effect drawn ($($en.Effects.Frames - $n) frames)" ($en.Effects.Frames - $n -gt 5)
+            $n = $en.Effects.Frames; for ($i = 0; $i -lt 40; $i++) { [CL]::mouse_event(1, $(if ($i -lt 20) { 14 } else { -14 }), $(if ($i % 20 -lt 10) { 8 } else { -8 }), 0, [IntPtr]::Zero); Pump 15 }
+            Check "$f trail drawn ($($en.Effects.Frames - $n) frames)" ($en.Effects.Frames - $n -gt 5); Start-Sleep -Milliseconds 900
             "     pictures seen during the click: $($seen.Count)"; Check "$f back at rest after the click" ([CL]::Now(32512) -eq $rest)
         } else { '     locked: click not tested' }
     }
+    $me = [Diagnostics.Process]::GetCurrentProcess(); $me.Refresh(); $c0 = $me.TotalProcessorTime; Pump 3000; $me.Refresh(); $cpu = [Math]::Round(($me.TotalProcessorTime - $c0).TotalMilliseconds / 30, 1); Check "at rest it uses $cpu% of one core, $([int]($me.PrivateMemorySize64 / 1MB)) MB" ($cpu -lt 5)
+    $S::Load(); Check 'the collection and the size are still there after reading the settings again' ($S::Get('Cursors').Get('cursors.family') -eq $Families[-1] -and $S::Get('Cursors').Get('cursors.size') -eq "$Size")
     $m.Set('roles.IBeam', 'windows'); $m.Set('roles.Hand', 'cat'); $script:done = $false; $en.add_Applied([Action] { $script:done = $true }); $sw.Restart(); while (-not $script:done -and $sw.ElapsedMilliseconds -lt 20000) { Pump 50 }
     $k = Get-ItemProperty 'HKCU:\Control Panel\Cursors'; Check 'mixing: hand from another collection' ($k.Hand -like '*\cat-*'); Check "mixing: text from Windows ($($k.IBeam))" ($k.IBeam -notlike '*Vitra*')
 } finally {

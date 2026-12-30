@@ -28,7 +28,7 @@ Relógio, central de controle, brilho de cada monitor, volume, mixer, música, n
 <p align="center"><img src="docs/media/island.gif" width="720" alt="A ilha abrindo, e a central de controle"></p>
 
 ### Cursores
-41 coleções desenhadas para os 17 estados do cursor do Windows, com efeitos de clique e rastros. Você também pode importar os seus: `.cur`, `.ani`, `.png` ou `.zip`.
+49 coleções desenhadas para os 17 estados do cursor do Windows, com efeitos de clique e rastros. Você também pode importar os seus: `.cur`, `.ani`, `.png` ou `.zip`.
 
 <p align="center"><img src="docs/media/cursors.gif" width="720" alt="Doze das coleções de cursores, em movimento"></p>
 
@@ -81,7 +81,7 @@ O Vitra nunca desliga nem contorna uma proteção do Windows. Cada versão traz 
 
 **Atualizar:** as versões novas chegam sozinhas. Em *Central Vitra › Atualizações* você vê as novidades, verifica na hora ou desliga isso. Suas opções, perfis e cursores importados continuam, e se uma versão não funcionar a anterior volta.
 
-**Desinstalar:** *Configurações do Windows › Aplicativos › Vitra*. A barra de tarefas, as janelas, os cursores e o som voltam a ser os do Windows. Você escolhe se quer guardar suas configurações.
+**Desinstalar:** *Configurações do Windows › Aplicativos › Vitra*. A barra de tarefas, as janelas, os cursores e o som voltam a ser os do Windows. Suas configurações ficam guardadas para a próxima vez, a não ser que você ligue *Remover tudo, sem deixar vestígios*.
 
 ## Leve, seguro e reversível
 - **Leve.** Os efeitos só desenham enquanto algo se move, e pausam em tela cheia. Com música tocando, a ilha mediu 0,08% de um núcleo e 77 MB em um notebook ([resultados](docs/RESULTADOS.pt-BR.md)).

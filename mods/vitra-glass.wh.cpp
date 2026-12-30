@@ -4,13 +4,13 @@
 // @name:pt-BR      Vitra Vidro
 // @description     Real blur, acrylic, mica and tint for app windows, with rules per app
 // @description:pt-BR Desfoque real, acrílico, mica e tom nas janelas dos aplicativos, com regras por aplicativo
-// @version         1.0.3
+// @version         1.1.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         *
 // @exclude         windhawk.exe
 // @license         MIT
-// @compilerOptions -ldwmapi -luxtheme -lcomctl32 -lgdi32 -ld2d1 -lmsimg32 -lshcore -lversion -ladvapi32 -lole32 -loleaut32 -lruntimeobject -lpsapi -ffp-exception-behavior=maytrap
+// @compilerOptions -ldwmapi -luxtheme -lcomctl32 -lgdi32 -ld2d1 -lmsimg32 -lshcore -lversion -ladvapi32 -lole32 -loleaut32 -lruntimeobject -lpsapi -luuid -ffp-exception-behavior=maytrap
 // ==/WindhawkMod==
 
 // Derived from Translucent Windows 1.8.2, Copyright (c) Undisputed00x
@@ -206,8 +206,8 @@ Arquivos recebe o efeito na janela toda, com chave própria.
   - enabled: true
     $name: "Glass in Settings and Calculator"
     $name:pt-BR: "Vidro em Configurações e Calculadora"
-    $description: "Windows' own acrylic, seeing what is behind the window. Windows shows a plain color while the window is inactive. Counts from the next time the app opens; other Store apps get it with a rule"
-    $description:pt-BR: "O acrílico do próprio Windows, que mostra o que está atrás da janela. Com a janela inativa, o Windows usa uma cor lisa. Vale na próxima vez que o app abrir; outros apps da Loja recebem com uma regra"
+    $description: "Blurs what is behind the window, also while another one is in use. Counts from the next time the app opens; other Store apps get it with a rule"
+    $description:pt-BR: "Desfoca o que está atrás da janela, também enquanto outra está em uso. Vale na próxima vez que o app abrir; outros apps da Loja recebem com uma regra"
   $name: "Settings and Calculator"
   $name:pt-BR: "Configurações e Calculadora"
 - controls:
@@ -307,6 +307,11 @@ Arquivos recebe o efeito na janela toda, com chave própria.
 #include <winrt/Windows.UI.h>
 #include <winrt/Windows.UI.Xaml.Controls.h>
 #include <winrt/Windows.UI.Xaml.Media.h>
+#include <winrt/Windows.UI.Xaml.h>
+#include <winrt/Windows.UI.Composition.h>
+#include <winrt/Windows.Graphics.Effects.h>
+#include <d2d1effects.h>
+#include <windows.graphics.effects.h>
 #include <vector>
 #endif
 
@@ -5449,6 +5454,12 @@ static LRESULT WINAPI HookedDefWindowProcW(HWND hWnd, UINT msg, WPARAM wParam, L
         return result;
     }
 
+    // A message box that got no look as it was made (not seen then, or never activated) would be painted
+    // dark on a plain frame.
+    if ((msg == WM_ERASEBKGND || msg == WM_NCPAINT) && g_active.type != Settings::Default && !GetPropW(hWnd, kAppliedProp) && IsWindowClass(hWnd, L"#32770") &&
+        !(GetWindowLongPtrW(hWnd, GWL_STYLE) & WS_CHILD) && IsWindowEligible(hWnd))
+        ApplyLook(hWnd, GetForegroundWindow() == hWnd);
+
     if (g_settings.FillBg && g_IsSysThemeDarkMode && (msg == WM_ERASEBKGND || msg == WM_NCPAINT) && PaintClassicPart(hWnd, msg, wParam, lParam))
         return 1;
 
@@ -5794,9 +5805,269 @@ extern "C" __declspec(dllexport) HRESULT WINAPI DllCanUnloadNow() { return S_FAL
 #endif
 
 #ifdef _WIN64
-// Settings and Calculator paint nothing but Mica under their pages. Windows'
-// acrylic brush, put on the frame that holds the pages, takes its place and
-// blurs what is behind the window.
+// An effect for composition brushes, from Windows 11 Taskbar Styler (m417z,
+// GPL-3.0), which copied it from TranslucentTB (GPL-3.0).
+// clang-format off
+template <> inline constexpr winrt::guid winrt::impl::guid_v<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>{
+    winrt::impl::guid_v<winrt::Windows::Foundation::IPropertyValue>
+};
+
+// windows.graphics.effects.interop.h
+#ifndef BUILD_WINDOWS
+namespace ABI {
+#endif
+namespace Windows {
+namespace Graphics {
+namespace Effects {
+
+typedef interface IGraphicsEffectSource                         IGraphicsEffectSource;
+typedef interface IGraphicsEffectD2D1Interop                    IGraphicsEffectD2D1Interop;
+
+
+typedef enum GRAPHICS_EFFECT_PROPERTY_MAPPING
+{
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_UNKNOWN,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORX,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORY,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORZ,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_VECTORW,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_RECT_TO_VECTOR4,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_RADIANS_TO_DEGREES,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_COLORMATRIX_ALPHA_MODE,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_COLOR_TO_VECTOR3,
+    GRAPHICS_EFFECT_PROPERTY_MAPPING_COLOR_TO_VECTOR4
+} GRAPHICS_EFFECT_PROPERTY_MAPPING;
+
+//+-----------------------------------------------------------------------------
+//
+//  Interface:
+//      IGraphicsEffectD2D1Interop
+//
+//  Synopsis:
+//      An interface providing a Interop counterpart to IGraphicsEffect
+//      and allowing for metadata queries.
+//
+//------------------------------------------------------------------------------
+
+#undef INTERFACE
+#define INTERFACE IGraphicsEffectD2D1Interop
+DECLARE_INTERFACE_IID_(IGraphicsEffectD2D1Interop, IUnknown, "2FC57384-A068-44D7-A331-30982FCF7177")
+{
+    STDMETHOD(GetEffectId)(
+        _Out_ GUID * id
+        ) PURE;
+
+    STDMETHOD(GetNamedPropertyMapping)(
+        LPCWSTR name,
+        _Out_ UINT * index,
+        _Out_ GRAPHICS_EFFECT_PROPERTY_MAPPING * mapping
+        ) PURE;
+
+    STDMETHOD(GetPropertyCount)(
+        _Out_ UINT * count
+        ) PURE;
+
+    STDMETHOD(GetProperty)(
+        UINT index,
+        _Outptr_ winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue> ** value
+        ) PURE;
+
+    STDMETHOD(GetSource)(
+        UINT index,
+        _Outptr_ IGraphicsEffectSource ** source
+        ) PURE;
+
+    STDMETHOD(GetSourceCount)(
+        _Out_ UINT * count
+        ) PURE;
+};
+
+
+} // namespace Effects
+} // namespace Graphics
+} // namespace Windows
+#ifndef BUILD_WINDOWS
+} // namespace ABI
+#endif
+
+template <> inline constexpr winrt::guid winrt::impl::guid_v<ABI::Windows::Graphics::Effects::IGraphicsEffectD2D1Interop>{
+    0x2FC57384, 0xA068, 0x44D7, { 0xA3, 0x31, 0x30, 0x98, 0x2F, 0xCF, 0x71, 0x77 }
+};
+
+
+namespace wf = winrt::Windows::Foundation;
+namespace wge = winrt::Windows::Graphics::Effects;
+namespace awge = ABI::Windows::Graphics::Effects;
+// ColorMatrixEffect.h
+struct ColorMatrixEffect : winrt::implements<ColorMatrixEffect, wge::IGraphicsEffect, wge::IGraphicsEffectSource, awge::IGraphicsEffectD2D1Interop>
+{
+public:
+    // IGraphicsEffectD2D1Interop
+    HRESULT STDMETHODCALLTYPE GetEffectId(GUID* id) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetPropertyCount(UINT* count) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept override;
+    HRESULT STDMETHODCALLTYPE GetSourceCount(UINT* count) noexcept override;
+
+    // IGraphicsEffect
+    winrt::hstring Name();
+    void Name(winrt::hstring name);
+
+    wge::IGraphicsEffectSource Source{nullptr};
+
+    // D2D1_MATRIX_5X4_F: 5 rows x 4 columns (20 floats), initialized to identity.
+    float Matrix[20] = {
+        1, 0, 0, 0,
+        0, 1, 0, 0,
+        0, 0, 1, 0,
+        0, 0, 0, 1,
+        0, 0, 0, 0,
+    };
+
+    uint32_t AlphaMode = D2D1_COLORMATRIX_ALPHA_MODE_PREMULTIPLIED;
+    bool ClampOutput = false;
+private:
+    winrt::hstring m_name = L"ColorMatrixEffect";
+};
+
+////////////////////////////////////////////////////////////////////////////////
+// ColorMatrixEffect.cpp
+HRESULT ColorMatrixEffect::GetEffectId(GUID* id) noexcept
+{
+    if (!id)
+    {
+        return E_INVALIDARG;
+    }
+
+    *id = CLSID_D2D1ColorMatrix;
+    return S_OK;
+}
+
+HRESULT ColorMatrixEffect::GetNamedPropertyMapping(LPCWSTR name, UINT* index, awge::GRAPHICS_EFFECT_PROPERTY_MAPPING* mapping) noexcept
+{
+    if (!index || !mapping)
+    {
+        return E_INVALIDARG;
+    }
+
+    const std::wstring_view nameView(name);
+    if (nameView == L"ColorMatrix")
+    {
+        *index = D2D1_COLORMATRIX_PROP_COLOR_MATRIX;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    if (nameView == L"AlphaMode")
+    {
+        *index = D2D1_COLORMATRIX_PROP_ALPHA_MODE;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    if (nameView == L"ClampOutput")
+    {
+        *index = D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT;
+        *mapping = awge::GRAPHICS_EFFECT_PROPERTY_MAPPING_DIRECT;
+
+        return S_OK;
+    }
+
+    return E_INVALIDARG;
+}
+
+HRESULT ColorMatrixEffect::GetPropertyCount(UINT* count) noexcept
+{
+    if (!count)
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 3;
+    return S_OK;
+}
+
+HRESULT ColorMatrixEffect::GetProperty(UINT index, winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>** value) noexcept try
+{
+    if (!value)
+    {
+        return E_INVALIDARG;
+    }
+
+    switch (index)
+    {
+        case D2D1_COLORMATRIX_PROP_COLOR_MATRIX:
+            *value = wf::PropertyValue::CreateSingleArray(
+                winrt::array_view<const float>(Matrix, Matrix + 20)
+            ).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        case D2D1_COLORMATRIX_PROP_ALPHA_MODE:
+            *value = wf::PropertyValue::CreateUInt32(AlphaMode).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        case D2D1_COLORMATRIX_PROP_CLAMP_OUTPUT:
+            *value = wf::PropertyValue::CreateBoolean(ClampOutput).as<winrt::impl::abi_t<winrt::Windows::Foundation::IPropertyValue>>().detach();
+            break;
+
+        default:
+            return E_BOUNDS;
+    }
+
+    return S_OK;
+}
+catch (...)
+{
+    return winrt::to_hresult();
+}
+
+HRESULT ColorMatrixEffect::GetSource(UINT index, awge::IGraphicsEffectSource** source) noexcept
+{
+    if (!source)
+    {
+        return E_INVALIDARG;
+    }
+
+    if (index == 0 && Source)
+    {
+        winrt::copy_to_abi(Source, *reinterpret_cast<void**>(source));
+        return S_OK;
+    }
+
+    return E_BOUNDS;
+}
+
+HRESULT ColorMatrixEffect::GetSourceCount(UINT* count) noexcept
+{
+    if (!count)
+    {
+        return E_INVALIDARG;
+    }
+
+    *count = 1;
+    return S_OK;
+}
+
+winrt::hstring ColorMatrixEffect::Name()
+{
+    return m_name;
+}
+
+void ColorMatrixEffect::Name(winrt::hstring name)
+{
+    m_name = name;
+}
+
+// clang-format on
+
+// Settings and Calculator paint nothing but Mica under their pages. A brush
+// put on the frame that holds the pages takes its place and blurs what is
+// behind the window: what Windows' acrylic does, which turns into a plain
+// color as soon as another window is in use. This one stays glass.
 namespace StoreXaml
 {
 namespace wux = winrt::Windows::UI::Xaml;
@@ -5815,18 +6086,39 @@ wux::Controls::Frame Find(const wux::DependencyObject& from, int depth)
     return nullptr;
 }
 
+struct GlassBrush : wux::Media::XamlCompositionBrushBaseT<GlassBrush>
+{
+    COLORREF tint;
+    explicit GlassBrush(COLORREF c) : tint(c) {}
+    void OnConnected()
+    {
+        if (CompositionBrush()) return;
+        auto compositor = wux::Window::Current().Compositor();
+        // The tint over what is behind, as strong as chosen.
+        const float a = (tint >> 24) / 255.0f;
+        auto mix = winrt::make_self<ColorMatrixEffect>();
+        mix->Source = winrt::Windows::UI::Composition::CompositionEffectSourceParameter(L"behind");
+        mix->Matrix[0] = mix->Matrix[5] = mix->Matrix[10] = 1 - a;
+        mix->Matrix[15] = 0;
+        mix->Matrix[16] = a * GetRValue(tint) / 255;
+        mix->Matrix[17] = a * GetGValue(tint) / 255;
+        mix->Matrix[18] = a * GetBValue(tint) / 255;
+        mix->Matrix[19] = 1;
+        auto brush = compositor.CreateEffectFactory(*mix).CreateBrush();
+        brush.SetSourceParameter(L"behind", compositor.CreateHostBackdropBrush());
+        CompositionBrush(brush);
+    }
+    void OnDisconnected()
+    {
+        if (auto brush = CompositionBrush()) { brush.Close(); CompositionBrush(nullptr); }
+    }
+};
+
 void Paint()
 {
     if (!g_frame) return;
     if (!g_storeGlass) { g_frame->frame.ClearValue(wux::Controls::Control::BackgroundProperty()); return; }
-    const COLORREF c = g_active.tint;
-    wux::Media::AcrylicBrush brush;
-    brush.BackgroundSource(wux::Media::AcrylicBackgroundSource::HostBackdrop);
-    brush.TintColor({255, GetRValue(c), GetGValue(c), GetBValue(c)});
-    brush.FallbackColor({255, GetRValue(c), GetGValue(c), GetBValue(c)});
-    brush.TintOpacity((c >> 24) / 255.0);
-    brush.TintLuminosityOpacity((c >> 24) / 255.0);
-    g_frame->frame.Background(brush);
+    g_frame->frame.Background(winrt::make<GlassBrush>(g_active.tint));
 }
 
 void Drop()

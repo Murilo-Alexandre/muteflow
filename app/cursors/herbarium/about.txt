@@ -1,0 +1,12 @@
+name=Herbarium
+name:pt-BR=Herbário
+hint=Leaves and pink flowers that open as you wait
+hint:pt-BR=Folhas e flores cor-de-rosa que giram na espera
+main=ff98c9
+edge=14302e
+glow=dcff9e
+left=petals
+right=ring
+trail=petals
+author=Vitra
+license=GPL-3.0

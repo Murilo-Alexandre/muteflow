@@ -85,6 +85,9 @@ Check 'only an administrator writes in its folder' (-not $acl)
 Start-Sleep 5
 Check 'the app is open' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
 Working 'installed'
+# As if Vitra had taken the dock to the left and hidden the corner button, and the person had since put the button back.
+$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
+foreach ($x in @(@('TaskbarLocation', 3, 0, 0), @('TaskbarSd', 1, 0, 1))) { $k = "HKCU:\Software\Vitra\Windows\$($x[0])"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Key $adv.Substring(6); Set-ItemProperty $k Was $x[1] -Type DWord; Set-ItemProperty $k Now $x[2] -Type DWord; Set-ItemProperty $adv $x[0] $x[3] -Type DWord }
 Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1)
 
 Part 'Leaving, with nothing left'
@@ -94,6 +97,8 @@ Check 'its keys are gone' (-not (Test-Path 'HKLM:\SOFTWARE\Vitra') -and -not (Te
 Check 'its mods are gone' (-not (Test-Path $wh) -or -not (Get-ChildItem $wh | Where-Object PSChildName -like '*vitra*'))
 Check 'its tasks are gone' (-not (Get-ScheduledTask -TaskPath '\Vitra\' -ErrorAction SilentlyContinue))
 Check 'Windhawk, that it had installed, is gone' (-not (Test-Path "$env:ProgramFiles\Windhawk\windhawk.exe"))
+Check 'and so are its keys and its data' (-not (Test-Path 'HKLM:\SOFTWARE\Windhawk') -and -not (Get-ChildItem "$env:ProgramData\Windhawk" -Recurse -File -ErrorAction SilentlyContinue | Where-Object Extension -ne '.dll'))
+Check 'Windows has its own taskbar options back, and keeps the ones the person changed' ((Val $adv 'TaskbarLocation') -eq 3 -and (Val $adv 'TaskbarSd') -eq 1)
 
 }
 else {

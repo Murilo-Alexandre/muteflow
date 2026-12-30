@@ -1,0 +1,12 @@
+name=Digital Noise
+name:pt-BR=Ruído Digital
+hint=Black, torn by cyan and magenta lines that never stop
+hint:pt-BR=Preto, rasgado por linhas ciano e magenta que não param
+main=ff2fb4
+edge=0a0815
+glow=19fbff
+left=glitch
+right=bits
+trail=bits
+author=Vitra
+license=GPL-3.0

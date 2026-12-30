@@ -96,54 +96,86 @@ namespace Vitra.Pointers
         static int Common(int a, int b) { while (b != 0) { int t = a % b; a = b; b = t; } return a; }
     }
 
-    /// <summary>A collection made of files: the user's own, kept in this computer only, or one that the community gave to Vitra (community/cursors).</summary>
+    /// <summary>A collection made of files: the user's own, kept in this computer only, one that comes with Vitra (app/cursors), or one that the community gave to it (community/cursors).</summary>
     public sealed class Imported : Family
     {
-        readonly Dictionary<Role, Loaded> all = new Dictionary<Role, Loaded>();
+        readonly Dictionary<Role, string> all = new Dictionary<Role, string>(); // a file for each state, read when it is needed
         public readonly string Folder;
 
         public bool Mine { get { return Group == "mine"; } }
 
-        Imported(string folder, bool mine = true)
+        // Their pictures take memory: only the last few states used stay in it.
+        const int Kept = 6;
+        static readonly List<KeyValuePair<string, Loaded>> kept = new List<KeyValuePair<string, Loaded>>();
+        static readonly Loaded Nothing = Blank();
+        static Loaded Blank() { var p = BitmapSource.Create(1, 1, 96, 96, PixelFormats.Bgra32, null, new byte[4], 4); p.Freeze(); var l = new Loaded(); l.Frames.Add(new List<Loaded.Shot> { new Loaded.Shot { Image = p, Size = 1 } }); return l; }
+
+        Loaded Get(Role r)
         {
-            Folder = folder; Exact = true; Group = mine ? "mine" : "community"; Key = (mine ? "my-" : "by-") + Path.GetFileName(folder); string name = Path.Combine(folder, "name.txt");
+            string path = all[r];
+            lock (kept)
+            {
+                int at = kept.FindIndex(x => x.Key == path); var one = at < 0 ? default(KeyValuePair<string, Loaded>) : kept[at];
+                if (at >= 0) kept.RemoveAt(at);
+                else
+                    try { one = new KeyValuePair<string, Loaded>(path, Loaded.Read(Path.GetFileName(path), File.ReadAllBytes(path), r)); }
+                    catch (Exception ex) { MuteFlow.Log.Error("Imported cursor", ex); one = new KeyValuePair<string, Loaded>(path, Nothing); }
+                kept.Add(one); if (kept.Count > Kept) kept.RemoveAt(0);
+                return one.Value;
+            }
+        }
+
+        Imported(string folder, string group = "mine")
+        {
+            bool mine = group == "mine";
+            Folder = folder; Exact = true; Group = group; Key = (mine ? "my-" : group == "community" ? "by-" : "") + Path.GetFileName(folder); string name = Path.Combine(folder, "name.txt");
             string text = File.Exists(name) ? File.ReadAllText(name).Trim() : Path.GetFileName(folder); Name = new Words(text, text);
             Main = Art.Rgb(0x6FA8FF); Edge = Art.Rgb(0x1B2540); Glow = Art.Rgb(0xFFFFFF); Left = "ripple"; Right = "ring"; Trail = "ribbon"; Still = 0;
             var stamp = new StringBuilder();
             foreach (var f in new DirectoryInfo(folder).GetFiles().OrderBy(f => f.Name))
             {
                 Role r; if (!Enum.TryParse(Path.GetFileNameWithoutExtension(f.Name), out r) || !Enum.IsDefined(typeof(Role), r)) continue;
-                try { all[r] = Loaded.Read(f.Name, File.ReadAllBytes(f.FullName), r); stamp.Append(f.Name).Append(f.Length).Append(f.LastWriteTimeUtc.Ticks); } catch (Exception ex) { MuteFlow.Log.Error("Imported cursor", ex); }
+                if (f.Length < 24 || !Kinds.Contains(f.Extension.ToLowerInvariant())) continue;
+                all[r] = f.FullName; stamp.Append(f.Name).Append(f.Length).Append(f.LastWriteTimeUtc.Ticks);
             }
             Stamp = stamp.ToString(); int n = all.Count; Hint = new Words("Imported by you. States: " + n + " of 17", "Importada por você. Estados: " + n + " de 17");
-            if (mine) return;
-            var about = About(folder); Name = new Words(about["name"], about.ContainsKey("name:pt-BR") ? about["name:pt-BR"] : about["name"]);
-            Hint = new Words("By " + about["author"] + ". States: " + n + " of 17", "Por " + about["author"] + ". Estados: " + n + " de 17");
+            if (mine && !File.Exists(Path.Combine(folder, "about.txt"))) return;
+            var about = About(folder); Func<string, string, string> say = (k, or) => about.ContainsKey(k) ? about[k] : or;
+            Name = new Words(about["name"], say("name:pt-BR", about["name"]));
+            // The effects that go with it, and their colors.
+            string click = say("left", Left), other = say("right", Right), trail = say("trail", Trail);
+            if (Effects.Clicks.Contains(click)) Left = click; if (Effects.Clicks.Contains(other)) Right = other; if (Effects.Trails.Contains(trail)) Trail = trail;
+            Main = Tone(say("main", null), Main); Edge = Tone(say("edge", null), Edge); Glow = Tone(say("glow", null), Glow);
+            if (about.ContainsKey("hint")) { Hint = new Words(about["hint"], say("hint:pt-BR", about["hint"])); return; }
+            if (!mine) Hint = new Words("By " + about["author"] + ". States: " + n + " of 17", "Por " + about["author"] + ". Estados: " + n + " de 17");
         }
 
-        /// <summary>about.txt of a collection of the community: name, name:pt-BR, author, license, source.</summary>
+        static Color Tone(string s, Color or) { uint v; return s != null && uint.TryParse(s.TrimStart('#'), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out v) ? Art.Rgb(v) : or; }
+
+        /// <summary>about.txt of a collection: name, name:pt-BR, author, license, source; and, if it has them, hint, hint:pt-BR, main, edge, glow, left, right and trail.</summary>
         public static Dictionary<string, string> About(string folder)
         {
             return File.ReadAllLines(Path.Combine(folder, "about.txt"), Encoding.UTF8).Select(l => l.Split(new[] { '=' }, 2)).Where(p => p.Length == 2 && !p[0].StartsWith(";") && p[1].Trim().Length > 0).GroupBy(p => p[0].Trim()).ToDictionary(g => g.Key, g => g.Last()[1].Trim());
         }
 
-        public static List<Family> Community(string at = null)
+        /// <summary>The ones that come with Vitra (group "vitra") or from the community, each group in its folder.</summary>
+        public static List<Family> Shipped(string group, string at = null)
         {
-            var l = new List<Family>(); at = at ?? Path.Combine(Store.Home, "cursors"); if (!Directory.Exists(at)) return l;
-            foreach (var d in Directory.GetDirectories(at).OrderBy(d => d)) try { var f = new Imported(d, false); if (f.all.Count > 0) l.Add(f); } catch (Exception ex) { MuteFlow.Log.Error("Community cursors", ex); }
+            var l = new List<Family>(); at = at ?? Path.Combine(Store.Home, group == "vitra" ? "collections" : "cursors"); if (!Directory.Exists(at)) return l;
+            foreach (var d in Directory.GetDirectories(at).OrderBy(d => d)) try { var f = new Imported(d, group); if (f.all.Count > 0) l.Add(f); } catch (Exception ex) { MuteFlow.Log.Error("Shipped cursors", ex); }
             return l;
         }
 
         public override bool Has(Role r) { return all.ContainsKey(r); }
-        public override int Frames(Role r) { return Has(r) ? all[r].Frames.Count : 1; }
-        public override int Pace(Role r) { return Has(r) ? all[r].Pace : 0; }
-        public override Point Aim(Role r) { if (!Has(r)) return base.Aim(r); var s = all[r].Frames[0].Last(); return new Point(s.X * 64, s.Y * 64); }
+        public override int Frames(Role r) { return Has(r) ? Get(r).Frames.Count : 1; }
+        public override int Pace(Role r) { return Has(r) ? Get(r).Pace : 0; }
+        public override Point Aim(Role r) { if (!Has(r)) return base.Aim(r); var s = Get(r).Frames[0].Last(); return new Point(s.X * 64, s.Y * 64); }
         public override void Body(Art a, Geometry g, bool small) { }
         public override void Arrow(Art a) { }
         public override void Busy(Art a) { }
         protected override void Draw(Art a, Role r)
         {
-            if (!Has(r)) return; var one = all[r]; int n = one.Frames.Count; var f = one.Frames[(int)Math.Round(a.T * n) % n];
+            if (!Has(r)) return; var one = Get(r); int n = one.Frames.Count; var f = one.Frames[(int)Math.Round(a.T * n) % n];
             var s = f.FirstOrDefault(x => x.Size >= a.Pixels) ?? f.Last();
             var g = new DrawingGroup(); RenderOptions.SetBitmapScalingMode(g, a.Pixels % s.Size == 0 ? BitmapScalingMode.NearestNeighbor : BitmapScalingMode.HighQuality);
             // Every frame around the same point, as Windows does.

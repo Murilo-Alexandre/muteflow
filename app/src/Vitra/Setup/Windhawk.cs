@@ -170,12 +170,18 @@ namespace Vitra.Setup
             }
         }
 
-        public static void Remove()
+        /// <summary>`all`: also what its own uninstaller leaves, its folder of data and its keys. Only for who got it from Vitra and never used it for anything else.</summary>
+        public static void Remove(bool all)
         {
-            string exe = Path.Combine(Folder, "uninstall.exe");
+            string data = Files, exe = Path.Combine(Folder, "uninstall.exe");
             if (!File.Exists(exe)) return;
             // NSIS: run from its own folder (_?=), it can be waited for.
             using (var p = Process.Start(new ProcessStartInfo(exe, "/S _?=" + Folder) { UseShellExecute = false })) p.WaitForExit(3 * 60000);
+            var sources = Path.Combine(data, "ModsSource");
+            if (!all || Folder != null || !Path.GetFileName(data.TrimEnd('\\')).Equals("Windhawk", StringComparison.OrdinalIgnoreCase) || Directory.Exists(sources) && Directory.GetFiles(sources).Length > 0) return;
+            for (int i = 0; i < 10 && !Setup.Files.Drop(data); i++) Thread.Sleep(500);
+            Setup.Mods.Later(data);
+            using (var m = Machine()) m.DeleteSubKeyTree(@"SOFTWARE\Windhawk", false);
         }
     }
 
@@ -273,6 +279,20 @@ namespace Vitra.Setup
             }
             Setup.Files.Drop(Source(id));
             Clean(id, null);
+        }
+
+        /// <summary>What the mods kept for themselves in Windhawk's folder.</summary>
+        public static void Forget(string id)
+        {
+            string at = Path.Combine(Windhawk.Files, @"Engine\ModsWritable"); if (!Directory.Exists(at)) return;
+            foreach (var d in Directory.GetDirectories(at)) foreach (var e in Directory.GetFileSystemEntries(d, "*" + id)) if (!Setup.Files.Drop(e)) Later(e);
+        }
+
+        /// <summary>What a program still holds goes at the next restart.</summary>
+        public static void Later(string path)
+        {
+            if (Directory.Exists(path)) foreach (var e in Directory.GetFileSystemEntries(path)) Later(e); else if (!File.Exists(path)) return;
+            MoveFileEx(path, null, 4);
         }
 
         /// <summary>The files of older builds. One that a program still holds goes at the next restart.</summary>

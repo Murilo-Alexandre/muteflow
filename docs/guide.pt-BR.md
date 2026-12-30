@@ -17,10 +17,10 @@ Um perfil (`.vitra`) é um arquivo de texto com o que difere do padrão. Ele gua
 ## Cursores
 ![Alguns estados de cada coleção](media/cursors-states.png)
 
-São 41 coleções. Todas são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala.
+São 49 coleções. 41 são desenhadas pelo código do próprio aplicativo, em cada tamanho e escala; 8 são imagens, em oito tamanhos.
 
 - **15 temáticas**, em que cada estado é outro personagem ou objeto do mesmo mundo: heróis, faroeste, torneio de lutas, reinos em guerra, insetos, piratas, assombração, corrida, futebol, dinossauros, recife, uma masmorra e um grimório em pixels, lanches e praia. São mundos originais do Vitra, sem ligação com jogos, filmes ou marcas.
-- **26 estilos**, com o mesmo traço em todos os estados: vidro líquido, falha digital, rabisco de caderno, madeira, mármore e ouro, adesivo holográfico, gelatina, RGB, neon, cromo, gelo, origami, uma manopla, um fantasma, um gato e outros.
+- **34 estilos**, com o mesmo traço em todos os estados: vidro líquido, falha digital, rabisco de caderno, madeira, mármore e ouro, adesivo holográfico, gelatina, RGB, neon, cromo, gelo, origami, uma manopla, um fantasma, um gato, ruído digital, um seixo de nanquim, um abismo, uma nebulosa, bola oito, fósforo, herbário, mercúrio e outros.
 - **As suas**: *Importar cursores* aceita `.cur`, `.ani`, `.png` ou o `.zip` de um pacote que você baixou, e descobre para que serve cada arquivo pelo nome ou pelo `.inf`. Eles ficam só no seu computador.
 
 - Escolha uma coleção para tudo, uma para cada estado, ou mantenha os cursores do Windows. Tamanho (de 14 a 128 pixels), cores, animação, efeitos do clique esquerdo e do direito, rastro e intensidade são opções separadas.

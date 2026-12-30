@@ -43,7 +43,7 @@ python tools\check-private.py                  # nothing private in the files
 
 `tools\test-setup.ps1` installs, updates, breaks and removes Vitra. **It changes the whole computer: run it only in a disposable Windows**, as the pull request's checks do.
 
-`tools\check-working.ps1` uses an installed Vitra with the mouse and measures the screen: dock, island, control center, glass, animations, cursor, widget, MuteFlow and the center. `app\tests\window.ps1` does the same for the center's window. Both move the mouse.
+`tools\check-working.ps1` uses an installed Vitra with the mouse and measures the screen: dock, island, control center, glass, animations, cursor, widget, MuteFlow and the center. `app\tests\window.ps1` does the same for the center's window. Both move the mouse. `tools\ask-to-test.ps1 -What … -Test …` asks whoever is at the computer first, stops with ESC, and puts the settings back.
 
 `tools/vm/run.py` (Linux with KVM) installs a Windows 11 from Microsoft's image, opens `Vitra-Setup.exe` in it as a person would, runs the two above and restarts. It does so in Windows 11 Home and Pro, in four cases: nothing else installed, Windhawk never used, Windhawk with another mod, and a 3.0.2 whose mods don't load.
 

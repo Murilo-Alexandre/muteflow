@@ -294,7 +294,7 @@ namespace Vitra.Pointers
         };
         static Collection()
         {
-            All.AddRange(Imported.Community());
+            All.AddRange(Imported.Shipped("vitra")); All.AddRange(Imported.Shipped("community"));
             try { All.AddRange(Imported.Load()); } catch (Exception ex) { MuteFlow.Log.Error("Imported cursors", ex); }
         }
         public static Family Find(string key) { return All.FirstOrDefault(f => f.Key == key); }

@@ -1,0 +1,12 @@
+name=Mercury
+name:pt-BR=Mercúrio
+hint=Sharp liquid metal, with a cold blue shine
+hint:pt-BR=Metal líquido e afiado, com brilho azul frio
+main=c9d6e6
+edge=13182a
+glow=9ff6ff
+left=ring
+right=shards
+trail=ribbon
+author=Vitra
+license=GPL-3.0

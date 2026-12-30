@@ -20,6 +20,15 @@ foreach ($p in $S::Profiles($true)) {
         if (-not $f -or ("$($f.Kind)" -eq 'Choice' -and -not ($f.Choices | ? { $_.Value -eq $v }))) { "$($m.Id)/$k=$v" } } } } }
     Check "preset $($p.Name.En): known options and values $lost" (-not $lost)
 }
+# Removing everything: Windows' options as they were, but for what the person changed since.
+$k = 'HKCU:\Software\VitraTest'; Remove-Item $k -Recurse -ErrorAction SilentlyContinue
+New-Item "$k\There" -Force | Out-Null
+foreach ($x in @(@('had', 3, 0, 0), @('changedSince', 1, 0, 2), @('neverSet', $null, 1, 1))) {
+    New-Item "$k\Windows\$($x[0])" -Force | Out-Null; $w = "$k\Windows\$($x[0])"; Set-ItemProperty $w Key 'Software\VitraTest\There'; Set-ItemProperty $w Now $x[2] -Type DWord
+    if ($null -ne $x[1]) { Set-ItemProperty $w Was $x[1] -Type DWord }; Set-ItemProperty "$k\There" $x[0] $x[3] -Type DWord }
+$asm.GetType('Vitra.WindowsSetting')::GiveBack('Software\VitraTest\Windows'); $t = Get-ItemProperty "$k\There"
+Check "Windows' options given back" ($t.had -eq 3 -and $null -eq $t.neverSet); Check 'what the person changed since stays' ($t.changedSince -eq 2)
+Remove-Item $k -Recurse
 $before = $S::Capture('before'); $file = Join-Path $env:TEMP 'vitra-test.vitra'
 try {
     $dock = $S::Get('Dock'); $glass = $S::Get('Glass'); $an = $S::Get('Animations')

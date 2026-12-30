@@ -1,6 +1,18 @@
 # Changelog
 What changed in each version. The full notes, in English and Portuguese, are in the [releases](https://github.com/Murilo-Alexandre/vitra/releases).
 
+## 3.1.0
+- Dock: it hides on every edge of the screen, always over the windows and never pushing them aside. Windows alone does it only at the bottom.
+- Dock: while hidden, a thin line shows where it is. Drag the line to take the dock to another edge; Windows' settings follow.
+- Dock: each monitor has its own edge. Dragged on one monitor, the dock stays where it is on the others. The position in Windows' settings is the main monitor's.
+- Dock: the search box appears when it is on in Windows' settings, and the clock follows Windows' own option.
+- Dock: the highlight of each app is cut by the glass, at the ends and under the wave.
+- Island: it no longer goes on the taskbar's edge. If the dock comes to where the island is, the island moves to the other side.
+- Glass: Settings and Calculator stay glass while another window is in use.
+- Cursors: eight new collections (Digital Noise, Pebble • Ink, Abyss • Nori, Nebula • Pip, Eight Ball, Matchstick, Herbarium and Mercury), and petals as a click effect and a trail.
+- Windows' settings no longer say that hiding needs the taskbar at the bottom.
+- Uninstalling: *Remove everything, without a trace* also deletes the settings, the profiles and the imported cursors, gives back the Windows options that Vitra changed, and removes Windhawk with its data if Vitra brought it and nothing else uses it. Otherwise, your settings are kept for the next time.
+
 ## 3.0.3
 - Fixed: in computers where Windhawk had never compiled a mod, the dock, the island, the animations and the glass were installed but didn't load. The automatic update puts a 3.0.2 like that right.
 - The installer checks that every part is working. Later, Vitra repairs itself, or says what is wrong and offers *Repair*.

@@ -48,7 +48,7 @@ Check 'they are there next time' ([Vitra.Pointers.Imported]::Load().Count -eq 2)
 # A collection of the community: the same files, named after each state, and about.txt.
 $c = "$dir\community\cursors\test-pack"; New-Item -ItemType Directory $c | Out-Null; Copy-Item "$dir\pack\a1.cur" "$c\Arrow.cur"; Copy-Item "$dir\pack\zz9.cur" "$c\Hand.cur"
 Set-Content "$c\about.txt" 'name=Test pack', 'name:pt-BR=Pacote de teste', 'author=Somebody', 'license=CC0-1.0' -Encoding UTF8
-$l = [Vitra.Pointers.Imported]::Community("$dir\community\cursors")
+$l = [Vitra.Pointers.Imported]::Shipped('community', "$dir\community\cursors")
 Check 'a collection of the community' ($l.Count -eq 1 -and $l[0].Key -eq 'by-test-pack' -and $l[0].Name.En -eq 'Test pack' -and $l[0].Group -eq 'community' -and $l[0].Has($R::Hand))
 [Vitra.Pointers.Imported]::Remove($l[0]); Check 'which nobody deletes from the app' (Test-Path $c)
 python "$PSScriptRoot\..\..\tools\check-community.py" $dir | Out-Null; Check 'its files are checked' ($LASTEXITCODE -eq 0)

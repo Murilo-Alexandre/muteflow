@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.0.3
+// @version         1.1.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe
@@ -5734,6 +5734,86 @@ UINT TaskbarEdge() {
         return edge;
     }
     return KnownTaskbarEdge();
+}
+
+// The edge kept for the taskbar, where the island doesn't go: where Windows'
+// settings have it (true at once, also while it is hidden or on its way), or
+// where it is, on a Windows without that setting. The second value: whether
+// every monitor has one, or only the main one.
+struct TaskbarEdges {
+    UINT main = UINT_MAX;
+    bool all = false;
+    // The dock's own, for the monitors where it was taken elsewhere.
+    std::vector<std::pair<std::wstring, UINT>> own;
+    bool operator==(const TaskbarEdges&) const = default;
+};
+TaskbarEdges KeptEdge() {
+    constexpr PCWSTR kAdvanced =
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced";
+    DWORD edge = 0, all = 0, size = sizeof(DWORD);
+    if (RegGetValueW(HKEY_CURRENT_USER, kAdvanced, L"TaskbarLocation",
+                     RRF_RT_REG_DWORD, nullptr, &edge, &size) ||
+        edge > ABE_BOTTOM) {
+        edge = TaskbarEdge();
+    }
+    size = sizeof(DWORD);
+    RegGetValueW(HKEY_CURRENT_USER, kAdvanced, L"MMTaskbarEnabled",
+                 RRF_RT_REG_DWORD, nullptr, &all, &size);
+    TaskbarEdges edges{edge, all != 0};
+    WCHAR on[8] = L"";
+    size = sizeof(on);
+    HKEY key = nullptr;
+    if ((RegGetValueW(HKEY_CURRENT_USER, L"Software\\Vitra\\Dock", L"enabled",
+                      RRF_RT_REG_SZ, nullptr, on, &size) ||
+         wcscmp(on, L"0")) &&
+        !RegOpenKeyExW(HKEY_CURRENT_USER, L"Software\\Vitra\\Dock\\Edges", 0,
+                       KEY_READ, &key)) {
+        for (DWORD i = 0;; i++) {
+            WCHAR name[256];
+            DWORD length = ARRAYSIZE(name), value = 0, type = 0;
+            size = sizeof(value);
+            if (RegEnumValueW(key, i, name, &length, nullptr, &type,
+                              (BYTE*)&value, &size)) {
+                break;
+            }
+            if (type == REG_DWORD && value <= ABE_BOTTOM) {
+                edges.own.push_back({name, value});
+            }
+        }
+        RegCloseKey(key);
+    }
+    return edges;
+}
+// (The islands' thread only.)
+TaskbarEdges g_keptEdge;
+
+UINT KeptEdgeOn(HMONITOR monitor) {
+    if (g_keptEdge.main == UINT_MAX) {
+        g_keptEdge = KeptEdge();
+    }
+    MONITORINFOEXW info{};
+    info.cbSize = sizeof(info);
+    if (!monitor || !GetMonitorInfoW(monitor, &info) ||
+        (info.dwFlags & MONITORINFOF_PRIMARY)) {
+        return g_keptEdge.main;
+    }
+    if (!g_keptEdge.all) {
+        return UINT_MAX;
+    }
+    if (!g_keptEdge.own.empty()) {
+        DISPLAY_DEVICEW device{sizeof(device)};
+        const bool found =
+            EnumDisplayDevicesW(info.szDevice, 0, &device,
+                                EDD_GET_DEVICE_INTERFACE_NAME) &&
+            *device.DeviceID;
+        for (const auto& [name, edge] : g_keptEdge.own) {
+            if (!_wcsicmp(name.c_str(),
+                          found ? device.DeviceID : info.szDevice)) {
+                return edge;
+            }
+        }
+    }
+    return g_keptEdge.main;
 }
 
 // The monitor a taskbar belongs to: the one under its row next to the
@@ -50000,6 +50080,8 @@ void ShowIslandNotice(WCHAR glyph,
 // clicked, and the island's own. On a thread of its own, with a window that
 // takes the focus while it's open.
 constexpr UINT WM_APP_VITRA_MENU = WM_APP + 177;
+// The taskbar's edge is another (Windows refuses to post WM_SETTINGCHANGE).
+constexpr UINT WM_APP_TASKBAR_EDGE = WM_APP + 179;
 constexpr int kMenuIslandSettings = 1;
 constexpr int kMenuNotificationOptions = 2;
 struct WindowsPage {
@@ -119234,6 +119316,50 @@ class Island final : public DropTarget::Receiver {
                    ? FindAppPlace(m_placeApp)
                    : nullptr;
     }
+    // The edge of this monitor that the taskbar has (UINT_MAX: none).
+    UINT TakenEdge() const {
+        // (Asked many times a frame.)
+        const ULONGLONG now = GetTickCount64();
+        if (m_takenAt == 0 || now - m_takenAt > 250 ||
+            m_takenOn != m_monitorHandle) {
+            m_takenAt = now;
+            m_takenOn = m_monitorHandle;
+            m_takenEdge = KeptEdgeOn(m_monitorHandle);
+        }
+        return m_takenEdge;
+    }
+    // A place on the taskbar's edge: the one across from it instead, for as
+    // long as the taskbar is there.
+    mutable IslandPlace m_offTaskbar;
+    mutable UINT m_takenEdge = UINT_MAX;
+    mutable HMONITOR m_takenOn = nullptr;
+    mutable ULONGLONG m_takenAt = 0;
+    const IslandPlace& OffTaskbar(const IslandPlace& place) const {
+        const bool side = g_settings.islandVerticalSides &&
+                          (place.x < 0.001 || place.x > 0.999) &&
+                          place.y > 0.001 && place.y < 0.999;
+        const UINT edge = side              ? place.x < 0.5 ? ABE_LEFT : ABE_RIGHT
+                          : place.y < 0.001 ? ABE_TOP
+                          : place.y > 0.999 ? ABE_BOTTOM
+                                            : UINT_MAX;
+        if (edge == UINT_MAX || edge != TakenEdge()) {
+            return place;
+        }
+        m_offTaskbar = place;
+        (side ? m_offTaskbar.x : m_offTaskbar.y) =
+            1 - (side ? place.x : place.y);
+        return m_offTaskbar;
+    }
+   public:
+    void ForgetTakenEdge() { m_takenAt = 0; }
+
+   private:
+    // How near the taskbar's edge it is dragged (as `m_placeY`).
+    double DragLimit() const {
+        return m_roomHeight > 0
+                   ? std::clamp(1 - 120.0 * m_dpiScale / m_roomHeight, 0.5, 1.0)
+                   : 1;
+    }
     const IslandPlace& CurrentPlace() const {
         static const IslandPlace kTop{L"", 0.5, 0};
         static const IslandPlace kNotches[] = {
@@ -119244,10 +119370,8 @@ class Island final : public DropTarget::Receiver {
         if (m_notch >= 0) {
             return kNotches[m_notch];
         }
-        if (const IslandPlace* place = SpotPlace()) {
-            return *place;
-        }
-        return g_islandPlace;
+        const IslandPlace* place = SpotPlace();
+        return OffTaskbar(place ? *place : g_islandPlace);
     }
     // For the app in front: what's playing shows its buttons or its cover
     // and title (kAppMediaButtons, kAppMediaTitle), its room from the edges
@@ -152808,6 +152932,12 @@ void Island::DragTo(POINT cursor) {
         m_placeY = y < hold                  ? 0
                    : m_roomHeight - y < hold ? 1
                                              : y / m_roomHeight;
+        // (Not onto the taskbar's edge.)
+        if (!m_vertical && TakenEdge() == ABE_BOTTOM) {
+            m_placeY = std::min(m_placeY, DragLimit());
+        } else if (!m_vertical && TakenEdge() == ABE_TOP) {
+            m_placeY = std::max(m_placeY, 1 - DragLimit());
+        }
     }
     m_placeVelocityX = m_placeVelocityY = 0;
     Render();
@@ -152819,6 +152949,13 @@ void Island::FinishDrag() {
     double x = m_placeX;
     double y = m_placeY;
     m_dragSnapped = false;
+    // Let go against the taskbar's edge: back to the one across from it.
+    if (!m_vertical && TakenEdge() == ABE_BOTTOM && y >= DragLimit() - 0.001) {
+        y = 0;
+    } else if (!m_vertical && TakenEdge() == ABE_TOP &&
+               y <= 1 - DragLimit() + 0.001) {
+        y = 1;
+    }
     if (m_vertical || (y > 0 && y < 1)) {
         double best = 64.0 * m_scale;
         for (double px : {0.0, 0.5, 1.0}) {
@@ -154846,7 +154983,7 @@ void Island::SetAppBarPosition(bool force) {
                 (int)std::lround(kPillHeight * PillHeightScale() * m_scale);
         }
     } else if (!m_bar) {
-        const IslandPlace& place = g_islandPlace;
+        const IslandPlace& place = OffTaskbar(g_islandPlace);
         const bool upright = g_settings.islandVerticalSides &&
                              (place.x < 0.001 || place.x > 0.999) &&
                              place.y > 0.001 && place.y < 0.999;
@@ -179116,11 +179253,18 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
             UpdateFill();
             StartIslandAnimation();
             break;
+        case WM_APP_TASKBAR_EDGE:
+            // The taskbar moved to another edge (or a bar came or went): the
+            // pill's room is another.
+            if (const auto kept = KeptEdge(); kept != g_keptEdge) {
+                g_keptEdge = kept;
+                ForEachIsland(&Island::ForgetTakenEdge);
+                ShowPlacesChanged(true);
+            }
+            return 0;
         case WM_SETTINGCHANGE:
             // (The week's first day, or the language of Windows' dates.)
             ForgetWeekdays();
-            // The taskbar moved to another edge (or a bar came or went): the
-            // pill's room is another.
             if (wParam == SPI_SETWORKAREA) {
                 CheckAppBarRoom();
                 Relayout();
@@ -181562,10 +181706,46 @@ DWORD WINAPI VitraThread(void*) {
         return 0;
     }
     const HANDLE changed = CreateEventW(nullptr, FALSE, FALSE, nullptr);
-    const HANDLE both[] = {g_vitraStop, changed};
+    // Windows' own settings of the taskbar: moving it tells nobody (see
+    // KeptEdge).
+    HKEY taskbar = nullptr;
+    RegOpenKeyExW(HKEY_CURRENT_USER,
+                  L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
+                  0, KEY_NOTIFY, &taskbar);
+    const HANDLE moved = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    auto watchTaskbar = [&] {
+        if (taskbar) {
+            RegNotifyChangeKeyValue(taskbar, FALSE, REG_NOTIFY_CHANGE_LAST_SET, moved, TRUE);
+        }
+    };
+    watchTaskbar();
+    auto kept = KeptEdge();
+    // (And the dock's, for each monitor.)
+    HKEY dock = nullptr;
+    const HANDLE dockChanged = CreateEventW(nullptr, FALSE, FALSE, nullptr);
+    RegCreateKeyExW(HKEY_CURRENT_USER, L"Software\\Vitra\\Dock", 0, nullptr, 0,
+                    KEY_NOTIFY, nullptr, &dock, nullptr);
+    auto watchDock = [&] {
+        if (dock) {
+            RegNotifyChangeKeyValue(dock, TRUE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, dockChanged, TRUE);
+        }
+    };
+    watchDock();
+    const HANDLE both[] = {g_vitraStop, changed, moved, dockChanged};
     for (;;) {
         RegNotifyChangeKeyValue(key, FALSE, REG_NOTIFY_CHANGE_NAME | REG_NOTIFY_CHANGE_LAST_SET, changed, TRUE);
-        if (WaitForMultipleObjects(2, both, FALSE, INFINITE) != WAIT_OBJECT_0 + 1) {
+        DWORD what;
+        while ((what = WaitForMultipleObjects(4, both, FALSE, INFINITE)) >= WAIT_OBJECT_0 + 2 &&
+               what <= WAIT_OBJECT_0 + 3) {
+            what == WAIT_OBJECT_0 + 2 ? watchTaskbar() : watchDock();
+            if (const auto now = KeptEdge(); now != kept) {
+                kept = now;
+                if (const HWND island = FindWindow(kIslandClassName, nullptr)) {
+                    PostMessage(island, WM_APP_TASKBAR_EDGE, 0, 0);
+                }
+            }
+        }
+        if (what != WAIT_OBJECT_0 + 1) {
             break;
         }
         // (A preset writes many at once.)
@@ -181588,6 +181768,13 @@ DWORD WINAPI VitraThread(void*) {
         }
     }
     CloseHandle(changed);
+    CloseHandle(moved);
+    CloseHandle(dockChanged);
+    for (HKEY k : {taskbar, dock}) {
+        if (k) {
+            RegCloseKey(k);
+        }
+    }
     RegCloseKey(key);
     return 0;
 }

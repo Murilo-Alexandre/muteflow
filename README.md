@@ -28,7 +28,7 @@ Clock, control center, brightness of each monitor, volume, mixer, music, notific
 <p align="center"><img src="docs/media/island.gif" width="720" alt="The island opening, and its control center"></p>
 
 ### Cursors
-41 collections drawn for all 17 states of Windows' cursors, with click effects and trails. You can also import your own `.cur`, `.ani`, `.png` or `.zip`.
+49 collections drawn for all 17 states of Windows' cursors, with click effects and trails. You can also import your own `.cur`, `.ani`, `.png` or `.zip`.
 
 <p align="center"><img src="docs/media/cursors.gif" width="720" alt="Twelve of the cursor collections, moving"></p>
 
@@ -81,7 +81,7 @@ Vitra never turns off or goes around a protection of Windows. Every release has 
 
 **Update:** new versions arrive by themselves. In *Vitra center › Updates* you see what is new, check now, or turn that off. Your options, profiles and imported cursors stay, and if a version doesn't work the previous one comes back.
 
-**Uninstall:** *Windows Settings › Apps › Vitra*. The taskbar, the windows, the cursors and the sound go back to Windows' own. You choose whether to keep your settings.
+**Uninstall:** *Windows Settings › Apps › Vitra*. The taskbar, the windows, the cursors and the sound go back to Windows' own. Your settings are kept for the next time, unless you turn on *Remove everything, without a trace*.
 
 ## Light, safe and reversible
 - **Light.** The effects draw only while something moves, and pause in full screen. With music playing, the island measured 0.08% of one core and 77 MB on a laptop ([results, in Portuguese](docs/RESULTADOS.pt-BR.md)).
