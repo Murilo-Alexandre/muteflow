@@ -54,10 +54,10 @@ try {
     $isl = $S::Get('Island'); Check 'Vitra Default: title, buttons, queue and playlists on the island' (-not ('islandMedia', 'mediaTitle', 'mediaButtons', 'islandMediaMore' | Where-Object { $isl.Get($_) -ne '1' }))
     # An update keeps what the person sees; who installs for the first time gets the official look.
     foreach ($had in $true, $false) {
-        $S::SetApp('born', '3.0'); $dock.ResetAll(); foreach ($n in 'line.length', 'elements.clock', 'elements.search') { Remove-ItemProperty 'HKCU:\Software\Vitra\Dock' $n -ErrorAction SilentlyContinue }
+        $S::SetApp('born', '3.0'); $dock.ResetAll(); foreach ($n in 'line.length', 'elements.clock', 'elements.search', 'elements.taskView', 'elements.widgets') { Remove-ItemProperty 'HKCU:\Software\Vitra\Dock' $n -ErrorAction SilentlyContinue }
         $dock.Set('icons.size', '31'); $S::Begin($had)
-        if ($had) { Check 'an update keeps the size chosen, the short line and Windows'' search and clock' ($dock.Get('icons.size') -eq '31' -and $dock.Get('line.length') -eq '10' -and $dock.Get('elements.search') -eq 'windows' -and $dock.Get('elements.clock') -eq '0') }
-        else { Check "a new one is born with the long line, the magnifier and the clock ($($dock.Get('line.length')) $($dock.Get('elements.search')) $($dock.Get('elements.clock')))" ($dock.Get('line.length') -eq '30' -and $dock.Get('elements.search') -eq 'icon' -and $dock.Get('elements.clock') -eq '1') }
+        if ($had) { Check 'an update keeps the size chosen, the short line and Windows'' search and clock' ($dock.Get('icons.size') -eq '31' -and $dock.Get('line.length') -eq '10' -and $dock.Get('elements.search') -eq 'windows' -and $dock.Get('elements.clock') -eq '0' -and $dock.Get('elements.taskView') -eq 'windows' -and $dock.Get('elements.widgets') -eq 'windows') }
+        else { Check "a new one is born with the long line, the magnifier and the clock ($($dock.Get('line.length')) $($dock.Get('elements.search')) $($dock.Get('elements.clock')))" ($dock.Get('line.length') -eq '30' -and $dock.Get('elements.search') -eq 'icon' -and $dock.Get('elements.clock') -eq '1' -and $dock.Get('elements.taskView') -eq 'hide' -and $dock.Get('elements.widgets') -eq 'hide' -and $dock.Get('windows.combine') -eq 'always') }
     }
 } finally {
     $S::Apply($before, $null); $S::SetApp('born', $born); $S::SetApp('player.pinned', $pinned); Remove-Item $file -ErrorAction SilentlyContinue

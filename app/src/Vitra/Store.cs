@@ -314,6 +314,9 @@ namespace Vitra
         {
             new[] { "Dock", "behavior.hiding", "windows", "auto" }, new[] { "Dock", "monitors.show", "windows", "all" }, new[] { "Dock", "behavior.alignment", "windows", "center" },
             new[] { "Dock", "line.length", "10", "30" }, new[] { "Dock", "elements.search", "windows", "icon" }, new[] { "Dock", "elements.clock", "0", "1" },
+            new[] { "Dock", "elements.taskView", "windows", "hide" }, new[] { "Dock", "elements.widgets", "windows", "hide" }, new[] { "Dock", "elements.resume", "windows", "hide" },
+            // (Windows' own options, all of them: whatever Windows had, the look is the same.)
+            new[] { "Dock", "behavior.position", "windows", "bottom" }, new[] { "Dock", "windows.badges", "windows", "show" }, new[] { "Dock", "windows.flashing", "windows", "on" }, new[] { "Dock", "windows.showDesktop", "windows", "show" }, new[] { "Dock", "windows.combine", "windows", "always" }, new[] { "Dock", "windows.combineOthers", "windows", "always" }, new[] { "Dock", "monitors.buttons", "windows", "all" },
             new[] { "Start", "menu.theme", "", "LiquidGlass" }, new[] { "Center", "panels.theme", "", "FrostyGlass" },
             new[] { "Glass", "effect.opacity", "35", "45" }, new[] { "Cursors", "cursors.family", "liquid", "ink-pebble" }, new[] { "Cursors", "cursors.size", "32", "30" },
         };
@@ -344,6 +347,7 @@ namespace Vitra
             {
                 if (App("player.pinned") == null) SetApp("player.pinned", "0");
                 if (!MuteFlow.Config.Exists) { var c = MuteFlow.Config.Load(); c.Style = "clean"; c.Save(); }
+                WindowsSetting.Official();
             }
             SetApp("born", Now);
         }
@@ -351,8 +355,9 @@ namespace Vitra
         /// <summary>Everything as Vitra is born, for who asks for it.</summary>
         public static void Official(MuteFlow.AppHost host)
         {
-            KeepForUndo();
+            KeepForUndo(); SetApp("undo.windows", WindowsSetting.Now());
             foreach (var m in Modules) m.ResetAll();
+            WindowsSetting.Official();
             SetApp("player.pinned", "0");
             if (host != null) { host.Config.SetLook(new MuteFlow.Config { Style = "clean" }.Look()); host.ApplyLook(); }
         }
@@ -442,7 +447,8 @@ namespace Vitra
         /// </summary>
         public static void Apply(Profile p, MuteFlow.AppHost host)
         {
-            Capture("undo").Write(UndoPath);
+            bool official = p.Ready && p.Path != null && System.IO.Path.GetFileName(p.Path) == "0-vitra.vitra";
+            KeepForUndo(); if (official) SetApp("undo.windows", WindowsSetting.Now());
             foreach (var m in Modules)
             {
                 Dictionary<string, string> v;
@@ -474,12 +480,13 @@ namespace Vitra
             }
             Dictionary<string, string> look;
             if (host != null && p.Values.TryGetValue("MuteFlow", out look) && look.Count > 0) { host.Config.SetLook(look); host.ApplyLook(); }
+            if (official) WindowsSetting.Official();
         }
 
         static bool Personal(string key) { return key.StartsWith("elements.") || key.StartsWith("behavior.") || key.StartsWith("monitors.") || key.StartsWith("windows.") || key.StartsWith("advanced.") || key.StartsWith("roles.") || key.StartsWith("comfort.") || key == "cursors.size"; }
 
-        public static void KeepForUndo() { Capture("undo").Write(UndoPath); }
+        public static void KeepForUndo() { Capture("undo").Write(UndoPath); SetApp("undo.windows", null); }
         public static bool CanUndo { get { return File.Exists(UndoPath); } }
-        public static void Undo(MuteFlow.AppHost host) { var p = Profile.Read(UndoPath); Apply(p, host); }
+        public static void Undo(MuteFlow.AppHost host) { var p = Profile.Read(UndoPath); string w = App("undo.windows"), now = WindowsSetting.Now(); Apply(p, host); if (w != null) { SetApp("undo.windows", now); WindowsSetting.Put(w); } }
     }
 }

@@ -4,9 +4,10 @@ What changed in each version. The full notes, in English and Portuguese, are in 
 ## 3.5.0
 - The app is organized by what each thing is: taskbar, dynamic island, Start menu, Notification center, window animations, window material, cursors. Styles are chosen by moving pictures, and only the settings of the chosen one show. Shape, material, colors, icons and animation combine freely.
 - Start menu and Notification center: two new parts, with ready themes (Rosé Pine, liquid glass and dozens more) and their color, transparency, blur, corners and border as you like.
+- Taskbar: options to hide the widgets with the weather, and the phone's Resume button.
 - Taskbar: 35 ready themes; one piece, in groups or one for each icon; tiles and indicators; new animations: jump, jump with a wave and open fan.
 - Island: closed as a drop, with or without the little creature; how it moves, and its speed.
-- Vitra Default is the official look, complete. Each part, or everything, goes back to it with a button. Who already has Vitra keeps their settings.
+- Vitra Default is the official look, complete. It also sets Windows' own options that the look needs (hiding the taskbar, every monitor, search icon, task view, dark mode, transparency…), once, and a complete removal gives them back. Each part, or everything, goes back to it with a button. Who already has Vitra keeps their settings.
 - The window of the app: dragged to the top it stays maximized, and leaves the taskbar free. The mouse no longer gets lost over buttons and menus on monitors with another scale.
 - Taskbar: the clock and the tray show in it in every Windows 11. Before, only the newest builds had them there.
 - Taskbar: on a second monitor it no longer opens behind some maximized apps.

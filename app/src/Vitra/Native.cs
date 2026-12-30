@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
 using Microsoft.Win32;
 
@@ -107,6 +108,14 @@ namespace Vitra
             using (var k = Registry.CurrentUser.CreateSubKey(path)) k.SetValue(name, on ? 1 : 0, RegistryValueKind.DWord);
             line.Add(() => { IntPtr r; SendMessageTimeout((IntPtr)0xFFFF, 0x1A, IntPtr.Zero, area, 2, 200, out r); });
         }
+
+        // Vitra Default's: without transparency there is no glass, and its colors were chosen over the dark.
+        // (The taskbar's own are the dock's options, that write them.) Written once, never at each start.
+        static IEnumerable<WindowsSetting> Looks { get { return new[] { All[0], All[1], All[2], All[All.Count - 1] }; } }
+        /// <summary>How they are now, for who undoes it: one letter for each.</summary>
+        public static string Now() { return string.Concat(Looks.Select(w => w.Get() ? "1" : "0")); }
+        public static void Put(string what) { int i = 0; foreach (var w in Looks) { if (i < what.Length && w.Get() != (what[i] == '1')) w.Set(what[i] == '1'); i++; } }
+        public static void Official() { Put("1111"); }
 
         static AppBar Bar() { return new AppBar { cb = Marshal.SizeOf(typeof(AppBar)), hwnd = FindWindow("Shell_TrayWnd", null) }; }
 

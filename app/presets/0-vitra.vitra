@@ -12,6 +12,16 @@ line.length=30
 monitors.show=all
 elements.search=icon
 elements.clock=1
+elements.taskView=hide
+elements.widgets=hide
+elements.resume=hide
+behavior.position=bottom
+windows.badges=show
+windows.flashing=on
+windows.showDesktop=show
+windows.combine=always
+windows.combineOthers=always
+monitors.buttons=all
 [Island]
 islandExpand=2
 islandAllMonitors=1

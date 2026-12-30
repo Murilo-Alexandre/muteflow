@@ -278,7 +278,7 @@ namespace Vitra
                     Cards(new Words("When an app opens", "Quando um aplicativo abre"), None, "animation.launch"),
                     P(new Words("Always", "Sempre"), null, "animation.reflow")),
                 S("items", new Words("What it shows", "O que aparece"), None,
-                    P(None, null, "elements.apps", "elements.start", "elements.search", "elements.taskView", "elements.tray", "elements.clock", "windows.showDesktop"),
+                    P(None, null, "elements.apps", "elements.start", "elements.search", "elements.taskView", "elements.widgets", "elements.resume", "elements.tray", "elements.clock", "windows.showDesktop"),
                     P(new Words("Windows of the same app", "Janelas do mesmo aplicativo"), null, "windows.combine", "windows.combineOthers")),
                 S("hide", new Words("Hiding and the line", "Esconder e listra"), new Words("Hidden, the taskbar closes into a line at the edge of the screen.", "Escondida, a barra vira uma listra na borda da tela."),
                     P(None, null, "behavior.hiding", "behavior.line ? behavior.hiding!=always,permanent"),

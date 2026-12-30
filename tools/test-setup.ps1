@@ -73,6 +73,11 @@ Check 'the uninstaller ends well' ((App '--uninstall', '--quiet') -eq 0)
 elseif ($Which -eq 'clean') {
 Part 'A clean Windows, without Windhawk'
 Check 'Windhawk is not here' (-not (Test-Path "$env:ProgramFiles\Windhawk\windhawk.exe"))
+# Windows' own options that the look needs, as they are before it. (Another way than the look's, for some of them: it has to change them.)
+$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'; $colors = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Themes\Personalize'
+Set-ItemProperty $adv TaskbarGlomLevel 2 -Type DWord; Set-ItemProperty $colors EnableTransparency 0 -Type DWord
+$native = @(@($adv, 'ShowTaskViewButton', 0), @('HKCU:\Software\Microsoft\Windows\CurrentVersion\Search', 'SearchboxTaskbarMode', 1), @($adv, 'MMTaskbarEnabled', 1), @($adv, 'TaskbarGlomLevel', 0), @($colors, 'AppsUseLightTheme', 0), @($colors, 'SystemUsesLightTheme', 0), @($colors, 'EnableTransparency', 1))
+$first = $native | ForEach-Object { "$($_[1])=$(Val $_[0] $_[1])" }; $guarded = "$(Val $adv 'TaskbarDa')"
 Check 'the installer ends well' ((Setup "$t\9.0.0\Vitra-Setup.exe" '/S') -eq 0)
 Whole '9.0.0'
 Check 'Windhawk was installed and is running' ((Get-Service Windhawk).Status -eq 'Running')
@@ -89,8 +94,13 @@ Working 'installed'
 function Used($m, $n) { $v = Val "HKCU:\Software\Vitra\$m" $n; if ($null -eq $v) { $v = Val "$wh\local@vitra-$($m.ToLower())\Settings" $n }; "$v" }
 $look = @(@('Dock', 'behavior.hiding', 'auto'), @('Dock', 'monitors.show', 'all'), @('Dock', 'line.length', '30'), @('Dock', 'elements.search', 'icon'), @('Dock', 'elements.clock', '1'), @('Start', 'menu.theme', 'LiquidGlass'), @('Center', 'panels.theme', 'FrostyGlass'), @('Cursors', 'cursors.family', 'ink-pebble')) | Where-Object { (Used $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0])/$($_[1])=$(Used $_[0] $_[1])" }
 Check "who installs for the first time has the whole Vitra Default $look" (-not $look)
+$odd = $native | Where-Object { (Val $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[1])=$(Val $_[0] $_[1])" }; Check "and Windows' own options are as it needs $odd" (-not $odd)
+Check 'what Windows keeps for itself was not touched' ("$(Val $adv 'TaskbarDa')" -eq $guarded)
+# Changed by the person later, in Windows: it stays, also when the app starts again.
+Set-ItemProperty $adv ShowTaskViewButton 1 -Type DWord; Start-Sleep 5; Check 'turned on in Windows, Vitra follows' ((Used 'Dock' 'elements.taskView') -eq 'show')
+Stop-Process -Name explorer -Force; Start-Sleep 12; if (-not (Get-Process explorer -ErrorAction SilentlyContinue)) { Start-Process explorer; Start-Sleep 8 }
+Check 'and it stays so when it all starts again' ((Val $adv 'ShowTaskViewButton') -eq 1); Set-ItemProperty $adv ShowTaskViewButton 0 -Type DWord; Start-Sleep 3
 # As if Vitra had taken the dock to the left and hidden the corner button, and the person had since put the button back.
-$adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 foreach ($x in @(@('TaskbarLocation', 3, 0, 0), @('TaskbarSd', 1, 0, 1))) { $k = "HKCU:\Software\Vitra\Windows\$($x[0])"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Key $adv.Substring(6); Set-ItemProperty $k Was $x[1] -Type DWord; Set-ItemProperty $k Now $x[2] -Type DWord; Set-ItemProperty $adv $x[0] $x[3] -Type DWord }
 Check 'the engine is out of sight' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -eq 1)
 
@@ -103,6 +113,7 @@ Check 'its tasks are gone' (-not (Get-ScheduledTask -TaskPath '\Vitra\' -ErrorAc
 Check 'Windhawk, that it had installed, is gone' (-not (Test-Path "$env:ProgramFiles\Windhawk\windhawk.exe"))
 Check 'and so are its keys and its data' (-not (Test-Path 'HKLM:\SOFTWARE\Windhawk') -and -not (Get-ChildItem "$env:ProgramData\Windhawk" -Recurse -File -ErrorAction SilentlyContinue | Where-Object Extension -ne '.dll'))
 Check 'Windows has its own taskbar options back, and keeps the ones the person changed' ((Val $adv 'TaskbarLocation') -eq 3 -and (Val $adv 'TaskbarSd') -eq 1)
+$last = $native | ForEach-Object { "$($_[1])=$(Val $_[0] $_[1])" }; $odd = Compare-Object $first $last | ForEach-Object { "$($_.InputObject)$($_.SideIndicator)" }; Check "and the ones that the look had changed are as before it $odd" (-not $odd)
 
 }
 else {

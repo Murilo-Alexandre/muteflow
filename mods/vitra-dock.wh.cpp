@@ -267,6 +267,28 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
     - windows: Seguir o Windows
     - show: Mostrar
     - hide: Ocultar
+  - widgets: windows
+    $name: Widgets and weather
+    $name:pt-BR: Widgets e clima
+    $description: "Hidden only in the bar: Windows lets no program change its own option. Turned on there, it comes back"
+    $description:pt-BR: "Oculto só na barra: o Windows não deixa nenhum programa mudar a opção dele. Ligado lá, volta a aparecer"
+    $options:
+    - windows: Follow Windows
+    - hide: Hide
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - hide: Ocultar
+  - resume: windows
+    $name: Resume from the phone
+    $name:pt-BR: Continuar do celular
+    $description: "The button of what was open on the phone, in the Windows that has it"
+    $description:pt-BR: "O botão do que estava aberto no celular, no Windows que tem isso"
+    $options:
+    - windows: Follow Windows
+    - hide: Hide
+    $options:pt-BR:
+    - windows: Seguir o Windows
+    - hide: Ocultar
   - clock: false
     $name: Clock
     $name:pt-BR: Relógio
@@ -1435,6 +1457,7 @@ DWORD WINAPI WatchUserValues(void*) {
     constexpr PCWSTR kKeys[] = {VITRA_KEY,
         L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Advanced",
         L"Software\\Microsoft\\Windows\\CurrentVersion\\Search",
+        L"Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Notification",
         L"Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\StuckRects3"};
     constexpr int kCount = ARRAYSIZE(kKeys);
     HKEY keys[kCount]{};
@@ -1499,7 +1522,7 @@ struct Settings {
     bool risco, riscoClique;
     double riscoComprimento, riscoGrossura, riscoCantos, riscoOpacidade;
     std::optional<Color> riscoCor;
-    bool soAbertos, iniciar, relogio, bandeja, indicadores;
+    bool soAbertos, iniciar, widgets, continuar, relogio, bandeja, indicadores;
     bool ampliar;
     double ampliacao, raio, espalhar, velocidade;
     int curva;
@@ -1570,6 +1593,8 @@ void LoadSettings() {
     s.realce = CfgInt(L"icons.plate");
     s.soAbertos = StrSetting(L"elements.apps") == L"running";
     s.iniciar = CfgInt(L"elements.start");
+    s.widgets = StrSetting(L"elements.widgets") != L"hide";
+    s.continuar = StrSetting(L"elements.resume") != L"hide";
     s.relogio = CfgInt(L"elements.clock");
     s.bandeja = CfgInt(L"elements.tray");
     s.indicadores = CfgInt(L"elements.indicators");
@@ -1704,6 +1729,15 @@ const std::vector<NativeOption>& NativeOptions() {
     return all;
 }
 constexpr WCHAR kHiding[] = L"behavior.hiding";
+
+// Windows keeps these for itself: no program may change them, and none is
+// changed here. Hidden in the dock, they come back when the person turns them
+// on in Windows. (What Windows had when they were hidden is remembered.)
+constexpr WCHAR kResume[] = L"Software\\Microsoft\\Windows\\CurrentVersion\\CrossDeviceResume\\Notification";
+struct { PCWSTR name, key, value; } constexpr kOnlyHere[] = {
+    {L"elements.widgets", kAdvanced, L"TaskbarDa"},
+    {L"elements.resume", kResume, L"Status"},
+};
 constexpr WCHAR kClock[] = L"elements.clock", kClockWas[] = L"windows.clockWas";
 
 // The edge of the screen, asked of the taskbar as Windows' own settings do.
@@ -1741,7 +1775,8 @@ void ApplyNativeSettings() {
     for (auto& o : NativeOptions()) {
         if (!ChosenNow(o.name, &v)) continue;
         for (auto& [choice, x] : o.choices) {
-            if (v != choice || ReadDword(o.key, o.value, ~0u) == (DWORD)x) continue;
+            // (Never written, it is Windows' default: nothing to change, and nothing to give back.)
+            if (v != choice || ReadDword(o.key, o.value, o.def) == (DWORD)x) continue;
             DWORD d = x;
             // Given back to Windows when the dock goes.
             if (!x && !wcscmp(o.name, kClock)) Wh_SetIntValue(kClockWas, 1);
@@ -1754,6 +1789,8 @@ void ApplyNativeSettings() {
     }
     if (changed)
         SendNotifyMessage(HWND_BROADCAST, WM_SETTINGCHANGE, 0, (LPARAM)L"TraySettings");
+    for (auto& o : kOnlyHere)
+        if (ChosenNow(o.name, &v)) Wh_SetIntValue((std::wstring(L"seen.") + o.name).c_str(), (int)ReadDword(o.key, o.value, 1));
     if (ChosenNow(kHiding, &v)) {
         APPBARDATA abd{sizeof(abd)};
         UINT state = (UINT)SHAppBarMessage(ABM_GETSTATE, &abd);
@@ -1807,6 +1844,14 @@ void FollowNativeSettings() {
                 if (!now) now = choice;
             }
             return now;
+        });
+    for (auto& o : kOnlyHere)
+        follow(o.name, [&](const std::wstring&) -> PCWSTR {
+            const std::wstring seen = std::wstring(L"seen.") + o.name;
+            const int real = (int)ReadDword(o.key, o.value, 1);
+            if (real == Wh_GetIntValue(seen.c_str(), real)) return nullptr;
+            Wh_SetIntValue(seen.c_str(), real);
+            return real ? L"windows" : nullptr;
         });
     follow(kHiding, [](const std::wstring& v) -> PCWSTR {
         const bool on = AutoHideOn();
@@ -2036,7 +2081,7 @@ winrt::com_ptr<ID2D1Geometry> Outline(const Shape& s, int edge) {
 ////////////////////////////////////////////////////////////////////////////////
 // The state of each taskbar (all of it on the taskbar's thread).
 
-enum class Kind { App, Start, Tray, Search, Other };
+enum class Kind { App, Start, Tray, Search, Widgets, Resume, Other };
 
 // A highlight that Windows draws behind an icon, and its cut in the glass's shape.
 struct Plate {
@@ -2489,6 +2534,14 @@ void RenewSearchIcon(FrameworkElement const& search) {
     Log(L"Search icon made again, at %.3f", progress);
 }
 
+// The phone's button is an extension of the row too, told by what is in it.
+bool HasResume(DependencyObject const& e, int depth = 5) {
+    if (std::wstring_view(winrt::get_class_name(e)).find(L"CrossDeviceResume") != std::wstring_view::npos) return true;
+    for (int i = 0, n = depth ? Media::VisualTreeHelper::GetChildrenCount(e) : 0; i < n; i++)
+        if (HasResume(Media::VisualTreeHelper::GetChild(e, i), depth - 1)) return true;
+    return false;
+}
+
 void ReadItem(Item& it, FrameworkElement const& el) {
     auto cls = winrt::get_class_name(el);
     auto aid = Automation::AutomationProperties::GetAutomationId(el);
@@ -2500,11 +2553,16 @@ void ReadItem(Item& it, FrameworkElement const& el) {
         it.appName = Automation::AutomationProperties::GetName(el);
     } else if (cls == L"Taskbar.TaskbarExtensionElement") {
         // The search box is one too: only the tray has the tray in it.
-        if (it.kind != Kind::Tray && it.kind != Kind::Search)
+        if (it.kind != Kind::Tray && it.kind != Kind::Search && it.kind != Kind::Resume)
             it.kind = FindDown(el, L"SystemTray.SystemTrayFrame", nullptr, 5) ? Kind::Tray : Kind::Search;
+        if (it.kind == Kind::Search && HasResume(el)) it.kind = Kind::Resume;
         it.still = it.kind == Kind::Tray || el.ActualWidth() > 60;
     } else if (aid == L"StartButton") {
         it.kind = Kind::Start;
+    } else if (aid == L"WidgetsButton" || cls == L"Taskbar.AugmentedEntryPointButton") {
+        it.kind = Kind::Widgets;
+    } else if (std::wstring_view(cls).find(L"CrossDeviceResume") != std::wstring_view::npos) {
+        it.kind = Kind::Resume;
     }
     auto had = std::exchange(it.plates, {});
     if (it.kind == Kind::Tray || it.kind == Kind::Search) return;
@@ -3361,6 +3419,8 @@ bool Tick(Bar& b, double dt) {
         bool show = w > 1 && at > -1000 && at < len + 3000 && el.Visibility() == Visibility::Visible;
         if (it.kind == Kind::Tray) show = show && (g_s.relogio || g_s.bandeja);
         if (it.kind == Kind::Start) show = show && g_s.iniciar;
+        if (it.kind == Kind::Widgets) show = show && g_s.widgets;
+        if (it.kind == Kind::Resume) show = show && g_s.continuar;
         if (it.kind == Kind::App)
             show = show && !(g_s.soAbertos && !IsRunning(it)) && !RuledOut(b, it);
         if (it.shown != show || !it.placed) {
