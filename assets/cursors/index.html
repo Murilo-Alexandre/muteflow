@@ -1,0 +1,77 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Vitra · Estúdio de cursores</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#101117;color:#f7f7fe;font:15px system-ui}main{max-width:1230px;margin:auto;padding:28px}header,nav,.row{display:flex;align-items:center;gap:14px;flex-wrap:wrap}header{padding-bottom:20px;border-bottom:1px solid #30313e;font-size:19px}header b{font-weight:650}small,footer{color:#afb1c6;font-size:13px}header small{margin-left:auto}em{color:#91f2d4;font:600 11px monospace;letter-spacing:2px;font-style:normal}button,select{background:#1c1e28;color:inherit;font:inherit;border:1px solid #343746;border-radius:12px;padding:10px 14px;cursor:pointer}button:hover,button.on{border-color:#96f0cf;background:#283736}aside{display:flex;flex-direction:column;gap:6px;max-height:740px;overflow:auto;scrollbar-width:thin}aside button{display:flex;gap:13px;align-items:center;text-align:left;padding:9px;background:none;border-color:transparent}article{display:grid;grid-template-columns:240px 1fr;gap:32px;margin:26px 0}h1{font-size:clamp(26px,4vw,40px);letter-spacing:-1.5px;margin:4px 0 16px}section{min-width:0}#pad{position:relative;background-color:#2a3041;background-image:radial-gradient(#9999b033 1px,transparent 1px),radial-gradient(ellipse at top,#9d89fe33,transparent 70%);background-size:18px 18px,100% 100%;height:275px;border-radius:22px;display:grid;place-items:center;overflow:hidden;cursor:none;touch-action:none;user-select:none}#pad.light{background-color:#f2efe9;color:#12131f}#pad>*{pointer-events:none}#ghost,#fx{position:absolute;inset:0}#hero{display:flex;align-items:center;gap:30px}#hero svg{filter:drop-shadow(0 8px 6px #0003)}#pad.live #hero{opacity:0}#caption{position:absolute;bottom:16px;font-size:13px;opacity:.8}nav{margin:15px 0 22px}input{accent-color:#86e4c7;max-width:130px}#grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(93px,1fr));gap:7px}#grid button{display:grid;justify-items:center;gap:8px;padding:11px 3px;font-size:12px}footer{padding:14px 0;line-height:1.6}svg{display:block}#theme{margin-left:auto}@media(max-width:760px){article{display:block}aside{flex-direction:row;margin-bottom:15px}aside button{white-space:nowrap}main{padding:14px}#hero{gap:8px}#hero svg{width:72px}#caption{font-size:11px}}
+</style>
+<main><header><svg width="32" height="32"><path d="M5 6L16 26" stroke="#57dafa" stroke-width="9" stroke-linecap="round"/><path d="M16 26L27 6" stroke="#9980ff" stroke-width="9" stroke-linecap="round"/></svg><b>Vitra</b> / Cursores <small id="count"></small></header>
+<article><aside id="list"></aside><section><em id="number"></em><h1 id="title"></h1>
+<div id="pad"><div id="hero"></div><div id="caption">Passe o mouse aqui e teste os dois botões ou o clique duplo</div><canvas id="fx"></canvas><div id="ghost"></div></div>
+<nav><label>Tamanho <input type="range" min="14" max="128" value="32" id="size"></label><span id="val"></span><label><input id="trail" type="checkbox"> Rastro</label><button id="theme">Fundo claro</button><a style='color:#94edd3;font-size:14px' id='save'>Baixar ZIP · 32 px</a></nav>
+<div id="grid"></div><footer id="note"></footer></section></article></main>
+<script src="art.js"></script>
+<script>
+const $=id=>document.getElementById(id),keys=Object.keys(sets),pad=$('pad'),fx=$('fx'),ctx=fx.getContext('2d')
+let key=keys.includes('hall')?'hall':keys[0],idx=0,x=0,y=0,last=-1,effects=[],live=false,down=false
+$('count').textContent=keys.length+' coleções   /   17 estados'
+function select(k,i){
+ key=k;idx=i;$('save').href=window.packs?.[k]||'out/'+k+'.zip';$('save').download=k+'.zip';last=-1;effects=[]
+ $('number').textContent='COLEÇÃO '+String(keys.indexOf(k)+1).padStart(2,'0')
+ $('title').textContent=sets[k][0]
+ ;[...$('list').children].forEach((b,j)=>b.classList.toggle('on',keys[j]===k))
+ $('grid').innerHTML=roles.map((r,j)=>'<button class="'+(i===j?'on':'')+'" onclick="select(key,'+j+')">'+art(k,j,0,36).svg+names[j]+'</button>').join('')
+ $('hero').innerHTML=[i,i===1?0:1,3].map(n=>art(k,n,0,96).svg).join('')
+ update()
+}
+function update(){
+ const n=+$('size').value;last=-1
+ $('val').textContent=n+' px'
+ $('note').textContent=names[idx]+'  ·  '+roles[idx]+'  ·  Ponto de clique em '+art(key,idx,0,n).hot.join(', ')+' px. Os efeitos de clique e rastro dependem da integração com o Vitra.'
+}
+$('list').innerHTML=keys.map(k=>'<button onclick="select(\''+k+'\',0)">'+art(k,0,0,34).svg+sets[k][0]+'</button>').join('')
+$('theme').onclick=()=>{$('theme').textContent=pad.classList.toggle('light')?'Fundo escuro':'Fundo claro'}
+$('size').oninput=update
+select(key,0)
+function position(e){
+ let r=pad.getBoundingClientRect();x=e.clientX-r.left;y=e.clientY-r.top
+ if(!live)last=-1;live=true;pad.classList.add('live')
+ if(fx.width!==r.width||fx.height!==r.height){fx.width=Math.round(r.width);fx.height=Math.round(r.height)}
+ if($('trail').checked)emit('trail')
+}
+function emit(type){effects.push({x,y,time:performance.now(),type});effects=effects.slice(-55)}
+pad.onpointermove=position;pad.onpointerdown=e=>{position(e);down=true;emit(e.button===2?'right':'left')}
+pad.onpointerup=()=>down=false
+pad.ondblclick=()=>emit('double')
+pad.oncontextmenu=e=>e.preventDefault()
+pad.onpointerleave=()=>{live=down=false;pad.classList.remove('live');$('ghost').innerHTML='';last=-1}
+function tick(now){
+ requestAnimationFrame(tick)
+ let frame=Math.floor(now/66.67)%16, mode=sets[key][5],c='#'+sets[key][4],n=+$('size').value
+ if(!live&&last!==frame){$('hero').lastElementChild.outerHTML=art(key,3,frame/16,96).svg;last=frame}
+ if(live){
+ const t=idx===3||idx===4||(key==='glitch'&&idx<2)?frame:0,el=$('ghost')
+ if(last!==t||!el.firstChild){const v=art(key,idx,t/16,n);el.innerHTML=v.svg;el.style.width=el.style.height=n+'px';el.style.transformOrigin=v.hot.map(v=>v+'px').join(' ');el.hot=v.hot;last=t}
+ el.style.transform='translate('+(x-el.hot[0])+'px,'+(y-el.hot[1])+'px) scale('+(down?(mode==='zoom'?1.5:.89):1)+')'
+ }
+ if(!effects.length)return
+ ctx.clearRect(0,0,fx.width,fx.height)
+ effects=effects.filter(e=>now-e.time<500)
+ for(let e of effects){
+ let u=Math.max(0,(now-e.time)/500),r=6+54*Math.sqrt(u),m=e.type==='right'?'zoom':e.type==='double'?'stars':e.type==='trail'?'trail':mode
+ ctx.save();ctx.translate(e.x,e.y);ctx.globalAlpha=1-u;ctx.strokeStyle=c;ctx.fillStyle=c;ctx.lineWidth=2
+ const circle=(radius,fill=false)=>{ctx.beginPath();ctx.arc(0,0,radius,0,Math.PI*2);fill?ctx.fill():ctx.stroke()}
+ if(m==='trail')circle(2*(1-u),true)
+ else if(m==='split'){for(let j=0;j<12;j++){ctx.fillStyle=j%2?'cyan':'#ff1799';ctx.fillRect(Math.sin(j*6.9)*r-9,(j-6)*5,18,2)}}
+ else if(m==='zoom'){circle(54-43*u);circle(47-43*u)}
+ else if(m==='slash'){ctx.lineWidth=6*(1-u);ctx.beginPath();ctx.arc(-30,-20,64,-1,u*3);ctx.stroke()}
+ else if(m==='web'||m==='hex'){ctx.strokeStyle=m==='web'?'white':c;for(let z=1;z<=3;z++){ctx.beginPath();for(let j=0;j<=6;j++){ctx.rotate(Math.PI/3);ctx.lineTo(r*z/3,0)}ctx.stroke()}if(m==='web')for(let j=0;j<6;j++){ctx.rotate(Math.PI/3);ctx.fillStyle='white';ctx.fillRect(0,0,r,1)}}
+ else if(m==='chain'){ctx.rotate(.74);for(let j=0;j<6;j++){ctx.translate(r/5,0);circle(5)}}
+ else if(m==='beam'){ctx.fillStyle='#65ffee';ctx.fillRect(-r*2,-1,r*4,2);circle(r/2)}
+ else if(m==='thread'){ctx.setLineDash([5,4]);circle(r);ctx.setLineDash([])}
+ else if(m==='bubble'||m==='rice'||m==='petal'||m==='feather'||m==='flame'){
+ for(let j=0;j<8;j++){ctx.save();ctx.translate(0,-u*(m==='flame'?52:19));ctx.rotate(j*.785+u);ctx.translate(r*.75,0);ctx.beginPath();ctx.ellipse(0,0,m==='bubble'?6:8,m==='bubble'?6:3,u*4,0,7);m==='bubble'?ctx.stroke():ctx.fill();ctx.restore()}}
+ else if(['ring','wave','sun'].includes(m)){circle(r);circle(r*.72)}
+ else for(let j=0;j<9;j++){ctx.rotate(.698);ctx.save();ctx.translate(r,0);ctx.rotate(u*4);if(m==='soul')circle(4,true);else if(m==='stars'){ctx.fillRect(-6,-1,12,2);ctx.fillRect(-1,-6,2,12)}else{ctx.beginPath();ctx.moveTo(-4,-4);ctx.lineTo(m==='shot'?24:10,0);ctx.lineTo(-4,4);ctx.fill()}ctx.restore()}
+ ctx.restore()
+ }
+}
+requestAnimationFrame(tick)
+</script></html>
