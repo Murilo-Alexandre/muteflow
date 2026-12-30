@@ -21,6 +21,14 @@ namespace Vitra.Capture
         [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int c, uint flags);
         [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int how);
         [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr h);
+        [DllImport("user32.dll")] public static extern IntPtr GetTopWindow(IntPtr h);
+        [DllImport("user32.dll")] public static extern IntPtr GetWindow(IntPtr h, int which);
+        public delegate void Happened(IntPtr hook, uint what, IntPtr h, int part, int child, uint thread, uint time);
+        [DllImport("user32.dll")] public static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr module, Happened call, uint process, uint thread, uint flags);
+        [DllImport("user32.dll")] public static extern bool UnhookWinEvent(IntPtr hook);
+        [DllImport("user32.dll")] public static extern IntPtr BeginDeferWindowPos(int n);
+        [DllImport("user32.dll")] public static extern IntPtr DeferWindowPos(IntPtr all, IntPtr h, IntPtr after, int x, int y, int w, int t, uint flags);
+        [DllImport("user32.dll")] public static extern bool EndDeferWindowPos(IntPtr all);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out Box r);
         [DllImport("user32.dll")] public static extern bool GetCursorPos(out Spot p);
         [DllImport("user32.dll")] public static extern IntPtr MonitorFromPoint(Spot p, int flags);

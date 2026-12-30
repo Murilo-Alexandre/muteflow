@@ -195,6 +195,7 @@ namespace Vitra.Capture
         public void Without(params IntPtr[] windows) { Win.MagSetWindowFilterList(glass, 0, windows.Length, windows); }
         public void Place(Win.Box r, IntPtr after) { Win.SetWindowPos(Handle, after, r.L, r.T, r.W, r.H, Win.Quiet); Win.SetWindowPos(glass, IntPtr.Zero, 0, 0, r.W, r.H, Win.Quiet | Win.KeepOrder); }
         public void Show(bool on) { Win.ShowWindow(Handle, on ? 8 : 0); }
+        public void Seen(bool on) { SetLayeredWindowAttributes(Handle, 0, (byte)(on ? 255 : 0), 2); }
         public void Look(Win.Box source, double k) { if (k != scale) { scale = k; Win.MagSetWindowTransform(glass, new[] { (float)k, 0, 0, 0, (float)k, 0, 0, 0, 1f }); } Win.MagSetWindowSource(glass, source); }
         public void Dispose() { Win.DestroyWindow(Handle); }
     }
@@ -203,7 +204,7 @@ namespace Vitra.Capture
     sealed class Zoom : IDisposable
     {
         readonly Board board; readonly Func<IntPtr[]> without; readonly Action order; readonly Stopwatch clock = Stopwatch.StartNew();
-        Lens lens; double from = 1, to = 1, now = 1, began; Point origin; bool running, drew;
+        Lens lens; double from = 1, to = 1, now = 1, began; Point origin; bool running, drew; int warm;
         public Zoom(Board board, Func<IntPtr[]> without, Action order) { this.board = board; this.without = without; this.order = order; }
         public IntPtr Handle { get { return lens == null ? IntPtr.Zero : lens.Handle; } }
 
@@ -214,7 +215,7 @@ namespace Vitra.Capture
             {
                 if (value == On) return; from = now; to = value ? Math.Max(1.1, Set.N("zoom.scale") / 100) : 1; began = clock.Elapsed.TotalMilliseconds;
                 if (lens == null) { lens = new Lens(board.Region); if (!lens.Works) { lens.Dispose(); lens = null; to = 1; MuteFlow.Log.Info("Capture: no magnifier here"); return; } Filter(); }
-                if (!running) { running = true; Frame(null, null); lens.Show(true); order(); CompositionTarget.Rendering += Frame; }
+                if (!running) { running = true; warm = 4; lens.Seen(false); lens.Show(true); order(); CompositionTarget.Rendering += Frame; }
             }
         }
         public void Again() { if (On) { from = now; to = Math.Max(1.1, Set.N("zoom.scale") / 100); began = clock.Elapsed.TotalMilliseconds; } }
@@ -222,6 +223,8 @@ namespace Vitra.Capture
 
         void Frame(object s, EventArgs e)
         {
+            // Windows takes a moment to give the first picture, and until then it is of another place: the lens is only seen after it, and only then does it start to come closer.
+            if (warm > 0) { lens.Look(board.Region, 1); began = clock.Elapsed.TotalMilliseconds; if (--warm > 0) return; lens.Seen(true); }
             double all = Set.On("motion.enabled") ? Set.N("zoom.time") : 0, t = all < 1 ? 1 : Math.Min(1, (clock.Elapsed.TotalMilliseconds - began) / all); now = from + (to - from) * (1 - Math.Pow(1 - t, 3));
             if (to <= 1 && t >= 1) { Stop(); return; }
             var r = board.Region; Win.Spot p; Win.GetCursorPos(out p); double x = Math.Max(0, Math.Min(r.W, p.X - r.L)), y = Math.Max(0, Math.Min(r.H, p.Y - r.T)); var want = new Point(x * (1 - 1 / now), y * (1 - 1 / now));
