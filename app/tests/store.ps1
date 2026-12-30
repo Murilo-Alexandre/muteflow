@@ -29,7 +29,7 @@ foreach ($x in @(@('had', 3, 0, 0), @('changedSince', 1, 0, 2), @('neverSet', $n
 $asm.GetType('Vitra.WindowsSetting')::GiveBack('Software\VitraTest\Windows'); $t = Get-ItemProperty "$k\There"
 Check "Windows' options given back" ($t.had -eq 3 -and $null -eq $t.neverSet); Check 'what the person changed since stays' ($t.changedSince -eq 2)
 Remove-Item $k -Recurse
-$before = $S::Capture('before'); $file = Join-Path $env:TEMP 'vitra-test.vitra'
+$before = $S::Capture('before'); $born = $S::App('born'); $pinned = $S::App('player.pinned'); $file = Join-Path $env:TEMP 'vitra-test.vitra'
 try {
     $dock = $S::Get('Dock'); $glass = $S::Get('Glass'); $an = $S::Get('Animations')
     $dock.Set('icons.size', '31'); Check 'set and read' ($dock.Get('icons.size') -eq '31' -and $dock.IsChanged('icons.size'))
@@ -46,8 +46,21 @@ try {
     $S::Undo($null); Check 'undo' ((Text ($S::Capture('x'))) -eq (Text $full))
     $S::Apply(($presets | Where-Object { $_.Path -like '*6-windows*' }), $null); Check 'the native preset turns the dock off' (-not $dock.Enabled)
     $S::Apply($P::Read($file), $null); Check 'a saved profile puts everything back' ((Text ($S::Capture('x'))) -eq (Text $full))
+    # Vitra Default: the button of each part and the ready look give the same; the Spotify on the island is in it.
+    $official = $presets | Where-Object { $_.Path -like '*0-vitra*' }
+    foreach ($m in $S::Modules) { $m.ResetAll(); if ($official.Values.ContainsKey($m.Id)) {
+        $odd = foreach ($k in $official.Values[$m.Id].Keys) { $v = $official.Values[$m.Id][$k]; if ($k -ne 'enabled' -and $m.Get($k) -ne $v) { "$k is $($m.Get($k)), not $v" } }
+        Check "Vitra Default, $($m.Id): the button and the ready look are the same $($odd -join '; ')" (-not $odd) } }
+    $isl = $S::Get('Island'); Check 'Vitra Default: title, buttons, queue and playlists on the island' (-not ('islandMedia', 'mediaTitle', 'mediaButtons', 'islandMediaMore' | Where-Object { $isl.Get($_) -ne '1' }))
+    # An update keeps what the person sees; who installs for the first time gets the official look.
+    foreach ($had in $true, $false) {
+        $S::SetApp('born', '3.0'); $dock.ResetAll(); foreach ($n in 'line.length', 'elements.clock', 'elements.search') { Remove-ItemProperty 'HKCU:\Software\Vitra\Dock' $n -ErrorAction SilentlyContinue }
+        $dock.Set('icons.size', '31'); $S::Begin($had)
+        if ($had) { Check 'an update keeps the size chosen, the short line and Windows'' search and clock' ($dock.Get('icons.size') -eq '31' -and $dock.Get('line.length') -eq '10' -and $dock.Get('elements.search') -eq 'windows' -and $dock.Get('elements.clock') -eq '0') }
+        else { Check "a new one is born with the long line, the magnifier and the clock ($($dock.Get('line.length')) $($dock.Get('elements.search')) $($dock.Get('elements.clock')))" ($dock.Get('line.length') -eq '30' -and $dock.Get('elements.search') -eq 'icon' -and $dock.Get('elements.clock') -eq '1') }
+    }
 } finally {
-    $S::Apply($before, $null); Remove-Item $file -ErrorAction SilentlyContinue
+    $S::Apply($before, $null); $S::SetApp('born', $born); $S::SetApp('player.pinned', $pinned); Remove-Item $file -ErrorAction SilentlyContinue
     Check 'as it was before the test' ((Text ($S::Capture('x'))) -eq (Text $before))
 }
 "$bad failure(s)"; exit $bad

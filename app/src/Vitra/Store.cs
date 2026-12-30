@@ -163,11 +163,13 @@ namespace Vitra
         }
 
         /// <summary>The value that an option had before it was born with another one, for who never touched it.</summary>
-        public void Hold(string key, string value)
+        /// <param name="installed">The module's own default, that the installer writes for all: it isn't somebody's choice.</param>
+        public void Hold(string key, string value, string installed = null)
         {
             if (User(key) != null) return;
             string id = BuiltIn ? null : Installed();
-            if (id != null && key != "enabled" && Value(@"SOFTWARE\Windhawk\Engine\" + (Id == "Island" ? "ModsWritable\\" + id + @"\LocalStorage" : "Mods\\" + id + @"\Settings"), true, key) != null) return;
+            object own = id == null || key == "enabled" ? null : Value(@"SOFTWARE\Windhawk\Engine\" + (Id == "Island" ? "ModsWritable\\" + id + @"\LocalStorage" : "Mods\\" + id + @"\Settings"), true, key);
+            if (own != null && (installed == null || own.ToString() != installed)) return;
             Write(key, value);
         }
 
@@ -336,7 +338,7 @@ namespace Vitra
             foreach (var x in Factory)
             {
                 var m = Get(x[0]); if (m.Find(x[1]) == null) continue;
-                if (had || Rival(x[0]) != null) m.Hold(x[1], x[2]); else m.Hold(x[1], x[3]);
+                if (had || Rival(x[0]) != null) m.Hold(x[1], x[2]); else m.Hold(x[1], x[3], x[2]);
             }
             if (!had)
             {
