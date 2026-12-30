@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Dock
 // @description     Turns the native Windows 11 taskbar into a floating glass dock: one continuous background that follows the icons, macOS-like magnification without clipping, and options kept in sync with Windows
 // @description:pt-BR Transforma a barra de tarefas nativa do Windows 11 em uma dock flutuante de vidro: fundo contínuo que acompanha os ícones, ampliação estilo macOS sem recortes e opções sincronizadas com o Windows
-// @version         1.2.0
+// @version         1.3.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         explorer.exe
@@ -290,6 +290,17 @@ wave was inspired by *Taskbar Dock Animation* (Ph0en1x-dev) and *Plus*
   $name: Liquid glass wave
   $name:pt-BR: Onda de vidro líquido
 - line:
+  - open: mouse
+    $name: Opens the dock
+    $name:pt-BR: Como a dock abre
+    $description: "With a click, passing the mouse by the edge no longer brings the dock. Needs the thin line on, in Behavior"
+    $description:pt-BR: "Com um clique, passar o mouse na borda deixa de trazer a dock. Precisa da listra ligada, em Comportamento"
+    $options:
+    - mouse: Passing the mouse over the line
+    - click: Clicking the line
+    $options:pt-BR:
+    - mouse: Ao passar o mouse na listra
+    - click: Ao clicar na listra
   - length: 10
     $name: Length (%)
     $name:pt-BR: Comprimento (%)
@@ -1354,7 +1365,7 @@ struct Settings {
     bool borda, brilho;
     double tamanho, espaco;
     bool altaResolucao, realce;
-    bool risco;
+    bool risco, riscoClique;
     double riscoComprimento, riscoGrossura, riscoCantos, riscoOpacidade;
     std::optional<Color> riscoCor;
     bool soAbertos, iniciar, relogio, bandeja, indicadores;
@@ -1445,6 +1456,7 @@ void LoadSettings() {
     s.ondaElastica = NumSetting(L"liquid.elasticity", 0, 100) / 100;
     s.permanente = StrSetting(L"behavior.hiding") == L"permanent";
     s.risco = CfgInt(L"behavior.line");
+    s.riscoClique = StrSetting(L"line.open") == L"click";
     s.riscoComprimento = NumSetting(L"line.length", 0, 100);
     s.riscoGrossura = NumSetting(L"line.thickness", 2, 20);
     s.riscoCantos = NumSetting(L"line.corners", 0, 100) / 100;
@@ -3549,7 +3561,7 @@ LRESULT CALLBACK LineProc(HWND wnd, UINT msg, WPARAM wp, LPARAM lp) {
             GetCursorPos(&pt);
             if (!l.armed) {
                 // It covers the edge, where the taskbar feels the mouse.
-                if (l.wanted && !l.hold) { l.hold = true; SetTimer(wnd, kLineOpen, g_s.atrasoMostrar, nullptr); }
+                if (l.wanted && !l.hold && !g_s.riscoClique) { l.hold = true; SetTimer(wnd, kLineOpen, g_s.atrasoMostrar, nullptr); }
             } else if (!l.moved && std::hypot(pt.x - l.from.x, pt.y - l.from.y) > 6 * Scale(*b)) {
                 l.moved = true;
                 l.to = b->edge;
@@ -3986,7 +3998,12 @@ SetTimer_t SetTimer_Original;
 UINT_PTR WINAPI SetTimer_Hook(HWND h, UINT_PTR id, UINT ms, TIMERPROC proc) {
     if (h && (id == kHideTimer || id == kUnhideTimer) && !Off()) {
         bool primary;
-        if (IsBar(h, &primary)) ms = id == kHideTimer ? g_s.atrasoOcultar : g_s.atrasoMostrar;
+        if (IsBar(h, &primary)) {
+            ms = id == kHideTimer ? g_s.atrasoOcultar : g_s.atrasoMostrar;
+            // Only a click on the line opens it: the mouse by the edge doesn't, unless it brings something.
+            if (id == kUnhideTimer && g_s.riscoClique && GetAsyncKeyState(VK_LBUTTON) >= 0 && GetAsyncKeyState(VK_RBUTTON) >= 0)
+                if (Bar* b = FindBar(h); b && LineWanted(*b)) return id;
+        }
     }
     return SetTimer_Original(h, id, ms, proc);
 }
