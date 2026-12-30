@@ -85,6 +85,10 @@ Check 'only an administrator writes in its folder' (-not $acl)
 Start-Sleep 5
 Check 'the app is open' ([bool](Get-CimInstance Win32_Process -Filter "Name='powershell.exe'" | Where-Object { $_.CommandLine -like '*\Vitra\Vitra.ps1*' }))
 Working 'installed'
+# What is in use: what the app keeps for the person or, without it, the module's own.
+function Used($m, $n) { $v = Val "HKCU:\Software\Vitra\$m" $n; if ($null -eq $v) { $v = Val "$wh\local@vitra-$($m.ToLower())\Settings" $n }; "$v" }
+$look = @(@('Dock', 'behavior.hiding', 'auto'), @('Dock', 'monitors.show', 'all'), @('Dock', 'line.length', '30'), @('Dock', 'elements.search', 'icon'), @('Dock', 'elements.clock', '1'), @('Start', 'menu.theme', 'LiquidGlass'), @('Center', 'panels.theme', 'FrostyGlass'), @('Cursors', 'cursors.family', 'ink-pebble')) | Where-Object { (Used $_[0] $_[1]) -ne $_[2] } | ForEach-Object { "$($_[0])/$($_[1])=$(Used $_[0] $_[1])" }
+Check "who installs for the first time has the whole Vitra Default $look" (-not $look)
 # As if Vitra had taken the dock to the left and hidden the corner button, and the person had since put the button back.
 $adv = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced'
 foreach ($x in @(@('TaskbarLocation', 3, 0, 0), @('TaskbarSd', 1, 0, 1))) { $k = "HKCU:\Software\Vitra\Windows\$($x[0])"; New-Item $k -Force | Out-Null; Set-ItemProperty $k Key $adv.Substring(6); Set-ItemProperty $k Was $x[1] -Type DWord; Set-ItemProperty $k Now $x[2] -Type DWord; Set-ItemProperty $adv $x[0] $x[3] -Type DWord }
@@ -126,6 +130,7 @@ Check 'install.ps1 ends well' ($LASTEXITCODE -eq 0)
 Whole '9.0.0'; Working 'installed'; Mine 'installed over 3.0.1'
 Check 'the icon of the user''s Windhawk is left alone' ((Val 'HKLM:\SOFTWARE\Windhawk\Settings' 'HideTrayIcon') -ne 1)
 Check 'what the user never touched looks as before' ((Val 'HKCU:\Software\Vitra\Cursors' 'enabled') -eq '0' -and (Val 'HKCU:\Software\Vitra\Island' 'islandAllMonitors') -eq '0')
+Check 'and nothing of the new look is imposed' ((Val 'HKCU:\Software\Vitra\Dock' 'line.length') -ne '30' -and (Val 'HKCU:\Software\Vitra\Dock' 'elements.search') -ne 'icon' -and (Val 'HKCU:\Software\Vitra\Start' 'menu.theme') -ne 'LiquidGlass')
 Check 'the copy in the user''s folder is gone' (-not (Test-Path "$env:LOCALAPPDATA\Programs\Vitra"))
 Check 'still doesn''t start with Windows' (-not (Val $run 'Vitra'))
 Check 'the mod that does the same is paused' ((Val "$wh\mac-island-dock" 'Disabled') -eq 1)
