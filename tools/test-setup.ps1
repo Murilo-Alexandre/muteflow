@@ -5,7 +5,7 @@ param([switch]$Disposable, [ValidateSet('clean', 'over', 'old', 'beta')][string]
 $ErrorActionPreference = 'Stop'
 if (-not $Disposable -or -not ($env:CI -or (Get-CimInstance Win32_ComputerSystem).Model -match 'Virtual')) { throw 'Only in a disposable Windows, with -Disposable.' }
 $repo = Split-Path $PSScriptRoot; $t = "$repo\build\setup-test"; New-Item -ItemType Directory -Force $t | Out-Null
-$root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass', 'start', 'center' | ForEach-Object { "local@vitra-$_" }
+$root = "$env:ProgramFiles\Vitra"; $wh = 'HKLM:\SOFTWARE\Windhawk\Engine\Mods'; $ids = 'dock', 'island', 'animations', 'glass', 'start', 'center', 'capture' | ForEach-Object { "local@vitra-$_" }
 $run = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run'; $files = "$env:ProgramData\Windhawk\Engine\Mods"
 $script:bad = 0
 function Check($what, $ok) { if ($ok) { "  ok    $what" } else { $script:bad++; "  FAIL  $what"; Logs } }
@@ -26,7 +26,7 @@ function Working($name) {
     # Listed in Windhawk isn't enough: in Explorer, and on the screen.
     for ($i = 0; $i -lt 60; $i++) {
         $have = @(Get-Process explorer -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | ForEach-Object ModuleName | Sort-Object -Unique)
-        $lack = @($ids | Where-Object { $id = $_; $id -notmatch '-(start|center)$' -and (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
+        $lack = @($ids | Where-Object { $id = $_; $id -notmatch '-(start|center|capture)$' -and (Val "$wh\$id" 'Disabled') -eq 0 -and -not ($have -like "$id*") })
         if (-not $lack -and [Screen]::Islands() -gt 0) { break }; Start-Sleep 1
     }
     Check "the mods that are on are in Explorer $lack" (-not $lack -and $have -like 'windhawk.dll')

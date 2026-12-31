@@ -30,7 +30,7 @@ def texts():
                 for i in range(0, len(t) - 1, 2): put(t[i], t[i + 1])
             for m in re.finditer(r'\b(?:C|Group)\(' + LIT + ', ' + LIT + ', ' + LIT, code): put(plain(m[2]), plain(m[3]))
             for m in re.finditer(r'\bN\(' + LIT + ', ' + LIT + r', [\d., ]+' + LIT + ', ' + LIT, code): put(plain(m[3]), plain(m[4]))
-    blocks = [re.search(r'(?s)==WindhawkModSettings==\s*/\*\n(.*?)\*/', read(f'mods/vitra-{m}.wh.cpp'))[1] for m in ('dock', 'start', 'center', 'animations', 'glass')] + [read('schema/Island.yml')]
+    blocks = [re.search(r'(?s)==WindhawkModSettings==\s*/\*\n(.*?)\*/', read(f'mods/vitra-{m}.wh.cpp'))[1] for m in ('dock', 'start', 'center', 'animations', 'glass', 'capture')] + [read('schema/Island.yml')]
     value = lambda v: (v := v.strip())[1:-1].replace('\\"', '"') if len(v) > 1 and v[0] == v[-1] == '"' else v[1:-1].replace("''", "'") if len(v) > 1 and v[0] == v[-1] == "'" else v
     for b in blocks:
         last, opts, pt = {}, [], False

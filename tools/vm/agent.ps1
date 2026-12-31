@@ -2,6 +2,8 @@
 param([switch]$Install, [string]$Who)
 $ProgressPreference = 'SilentlyContinue'; $host1 = 'http://10.0.2.2:8000'
 if ($Install) {
+    # Consoles in Windows' own window, that is really hidden: in Windows Terminal it has a button in the taskbar, that may ask for attention and keep a hidden taskbar open.
+    foreach ($n in 'DelegationConsole', 'DelegationTerminal') { reg.exe add 'HKCU\Console\%%Startup' /v $n /t REG_SZ /d '{B23D10C0-E52E-411E-9D5B-C09FDF709C7D}' /f | Out-Null }
     foreach ($w in 'person', 'admin') {
         $a = New-ScheduledTaskAction -Execute powershell.exe -Argument "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File C:\agent.ps1 -Who $w"
         $p = New-ScheduledTaskPrincipal -UserId "$env:COMPUTERNAME\Person" -LogonType Interactive -RunLevel $(if ($w -eq 'admin') { 'Highest' } else { 'Limited' })

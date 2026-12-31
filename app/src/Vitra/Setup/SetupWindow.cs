@@ -90,7 +90,7 @@ namespace Vitra.Setup
                 : had < Where.Mine ? string.Format(Lang.T("Version {0} is installed. Everything that you set stays as it is.", "A versão {0} está instalada. Tudo o que você configurou continua como está."), had)
                 : Lang.T("This version is already installed. Installing it again repairs it, and keeps what you set.", "Esta versão já está instalada. Instalar de novo a repara, e mantém o que você configurou.");
             sp.Children.Add(Say(text, 13.5, Soft, 14));
-            var parts = new[] { "Dock", "Island", "Start", "Center", "Animations", "Glass" }.Select(x => Store.Get(x)).ToDictionary(m => m, m => Pick(m.Name.ToString(), m.Hint.ToString(), m.Enabled));
+            var parts = new[] { "Dock", "Island", "Start", "Center", "Animations", "Glass", "Capture" }.Select(x => Store.Get(x)).ToDictionary(m => m, m => Pick(m.Name.ToString(), m.Hint.ToString(), m.Enabled));
             sp.Children.Add(Box(parts.Values));
             var start = Pick(Lang.T("Start with Windows", "Iniciar com o Windows"), null, UserPart.StartsWithWindows);
             var auto = Pick(Lang.T("Update by itself", "Atualizar automaticamente"), null, Updates.Auto);

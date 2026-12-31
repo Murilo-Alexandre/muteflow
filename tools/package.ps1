@@ -13,7 +13,7 @@ foreach ($d in $stage, $Out) { if (Test-Path $d) { Remove-Item $d -Recurse -Forc
 # The package: the app, the mods already compiled and their code, and the licenses.
 Copy-Item "$repo\app\bin\*" $stage -Recurse
 New-Item -ItemType Directory "$stage\mods" | Out-Null
-foreach ($m in 'dock', 'island', 'animations', 'glass', 'start', 'center') {
+foreach ($m in 'dock', 'island', 'animations', 'glass', 'start', 'center', 'capture') {
     foreach ($f in Get-ChildItem "$repo\build\vitra-$m.*.dll") {
         if ($f.LastWriteTime -lt (Get-Item "$repo\mods\vitra-$m.wh.cpp").LastWriteTime -and -not $env:CI) { throw "$($f.Name) is older than its code: build it again." }
         Copy-Item $f.FullName "$stage\mods"

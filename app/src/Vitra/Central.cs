@@ -186,6 +186,7 @@ namespace Vitra
             NavItem("Center", Store.Get("Center").Name.ToString(), "M3.5,11.5 L12.5,11.5 L11.5,10 L11.5,7 A3.5,3.5 0 0 0 4.5,7 L4.5,10 Z M7,13.2 L9,13.2");
             NavItem("Animations", Store.Get("Animations").Name.ToString(), "M3,3 L10,3 L10,8 L3,8 Z M8,10.5 L13,10.5 M9.5,13 L13,13");
             NavItem("Glass", Store.Get("Glass").Name.ToString(), "M2.5,3.5 L10,3.5 L10,10 L2.5,10 Z M6,6.5 L13.5,6.5 L13.5,13 L6,13 Z");
+            NavItem("Capture", Store.Get("Capture").Name.ToString(), "M2.6,5 L5,5 L6,3.4 L10,3.4 L11,5 L13.4,5 L13.4,12.6 L2.6,12.6 Z M8,6.4 A2.2,2.2 0 1 1 7.99,6.4 Z");
             NavItem("Cursors", Store.Get("Cursors").Name.ToString(), "M4,2.6 L12.6,7.4 L8.6,8.6 L6.6,12.6 Z");
             NavItem("widgets", "Widgets", "M2.2,6.1 L4.4,6.1 L8,3 L8,13 L4.4,9.9 L2.2,9.9 Z M10.6,5.6 A3.3,3.3 0 0 1 10.6,10.4");
             NavItem("windows", "Windows", "M3,3.6 L7.4,3 L7.4,7.6 L3,7.6 Z M8.6,2.9 L13.4,2.3 L13.4,7.6 L8.6,7.6 Z M3,8.8 L7.4,8.8 L7.4,13 L3,12.5 Z M8.6,8.8 L13.4,8.8 L13.4,13.8 L8.6,13.2 Z");
@@ -440,6 +441,7 @@ namespace Vitra
                 content.Children.Clear();
                 if (live.Count > always) live.RemoveRange(always, live.Count - always);
                 if (m.Id == "Dock" && part.Key != "items" && part.Key != "hide" && part.Key != "monitors") content.Children.Add(new DockPreview(m) { Margin = new Thickness(0, 0, 14, 10) });
+                if (m.Id == "Capture" && Capture.Try.Pages.Contains(part.Key)) content.Children.Add(new Capture.Try(part.Key) { Margin = new Thickness(0, 0, 14, 10) });
                 string about = part.Hint.ToString();
                 if (about.Length > 0) { var t = Ui.Text(about, 12.5, Soft, FontWeights.Normal); t.TextWrapping = TextWrapping.Wrap; t.Margin = new Thickness(2, 0, 14, 10); content.Children.Add(t); }
                 if (Store.Rival(m.Id) != null) content.Children.Add(Card(Line(Lang.T("Another mod also changes this", "Outro mod também muda isto"), string.Format(Lang.T("Turn “{0}” off in Windhawk: both paint the same place, and Vitra already has its themes.", "Desligue o “{0}” no Windhawk: os dois pintam o mesmo lugar, e o Vitra já tem os temas dele."), m.Id == "Start" ? "Windows 11 Start Menu Styler" : "Windows 11 Notification Center Styler"), new Border())));

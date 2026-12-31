@@ -294,6 +294,8 @@ namespace Vitra
                 Hint = new Words("Opening, closing, minimizing, restoring and maximizing", "Abrir, fechar, minimizar, restaurar e maximizar") });
             Modules.Add(new Module { Id = "Glass", ModId = "vitra-glass", Name = new Words("Window material", "Material das janelas"),
                 Hint = new Words("Blur, acrylic, Mica and transparency for each app", "Desfoque, acrílico, Mica e transparência por aplicativo") });
+            Modules.Add(new Module { Id = "Capture", ModId = "vitra-capture", Name = new Words("Screen capture", "Captura de tela"),
+                Hint = new Words("Windows' own Snipping Tool, with printing, image search and drawing while it records", "A própria Ferramenta de Captura do Windows, com impressão, pesquisa por imagem e anotações durante a gravação") });
             Modules.Add(Pointers.Engine.Describe());
             foreach (var m in Modules)
             {

@@ -4,7 +4,7 @@
 // @name:pt-BR      Vitra Ilha
 // @description     A small island at the top of the screen with the clock, control center, brightness, volume, notifications, media and tray icons, with adjustable Liquid Glass. Based on Mac Island & Dock by caliberda
 // @description:pt-BR Uma ilha pequena no topo da tela com relógio, central de controle, brilho, volume, notificações, mídia e ícones da bandeja, com Liquid Glass ajustável. Baseada na Mac Island & Dock, de caliberda
-// @version         1.3.0
+// @version         1.4.0
 // @author          Murilo-Alexandre
 // @github          https://github.com/Murilo-Alexandre
 // @include         windhawk.exe
@@ -3378,6 +3378,31 @@ próprias licenças (acima).
 #include <winrt/Windows.UI.Xaml.h>
 #include <winrt/Windows.UI.h>
 #undef WINRT_LEAN_AND_MEAN
+
+// While the Snipping Tool records, what the island shows can be only for who
+// records: every window made here is out of the video from its first frame
+// (see SyncRecording).
+std::atomic<bool> g_outOfVideo{false};
+inline void KeepOutOfVideo(HWND window, bool out) {
+    if (window && !(GetWindowLongPtrW(window, GWL_STYLE) & WS_CHILD)) {
+        SetWindowDisplayAffinity(window, out ? 0x11 /* WDA_EXCLUDEFROMCAPTURE */
+                                             : 0);
+    }
+}
+inline HWND CreateIslandWindowW(DWORD exStyle, PCWSTR className, PCWSTR name,
+                                DWORD style, int x, int y, int width,
+                                int height, HWND parent, HMENU menu,
+                                HINSTANCE instance, void* param) {
+    HWND window = ::CreateWindowExW(exStyle, className, name, style, x, y,
+                                    width, height, parent, menu, instance,
+                                    param);
+    if (window && g_outOfVideo && !(style & WS_CHILD)) {
+        KeepOutOfVideo(window, true);
+    }
+    return window;
+}
+#undef CreateWindowEx
+#define CreateWindowEx CreateIslandWindowW
 
 // The last lines the island's process logged (with their time), kept for
 // the settings' Logs page whether Windhawk's logging is on or not (see
@@ -18178,6 +18203,10 @@ constexpr PROPERTYKEY kPKEY_Device_FriendlyName = {
 // language, and the mod is close to what it has.
 // clang-format off
 constexpr WCHAR kChineseTexts[] =
+    L"The video is ready\0" L"视频已准备好\0"
+    L"Click to watch it\0" L"点击观看\0"
+    L"Draw\0" L"绘制\0"
+    L"Screen recording\0" L"屏幕录制\0"
     L" (all apps)\0" L"（所有应用）\0"
     L" (all monitors)\0" L"（所有显示器）\0"
     L" (copy)\0" L"（副本）\0"
@@ -20412,6 +20441,10 @@ constexpr WCHAR kChineseTexts[] =
 // the English text.
 // clang-format off
 constexpr WCHAR kGermanTexts[] =
+    L"The video is ready\0" L"Das Video ist fertig\0"
+    L"Click to watch it\0" L"Zum Ansehen klicken\0"
+    L"Draw\0" L"Zeichnen\0"
+    L"Screen recording\0" L"Bildschirmaufnahme\0"
     L" (all apps)\0" L" (alle Apps)\0"
     L" (all monitors)\0" L" (alle Monitore)\0"
     L" (copy)\0" L" (Kopie)\0"
@@ -22646,6 +22679,10 @@ constexpr WCHAR kGermanTexts[] =
 // the English text.
 // clang-format off
 constexpr WCHAR kSpanishTexts[] =
+    L"The video is ready\0" L"El vídeo está listo\0"
+    L"Click to watch it\0" L"Haz clic para verlo\0"
+    L"Draw\0" L"Dibujar\0"
+    L"Screen recording\0" L"Grabación de pantalla\0"
     L" (all apps)\0" L" (todas)\0"
     L" (all monitors)\0" L" (todos los monitores)\0"
     L" (copy)\0" L" (copia)\0"
@@ -24880,6 +24917,10 @@ constexpr WCHAR kSpanishTexts[] =
 // the English text.
 // clang-format off
 constexpr WCHAR kRussianTexts[] =
+    L"The video is ready\0" L"Видео готово\0"
+    L"Click to watch it\0" L"Нажмите, чтобы посмотреть\0"
+    L"Draw\0" L"Рисовать\0"
+    L"Screen recording\0" L"Запись экрана\0"
     L" (all apps)\0" L" (все приложения)\0"
     L" (all monitors)\0" L" (все мониторы)\0"
     L" (copy)\0" L" (копия)\0"
@@ -27114,6 +27155,10 @@ constexpr WCHAR kRussianTexts[] =
 // the English text.
 // clang-format off
 constexpr WCHAR kJapaneseTexts[] =
+    L"The video is ready\0" L"動画の準備ができました\0"
+    L"Click to watch it\0" L"クリックして見る\0"
+    L"Draw\0" L"描く\0"
+    L"Screen recording\0" L"画面録画\0"
     L" (all apps)\0" L" （すべてのアプリ）\0"
     L" (all monitors)\0" L" （すべてのモニター）\0"
     L" (copy)\0" L"（コピー）\0"
@@ -29348,6 +29393,10 @@ constexpr WCHAR kJapaneseTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kVietnameseTexts[] =
+    L"The video is ready\0" L"Video đã sẵn sàng\0"
+    L"Click to watch it\0" L"Nhấp để xem\0"
+    L"Draw\0" L"Vẽ\0"
+    L"Screen recording\0" L"Quay màn hình\0"
     L" (all apps)\0" L" (mọi ứng dụng)\0"
     L" (all monitors)\0" L" (mọi màn hình)\0"
     L" (copy)\0" L" (bản sao)\0"
@@ -31582,6 +31631,10 @@ constexpr WCHAR kVietnameseTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kFrenchTexts[] =
+    L"The video is ready\0" L"La vidéo est prête\0"
+    L"Click to watch it\0" L"Cliquez pour la regarder\0"
+    L"Draw\0" L"Dessiner\0"
+    L"Screen recording\0" L"Enregistrement d’écran\0"
     L" (all apps)\0" L" (toutes les apps)\0"
     L" (all monitors)\0" L" (tous les écrans)\0"
     L" (copy)\0" L" (copie)\0"
@@ -33816,6 +33869,10 @@ constexpr WCHAR kFrenchTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kTurkishTexts[] =
+    L"The video is ready\0" L"Video hazır\0"
+    L"Click to watch it\0" L"İzlemek için tıklayın\0"
+    L"Draw\0" L"Çiz\0"
+    L"Screen recording\0" L"Ekran kaydı\0"
     L" (all apps)\0" L" (tüm uygulamalar)\0"
     L" (all monitors)\0" L" (tüm monitörler)\0"
     L" (copy)\0" L" (kopya)\0"
@@ -36050,6 +36107,10 @@ constexpr WCHAR kTurkishTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kKoreanTexts[] =
+    L"The video is ready\0" L"동영상이 준비되었습니다\0"
+    L"Click to watch it\0" L"클릭하여 보기\0"
+    L"Draw\0" L"그리기\0"
+    L"Screen recording\0" L"화면 녹화\0"
     L" (all apps)\0" L" (모든 앱)\0"
     L" (all monitors)\0" L" (모든 모니터)\0"
     L" (copy)\0" L" (복사본)\0"
@@ -38284,6 +38345,10 @@ constexpr WCHAR kKoreanTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kIndonesianTexts[] =
+    L"The video is ready\0" L"Video sudah siap\0"
+    L"Click to watch it\0" L"Klik untuk menonton\0"
+    L"Draw\0" L"Gambar\0"
+    L"Screen recording\0" L"Perekaman layar\0"
     L" (all apps)\0" L" (semua aplikasi)\0"
     L" (all monitors)\0" L" (semua monitor)\0"
     L" (copy)\0" L" (salinan)\0"
@@ -40518,6 +40583,10 @@ constexpr WCHAR kIndonesianTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kPolishTexts[] =
+    L"The video is ready\0" L"Film jest gotowy\0"
+    L"Click to watch it\0" L"Kliknij, aby obejrzeć\0"
+    L"Draw\0" L"Rysuj\0"
+    L"Screen recording\0" L"Nagrywanie ekranu\0"
     L" (all apps)\0" L" (wszystkie aplikacje)\0"
     L" (all monitors)\0" L" (wszystkie monitory)\0"
     L" (copy)\0" L" (kopia)\0"
@@ -42752,6 +42821,10 @@ constexpr WCHAR kPolishTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kThaiTexts[] =
+    L"The video is ready\0" L"วิดีโอพร้อมแล้ว\0"
+    L"Click to watch it\0" L"คลิกเพื่อดู\0"
+    L"Draw\0" L"วาด\0"
+    L"Screen recording\0" L"บันทึกหน้าจอ\0"
     L" (all apps)\0" L" (ทุกแอป)\0"
     L" (all monitors)\0" L" (ทุกหน้าจอ)\0"
     L" (copy)\0" L" (สำเนา)\0"
@@ -44986,6 +45059,10 @@ constexpr WCHAR kThaiTexts[] =
 // Sorted by the English text.
 // clang-format off
 constexpr WCHAR kTraditionalChineseTexts[] =
+    L"The video is ready\0" L"影片已準備好\0"
+    L"Click to watch it\0" L"按一下觀看\0"
+    L"Draw\0" L"繪製\0"
+    L"Screen recording\0" L"螢幕錄製\0"
     L" (all apps)\0" L"（所有應用程式）\0"
     L" (all monitors)\0" L"（所有螢幕）\0"
     L" (copy)\0" L"（副本）\0"
@@ -51064,6 +51141,7 @@ constexpr float kCardMediaHeight = 184;
 // the Bar doesn't stretch it (see Island::BannerRect).
 constexpr float kActivityCardMost = 440;
 constexpr float kCardTimerHeight = 112;
+constexpr float kCardRecordingHeight = 156;
 constexpr float kCardDownloadHeight = 86;
 // The mouse resting on a live item this long opens its card; an open card is
 // looked at this often (its figures, and whether the mouse is away) and goes
@@ -51072,6 +51150,8 @@ constexpr UINT_PTR kActivityDwellTimerId = 100;
 constexpr UINT kActivityDwellMs = 500;
 constexpr UINT_PTR kActivityTickTimerId = 101;
 constexpr UINT kActivityTickMs = 200;
+// What the tool did with an order, a moment later (see OnActivityButton).
+constexpr UINT_PTR kRecordingTimerId = 0x5653;
 constexpr double kActivityAwaySeconds = 0.6;
 // A window of its own: its title bar's height (at 96 DPI), room for
 // Windows' caption buttons (see Panel::CaptionHeight).
@@ -57887,6 +57967,7 @@ class IslandScope {
 // its window gets then: the screenshot shortcut, once the control center is
 // gone.
 constexpr UINT_PTR kPanelScreenshotTimerId = 7;
+constexpr UINT_PTR kPanelRecordingTimerId = 0x5652;
 constexpr UINT WM_APP_SCREENSHOT = WM_APP + 64;
 // A window of its own being moved or sized, or its system menu open (a
 // modal loop of Windows' own): the islands' frames run on this timer then
@@ -61963,6 +62044,8 @@ LRESULT Panel::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
             KillTimer(hWnd, wParam);
             if (wParam == kPanelScreenshotTimerId) {
                 redraw = OnAppMessage(WM_APP_SCREENSHOT, 0, 0);
+            } else if (wParam == kPanelRecordingTimerId) {
+                redraw = OnAppMessage(WM_APP_SCREENSHOT, 1, 0);
             } else {
                 redraw = OnTimer(wParam);
             }
@@ -71792,6 +71875,8 @@ enum class ControlId {
     Stopwatch,
     Pomodoro,
     Alarms,
+    // The Snipping Tool, for a video.
+    Recording,
 };
 
 enum class ControlKind { Tile, Button, Section };
@@ -71834,6 +71919,8 @@ const ControlInfo kControls[] = {
      L"Modo escuro", L"darkMode", false},
     {ControlId::Screenshot, ControlKind::Button, 0xE722, L"Screenshot",
      L"Captura de tela", L"screenshot", false},
+    {ControlId::Recording, ControlKind::Button, 0xE714, L"Screen recording",
+     L"Gravação de tela", L"recording", false},
     {ControlId::Lock, ControlKind::Button, 0xE72E, L"Lock", L"Bloquear",
      L"lock", false},
     {ControlId::Emoji, ControlKind::Button, 0xE76E, L"Emoji", L"Emojis",
@@ -97182,8 +97269,9 @@ std::wstring RecycleBinText(long long items, long long kilobytes) {
 // kept while the island restarts. The timer's length and Pomodoro's focus and
 // break (hours, minutes and seconds) are kept in "timerLength",
 // "pomodoroFocus" and "pomodoroBreak".
-enum class TimerMode { Timer, Stopwatch, Pomodoro };
-constexpr int kTimerModes = 3;
+// (And a recording of the Snipping Tool's, whose clock is the tool's.)
+enum class TimerMode { Timer, Stopwatch, Pomodoro, Recording };
+constexpr int kTimerModes = 4;
 
 // One of them: running since when, and the time counted before (paused).
 struct TimerClock {
@@ -97275,8 +97363,12 @@ bool TimerActive(TimerMode mode) {
     return TimerClockOf(mode).Active();
 }
 
+bool RecordingOn() {
+    return TimerActive(TimerMode::Recording);
+}
+
 bool AnyTimerActive() {
-    return TimerActive(TimerMode::Timer) ||
+    return RecordingOn() || TimerActive(TimerMode::Timer) ||
            TimerActive(TimerMode::Stopwatch) ||
            TimerActive(TimerMode::Pomodoro);
 }
@@ -97313,10 +97405,192 @@ std::wstring TimerText(TimerMode mode, bool hundredths = false) {
                      : DurationText(TimerCounted(mode), hundredths);
 }
 
+// ---- The Snipping Tool's recordings (told by vitra-capture, in its process,
+// through a small shared memory: the same struct there).
+struct CaptureShared {
+    DWORD size;
+    LONG turn;
+    DWORD state;  // 0: nothing, 1: choosing, 2: recording, 3: paused.
+    DWORD seconds;
+    ULONGLONG stamp;  // When `seconds` changed (GetTickCount64).
+    DWORD mic, sound;  // 0: off, 1: on, 2: there is none.
+    RECT region;
+    DWORD annotate;
+    DWORD window;  // Takes the orders.
+    DWORD pid;
+    DWORD ask, askSeq;
+};
+enum class CaptureOrder { Pause = 1, Stop, Microphone, Sound, Discard };
+
+struct RecordingState {
+    HANDLE map = nullptr;
+    const CaptureShared* shared = nullptr;
+    int microphone = 2;
+    bool annotate = false;
+    DWORD window = 0;
+    // The video that is being saved: looked for from when the recording
+    // began, until a moment after it ended.
+    FILETIME began{};
+    double savedUntil = 0;
+};
+RecordingState g_recording;
+
+// The "Screen capture" page's own switches ("On the island").
+bool CaptureOption(PCWSTR name) {
+    WCHAR value[16] = L"";
+    DWORD size = sizeof(value);
+    return RegGetValueW(HKEY_CURRENT_USER, L"Software\\Vitra\\Capture", name,
+                        RRF_RT_REG_SZ, nullptr, value, &size) != ERROR_SUCCESS ||
+           (value[0] != L'0' && _wcsicmp(value, L"false") != 0);
+}
+
+BOOL CALLBACK KeepOutOfVideoProc(HWND window, LPARAM out) {
+    DWORD process = 0;
+    GetWindowThreadProcessId(window, &process);
+    if (process == GetCurrentProcessId()) {
+        KeepOutOfVideo(window, out != 0);
+    }
+    return TRUE;
+}
+
+// Looked at each second (nothing more than a name asked for while nobody
+// records). Whether it started, stopped or changed.
+bool SyncRecording() {
+    if (!g_recording.shared) {
+        g_recording.map =
+            OpenFileMappingW(FILE_MAP_READ, FALSE, L"Local\\VitraCapture");
+        if (g_recording.map) {
+            g_recording.shared = (const CaptureShared*)MapViewOfFile(
+                g_recording.map, FILE_MAP_READ, 0, 0, sizeof(CaptureShared));
+        }
+    }
+    DWORD state = 0;
+    CaptureShared now{};
+    if (g_recording.shared) {
+        now = *g_recording.shared;
+        state = now.size >= sizeof(CaptureShared) ? now.state : 0;
+        // (It went away without saying so.)
+        HANDLE process = OpenProcess(SYNCHRONIZE, FALSE, now.pid);
+        if (!process || WaitForSingleObject(process, 0) != WAIT_TIMEOUT) {
+            state = 0;
+            UnmapViewOfFile(g_recording.shared);
+            CloseHandle(g_recording.map);
+            g_recording.shared = nullptr;
+            g_recording.map = nullptr;
+        }
+        if (process) {
+            CloseHandle(process);
+        }
+    }
+    TimerClock& clock = TimerClockOf(TimerMode::Recording);
+    const bool was = clock.Active(), ran = clock.running;
+    const int microphone = g_recording.microphone;
+    if (state >= 2 && (was || CaptureOption(L"island.show"))) {
+        // (Never past the tool's own second: it counts 3, 2, 1 at zero.)
+        clock.counted = std::max(
+            0.001, now.seconds + (state == 2 && now.seconds
+                                      ? std::min<ULONGLONG>(
+                                            950, GetTickCount64() - now.stamp)
+                                      : 0) / 1000.0);
+        clock.startedAt = NowSeconds();
+        clock.running = state == 2;
+        g_recording.microphone = (int)now.mic;
+        g_recording.annotate = now.annotate != 0;
+        g_recording.window = now.window;
+    } else {
+        clock.Reset();
+    }
+    const bool out = state >= 2 && (g_outOfVideo || CaptureOption(L"island.hidden"));
+    if (out != g_outOfVideo) {
+        g_outOfVideo = out;
+        EnumWindows(KeepOutOfVideoProc, out);
+    }
+    if (state >= 2 && !g_recording.began.dwHighDateTime) {
+        GetSystemTimeAsFileTime(&g_recording.began);
+    } else if (state < 2 && g_recording.began.dwHighDateTime &&
+               g_recording.savedUntil == 0) {
+        g_recording.savedUntil = NowSeconds() + 40;
+    }
+    return was != clock.Active() || ran != clock.running ||
+           microphone != g_recording.microphone;
+}
+
+void OrderRecording(CaptureOrder order) {
+    static const UINT message = RegisterWindowMessageW(L"Vitra.Capture");
+    if (g_recording.window) {
+        PostMessageW((HWND)(ULONG_PTR)g_recording.window, message, (WPARAM)order, 0);
+    }
+}
+
+// The drawing panel, by the app.
+void OpenRecordingPanel() {
+    static const UINT message = RegisterWindowMessageW(L"Vitra.Capture");
+    if (HWND app = FindWindowW(nullptr, L"Vitra.Capture.Host")) {
+        PostMessageW(app, message, 4, 0);
+    }
+}
+
+// The video of the recording that ended, once it's written (empty until
+// then): the newest in the Videos folder or in one of its folders.
+std::wstring RecordedVideo() {
+    PWSTR known = nullptr;
+    std::wstring root;
+    if (SUCCEEDED(SHGetKnownFolderPath(FOLDERID_Videos, 0, nullptr, &known))) {
+        root = known;
+    }
+    CoTaskMemFree(known);
+    if (root.empty()) {
+        return {};
+    }
+    std::vector<std::wstring> folders{root};
+    WIN32_FIND_DATAW data;
+    HANDLE find = FindFirstFileW((root + L"\\*").c_str(), &data);
+    if (find != INVALID_HANDLE_VALUE) {
+        do {
+            if ((data.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) &&
+                data.cFileName[0] != L'.') {
+                folders.push_back(root + L"\\" + data.cFileName);
+            }
+        } while (folders.size() < 200 && FindNextFileW(find, &data));
+        FindClose(find);
+    }
+    std::wstring newest;
+    FILETIME time = g_recording.began;
+    for (const auto& folder : folders) {
+        find = FindFirstFileW((folder + L"\\*.mp4").c_str(), &data);
+        if (find == INVALID_HANDLE_VALUE) {
+            continue;
+        }
+        do {
+            if (CompareFileTime(&data.ftLastWriteTime, &time) > 0) {
+                time = data.ftLastWriteTime;
+                newest = folder + L"\\" + data.cFileName;
+            }
+        } while (FindNextFileW(find, &data));
+        FindClose(find);
+    }
+    if (newest.empty()) {
+        return {};
+    }
+    // (Still being written: later.)
+    HANDLE file = CreateFileW(newest.c_str(), GENERIC_READ, FILE_SHARE_READ,
+                              nullptr, OPEN_EXISTING, 0, nullptr);
+    LARGE_INTEGER size{};
+    const bool ready = file != INVALID_HANDLE_VALUE &&
+                       GetFileSizeEx(file, &size) && size.QuadPart > 0;
+    if (file != INVALID_HANDLE_VALUE) {
+        CloseHandle(file);
+    }
+    return ready ? newest : std::wstring();
+}
+
 PCWSTR TimerModeName(TimerMode mode, bool onBreak) {
     switch (mode) {
         case TimerMode::Stopwatch:
             return Tr(L"Stopwatch", L"Cronômetro");
+        case TimerMode::Recording:
+            return TimerClockOf(mode).running ? Tr(L"Recording", L"Gravando")
+                                              : Tr(L"Paused", L"Pausado");
         case TimerMode::Pomodoro:
             return onBreak ? Tr(L"Break", L"Pausa") : Tr(L"Focus", L"Foco");
         default:
@@ -97330,7 +97604,8 @@ PCWSTR TimerModeName(TimerMode mode, bool onBreak) {
 std::vector<TimerMode> ActiveTimers() {
     std::vector<TimerMode> active;
     for (TimerMode mode :
-         {TimerMode::Timer, TimerMode::Pomodoro, TimerMode::Stopwatch}) {
+         {TimerMode::Recording, TimerMode::Timer, TimerMode::Pomodoro,
+          TimerMode::Stopwatch}) {
         if (TimerActive(mode)) {
             active.push_back(mode);
         }
@@ -97362,6 +97637,10 @@ std::vector<TimerMode> PillTimers() {
         shown.push_back((TimerMode)g_timerWheelPick);
         return shown;
     }
+    // (A recording before everything else, and with the rest.)
+    if (RecordingOn()) {
+        shown.push_back(TimerMode::Recording);
+    }
     double first = 1e18;
     for (TimerMode mode : {TimerMode::Timer, TimerMode::Pomodoro}) {
         if (TimerActive(mode)) {
@@ -97373,7 +97652,7 @@ std::vector<TimerMode> PillTimers() {
             shown.push_back(mode);
         }
     }
-    if (shown.empty() && TimerActive(TimerMode::Stopwatch)) {
+    if (first == 1e18 && TimerActive(TimerMode::Stopwatch)) {
         shown.push_back(TimerMode::Stopwatch);
     }
     // (One at a time with the wheel switching: the first of them.)
@@ -97464,7 +97743,8 @@ bool TimerNumbersHidden() {
 // Whether a mode's time shows on the pill and on the minimized line (the
 // stopwatch keeps its time: it doesn't fill).
 bool TimerNumbersShow(TimerMode mode) {
-    return mode == TimerMode::Stopwatch || !TimerNumbersHidden();
+    return mode == TimerMode::Stopwatch || mode == TimerMode::Recording ||
+           !TimerNumbersHidden();
 }
 
 // Whether any time shows (the ones PillTimers picks: a countdown, or the
@@ -97473,8 +97753,9 @@ bool AnyTimerNumbers() {
     if (!TimerNumbersHidden()) {
         return AnyTimerActive();
     }
-    return TimerActive(TimerMode::Stopwatch) &&
-           !TimerActive(TimerMode::Timer) && !TimerActive(TimerMode::Pomodoro);
+    return RecordingOn() ||
+           (TimerActive(TimerMode::Stopwatch) &&
+           !TimerActive(TimerMode::Timer) && !TimerActive(TimerMode::Pomodoro));
 }
 
 // What the timer's fill is doing: running, paused (fainter), or full and
@@ -97816,6 +98097,7 @@ class TimerPanel : public Panel {
     // On a mode's tab (its time clicked on the pill).
     void ShowTab(int tab) {
         m_activity = false;
+        m_ofRecording = false;
         if (tab >= 0 && tab < kTabCount) {
             SetTab(tab, !IsOpen());
         }
@@ -97825,6 +98107,7 @@ class TimerPanel : public Panel {
     // stopwatch last), each with its time, Pause and Cancel, and the next
     // alarm of the day with its switch; "Show all": the whole panel, on the
     // clicked one's tab. The whole panel once none is going.
+    bool RecordingEnded() const { return m_ofRecording && !AnyTimerActive(); }
     void ShowActivity(TimerMode mode) {
         ShowTab(mode == TimerMode::Stopwatch  ? kTabStopwatch
                 : mode == TimerMode::Pomodoro ? kTabPomodoro
@@ -98032,8 +98315,17 @@ class TimerPanel : public Panel {
             SetTab(hit, false);
             return true;
         }
+        if (hit == kRecordMicrophone || hit == kRecordDraw) {
+            if (hit == kRecordDraw) {
+                OpenRecordingPanel();
+            } else {
+                OrderRecording(CaptureOrder::Microphone);
+            }
+            return true;
+        }
         if (hit == kShowAll) {
             m_activity = false;
+            m_ofRecording = false;
             m_pageIn = 0;
             m_pageInVelocity = 0;
             Changed();
@@ -98062,6 +98354,12 @@ class TimerPanel : public Panel {
         // (The last one going canceled from the Live Activities: they
         // close, like the iPhone's.)
         bool canceled = false;
+        // (A recording's: orders to the tool, that tells back what it did.)
+        if (mode == TimerMode::Recording && row >= 0) {
+            OrderRecording(hit == kPrimary ? CaptureOrder::Pause
+                                           : CaptureOrder::Stop);
+            hit = -1;
+        }
         switch (hit) {
             case kPrimary:
                 if (clock.running) {
@@ -98296,7 +98594,9 @@ class TimerPanel : public Panel {
     static constexpr int kRowSecondary = kRowPrimary + kTimerModes;
     static constexpr int kNextAlarm = kRowSecondary + kTimerModes;
     static constexpr int kShowAll = kNextAlarm + 1;
-    static constexpr int kPartCount = kShowAll + 1;
+    static constexpr int kRecordMicrophone = kShowAll + 1;
+    static constexpr int kRecordDraw = kShowAll + 2;
+    static constexpr int kPartCount = kShowAll + 3;
 
     static TimerMode TabMode(int tab) {
         return tab == kTabStopwatch  ? TimerMode::Stopwatch
@@ -98808,9 +99108,12 @@ class TimerPanel : public Panel {
             const D2D1_COLOR_F orange =
                 mode == TimerMode::Pomodoro && g_timer.onBreak
                     ? D2D1::ColorF(0.19f, 0.82f, 0.35f)
+                : mode == TimerMode::Recording
+                    ? D2D1::ColorF(1.0f, 0.27f, 0.23f)
                     : D2D1::ColorF(1.0f, 0.62f, 0.04f);
-            if (mode == TimerMode::Stopwatch) {
-                const WCHAR glyph = 0xE916;
+            if (mode == TimerMode::Stopwatch || mode == TimerMode::Recording) {
+                const WCHAR glyph =
+                    mode == TimerMode::Recording ? 0xE7C8 : 0xE916;
                 brush->SetColor(orange);
                 DrawGlyph(target, &glyph, 1, m_bigIconFormat.get(), ring,
                           brush);
@@ -98838,7 +99141,8 @@ class TimerPanel : public Panel {
                          ring.bottom + std::round(8 * s)});
             m_ringFormat->SetTextAlignment(DWRITE_TEXT_ALIGNMENT_CENTER);
             const WCHAR pause[2] = {clock.running ? kGlyphPause : kGlyphPlay, 0};
-            const WCHAR cancel[2] = {kGlyphClose, 0};
+            const WCHAR cancel[2] = {
+                mode == TimerMode::Recording ? (WCHAR)0xE71A : kGlyphClose, 0};
             DrawRoundButton(target, brush, kRowSecondary + (int)i, cancel,
                             Fg(0.9f), true, m_bigIconFormat.get());
             DrawRoundButton(target, brush, kRowPrimary + (int)i, pause, orange,
@@ -98877,6 +99181,10 @@ class TimerPanel : public Panel {
                        Hover(HoverKey(6703, alarm.minute), alarm.on,
                              alarm.on ? 1 : 0));
         }
+        DrawPillButton(target, brush, kRecordMicrophone,
+                       Tr(L"Microphone", L"Microfone"),
+                       g_recording.microphone == 1);
+        DrawPillButton(target, brush, kRecordDraw, Tr(L"Draw", L"Anotar"), false);
         DrawPillButton(target, brush, kShowAll, Tr(L"Show all", L"Mostrar tudo"),
                        false);
     }
@@ -99068,6 +99376,7 @@ class TimerPanel : public Panel {
         m_activityModes.clear();
         m_activityAlarm = -1;
         m_activityAlarmRow = {};
+        const bool recording = RecordingOn();
         for (TimerMode mode : {TimerMode::Timer, TimerMode::Pomodoro}) {
             if (TimerActive(mode)) {
                 m_activityModes.push_back(mode);
@@ -99080,7 +99389,11 @@ class TimerPanel : public Panel {
         if (TimerActive(TimerMode::Stopwatch)) {
             m_activityModes.push_back(TimerMode::Stopwatch);
         }
+        if (recording) {
+            m_activityModes.insert(m_activityModes.begin(), TimerMode::Recording);
+        }
         m_activity = m_activity && !m_activityModes.empty();
+        m_ofRecording = m_ofRecording || (m_activity && recording);
         if (m_activity) {
             const float wide = std::round(340 * s);
             const float ring = std::round(44 * s);
@@ -99128,6 +99441,33 @@ class TimerPanel : public Panel {
             m_parts[kShowAll] = {padding, y, padding + std::round(120 * s),
                                  y + std::round(28 * s)};
             y = m_parts[kShowAll].bottom + padding;
+            // (A recording's microphone and drawing panel, in the same line;
+            // the whole panel only with the timer's own item on.)
+            if (recording) {
+                D2D1_RECT_F line = m_parts[kShowAll];
+                std::vector<int> parts;
+                if (g_recording.microphone != 2) {
+                    parts.push_back(kRecordMicrophone);
+                }
+                if (g_recording.annotate) {
+                    parts.push_back(kRecordDraw);
+                }
+                if (g_settings.islandTimer) {
+                    parts.push_back(kShowAll);
+                } else {
+                    m_parts[kShowAll] = {};
+                }
+                const float each =
+                    parts.empty() ? 0
+                                  : (wide - padding * 2 -
+                                     gap * (float)(parts.size() - 1)) /
+                                        (float)parts.size();
+                for (size_t i = 0; i < parts.size(); i++) {
+                    const float left = std::round(padding + (each + gap) * (float)i);
+                    m_parts[parts[i]] = {left, line.top, std::round(left + each),
+                                         line.bottom};
+                }
+            }
             m_size = {(LONG)wide, (LONG)std::ceil(y)};
             return;
         }
@@ -99339,6 +99679,9 @@ class TimerPanel : public Panel {
     // Shown as the Live Activities (see ShowActivity): the ones going in
     // their order, their rings, and the next alarm (-1 none) and its row.
     bool m_activity = false;
+    // The recording was among them: the panel goes with it (its end is told
+    // by a banner), and doesn't become the timer's.
+    bool m_ofRecording = false;
     std::vector<TimerMode> m_activityModes;
     D2D1_RECT_F m_activityRings[kTimerModes]{};
     int m_activityAlarm = -1;
@@ -117589,6 +117932,13 @@ class Island final : public DropTarget::Receiver {
     }
     // The timer panel on a tab (0 the timer, 1 the stopwatch, 2 Pomodoro,
     // 3 the alarms), from the control center; on that tab if it's open.
+    // The recording's time, with its buttons.
+    void OpenRecording() {
+        m_timerPanel.ShowActivity(TimerMode::Recording);
+        if (!m_timerPanel.IsOpen()) {
+            TogglePanel(m_timerPanel, IslandItem::Timer);
+        }
+    }
     void OpenTimerTab(int tab) {
         m_timerPanel.ShowTab(tab);
         if (!m_timerPanel.IsOpen()) {
@@ -118872,6 +119222,8 @@ class Island final : public DropTarget::Receiver {
     // The timer done or Pomodoro's part over (the main island's, each
     // second, see Tick): a notice that stays until clicked, with a sound.
     void CheckTimer();
+    void CheckRecording();
+    void RecordingAsked();
     // An alarm due this minute: a notice that stays, with the alarm sound
     // when it has one (the main island's; each once a minute).
     void CheckAlarms();
@@ -119643,6 +119995,9 @@ class Island final : public DropTarget::Receiver {
     // The timer changed (started, ended, again): the pill, its panel and the
     // fill follow (on each island, see CheckTimer).
     void FollowTimer() {
+    if (m_timerPanel.IsOpen() && m_timerPanel.RecordingEnded()) {
+        m_timerPanel.Close();
+    }
         Relayout();
         m_timerPanel.Changed();
         UpdateFill();
@@ -137211,6 +137566,19 @@ void ControlPanel::DrawControl(ID2D1RenderTarget* target,
                          m_hover.part == Part::Shortcut &&
                              m_hover.index == (int)id);
             break;
+        case ControlId::Recording: {
+            const std::wstring time =
+                RecordingOn() ? TimerText(TimerMode::Recording) : L"";
+            DrawShortcut(target, brush, rect,
+                         !RecordingOn() ? info.glyph
+                         : TimerClockOf(TimerMode::Recording).running
+                             ? (WCHAR)0xE7C8
+                             : kGlyphPause,
+                         RecordingOn() ? time.c_str() : name, RecordingOn(),
+                         m_hover.part == Part::Shortcut &&
+                             m_hover.index == (int)id);
+            break;
+        }
         default:
             DrawShortcut(target, brush, rect, info.glyph, name,
                          id == ControlId::DarkMode && m_darkMode,
@@ -138916,6 +139284,15 @@ bool ControlPanel::OnMouseUp(POINT pt) {
                     Close();
                     SetTimer(m_hwnd, kPanelScreenshotTimerId, 450, nullptr);
                     break;
+                case ControlId::Recording:
+                    // Going already: its time, pause and stop.
+                    if (RecordingOn() && g_island) {
+                        g_island->OpenRecording();
+                        return false;
+                    }
+                    Close();
+                    SetTimer(m_hwnd, kPanelRecordingTimerId, 450, nullptr);
+                    break;
                 case ControlId::Lock:
                 case ControlId::Emoji:
                 case ControlId::Clipboard:
@@ -140354,6 +140731,11 @@ bool ControlPanel::OnAppMessage(UINT msg, WPARAM wParam, LPARAM lParam) {
         SetForegroundWindow(m_hwnd);
         Layout();
         return true;
+    }
+    if (msg == WM_APP_SCREENSHOT && wParam) {
+        ShellExecute(nullptr, L"open", L"ms-screenclip:?type=recording", nullptr,
+                     nullptr, SW_SHOWNORMAL);
+        return false;
     }
     if (msg == WM_APP_SCREENSHOT) {
         PressKeys({VK_LWIN, VK_SHIFT, 'S'});
@@ -153189,7 +153571,7 @@ bool Island::GroupWanted(PillGroup group) const {
         case PillGroup::RecycleBin:
             return RecycleBinShown();
         case PillGroup::Timer:
-            return g_settings.islandTimer;
+            return g_settings.islandTimer || RecordingOn();
         case PillGroup::Visualizer:
             // (Only while something plays: told by Windows' media controls,
             // or heard.)
@@ -155422,12 +155804,14 @@ bool Island::BarLineWanted() const {
 // gets it beside the time. Not on the notches nor upright: their line has
 // no room for it.
 bool Island::TimerLineWanted() const {
-    if (!g_settings.islandTimerLine || !g_settings.islandTimer ||
+    // (A recording's always, so it isn't forgotten.)
+    if (((!g_settings.islandTimerLine || !g_settings.islandTimer) &&
+         !RecordingOn()) ||
         m_vertical || !AnyTimerNumbers()) {
         return false;
     }
     // (Away under a window, when chosen: islandTimerHides.)
-    if (g_settings.islandTimerHides && m_timerPillCovered) {
+    if (g_settings.islandTimerHides && m_timerPillCovered && !RecordingOn()) {
         return false;
     }
     if (m_bar) {
@@ -155602,10 +155986,15 @@ void Island::DrawHiddenPillContents(ID2D1RenderTarget* target,
         target->DrawEllipse({center, radius, radius}, brush, stroke);
         const int length = TimerLength(mode);
         const float share =
-            mode == TimerMode::Stopwatch || length <= 0
+            length <= 0
                 ? 1.0f
                 : (float)std::clamp(TimerLeft(mode) / length, 0.0, 1.0);
-        brush->SetColor(D2D1::ColorF(1.0f, 0.62f, 0.04f, opacity));
+        brush->SetColor(mode == TimerMode::Recording
+                            ? D2D1::ColorF(1.0f, 0.27f, 0.23f,
+                                           TimerClockOf(mode).running
+                                               ? opacity
+                                               : 0.45f * opacity)
+                            : D2D1::ColorF(1.0f, 0.62f, 0.04f, opacity));
         // (From the top, clockwise, as much as is left.)
         DrawShareArc(target, brush, center, radius, stroke, share, nullptr);
     }
@@ -162871,7 +163260,9 @@ void Island::Layout() {
                 const std::vector<TimerMode> timers = PillTimers();
                 bool timed = false;
                 for (TimerMode mode : timers) {
-                    if (!TimerNumbersShow(mode)) {
+                    if (!TimerNumbersShow(mode) ||
+                        (!g_settings.islandTimer &&
+                         mode != TimerMode::Recording)) {
                         continue;
                     }
                     addStacked(IslandItem::Timer,
@@ -167227,7 +167618,9 @@ void Island::Render(bool force) {
                     const bool rest =
                         mode == TimerMode::Pomodoro && g_timer.onBreak;
                     brush->SetColor(RgbColor(
-                        rest ? 0x30D158 : 0xFF9F0A,
+                        rest                           ? 0x30D158
+                        : mode == TimerMode::Recording ? 0xFF453A
+                                                       : 0xFF9F0A,
                         (TimerClockOf(mode).running ? 0.95f : 0.6f) * shown));
                 } else if (slot.item == IslandItem::AiUsage &&
                            slot.action >= kAiCustomAction &&
@@ -168678,6 +169071,9 @@ std::wstring Island::ItemTip(IslandItem item, const std::wstring& text) const {
                    : Tr(L"Keep it open", L"Manter aberta");
     }
     if (item == IslandItem::Timer) {
+        if (RecordingOn()) {
+            return Tr(L"Screen recording", L"Gravação de tela");
+        }
         return Tr(L"Timer, stopwatch and Pomodoro",
                   L"Timer, cronômetro e Pomodoro");
     }
@@ -171317,7 +171713,7 @@ bool Island::IsCovered() const {
 // notification comes (the selection may be gone already).
 void Island::CheckShown() {
     const double now = NowSeconds();
-    if (!IsSnippingOn(CurrentMonitor())) {
+    if (RecordingOn() || !IsSnippingOn(CurrentMonitor())) {
         m_snippingSince = 0;
     } else if (!m_snippingSince) {
         m_snippingSince = now;
@@ -171352,7 +171748,8 @@ void Island::CheckShown() {
     }
     const bool fullscreen =
         fullscreenApp &&
-        (!g_settings.islandOverFullscreen || IsExclusiveFullscreen()) &&
+        ((!g_settings.islandOverFullscreen && !RecordingOn()) ||
+         IsExclusiveFullscreen()) &&
         !TimeUpOverFullscreen() &&
         !(m_fullscreenPeek && !IsExclusiveFullscreen());
     const bool show = !barGone && !fullscreen &&
@@ -171381,7 +171778,7 @@ void Island::CheckShown() {
             m_away = false;
             // (Back over a full-screen app for a time's-up notice, or by the
             // shortcut: above it.)
-            if (TimeUpOverFullscreen() || m_fullscreenPeek) {
+            if (TimeUpOverFullscreen() || m_fullscreenPeek || RecordingOn()) {
                 SetWindowPos(m_hwnd, HWND_TOPMOST, 0, 0, 0, 0,
                              SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
             }
@@ -171755,7 +172152,8 @@ float Island::BannerBaseHeight() const {
                 return kCardMediaHeight;
             }
             return m_banner.card == (int)ActivityCard::Timer
-                       ? kCardTimerHeight
+                       ? m_cardMode == TimerMode::Recording ? kCardRecordingHeight
+                                                            : kCardTimerHeight
                        : kCardDownloadHeight;
         default:
             return kBannerHeight;
@@ -171773,7 +172171,8 @@ bool Island::CardLive(ActivityCard card) const {
                     g_mediaButtonsInPill) &&
                    m_mediaState.present && !m_mediaState.title.empty();
         case ActivityCard::Timer:
-            return (g_settings.islandTimer || CountdownShowsTimer()) &&
+            return (g_settings.islandTimer || CountdownShowsTimer() ||
+                    RecordingOn()) &&
                    AnyTimerActive();
         case ActivityCard::Upcoming:
             return g_settings.islandCountdown && !m_countdownTitle.empty() &&
@@ -171841,7 +172240,11 @@ bool Island::CardHasPart(int part) const {
             return part < 3 ||
                    (m_mediaState.canSeek && m_mediaState.duration > 0);
         case ActivityCard::Timer:
-            return part < 2;
+            // (A recording's microphone and drawing panel: 4 and 5.)
+            return part < 2 ||
+                   (m_cardMode == TimerMode::Recording &&
+                    ((part == 4 && g_recording.microphone != 2) ||
+                     (part == 5 && g_recording.annotate)));
         default:
             return false;
     }
@@ -171866,6 +172269,16 @@ D2D1_RECT_F Island::CardPartRect(int part) const {
                                         : 0.0f;
         return {middleX + shift - size / 2, middleY - size / 2,
                 middleX + shift + size / 2, middleY + size / 2};
+    }
+    if (part >= 4) {
+        // (Side by side under the time; alone, the whole width.)
+        const float top = card.top + std::round(104 * s);
+        const float bottom = top + std::round(36 * s);
+        const float gap = std::round(8 * s);
+        const float middle = std::round((card.left + card.right) / 2);
+        const bool alone = !CardHasPart(part == 4 ? 5 : 4);
+        return {alone || part == 4 ? card.left + pad : middle + gap / 2, top,
+                alone || part == 5 ? card.right - pad : middle - gap / 2, bottom};
     }
     // The timer's round buttons, at the right (cancel, then pause).
     const float size = std::round(48 * s);
@@ -171919,6 +172332,7 @@ bool Island::FillActivityCard() {
             stamp += std::to_wstring((int)m_cardMode) + L"|" +
                      TimerText(m_cardMode) +
                      (TimerClockOf(m_cardMode).running ? L"r" : L"s") +
+                     std::to_wstring(g_recording.microphone) +
                      std::to_wstring(g_timer.onBreak) + L"|" +
                      (length > 0 ? std::to_wstring((int)(TimerLeft(m_cardMode) *
                                                          300 / length))
@@ -171949,7 +172363,7 @@ void Island::ShowActivityCard(ActivityCard card, const std::wstring& key) {
     m_cardDwell = false;
     if (card == ActivityCard::Timer) {
         // (The mode of the time the mouse is on, or the one ending first.)
-        const int asked = key.size() == 1 && key[0] >= L'0' && key[0] <= L'2'
+        const int asked = key.size() == 1 && key[0] >= L'0' && key[0] <= L'3'
                               ? key[0] - L'0'
                               : -1;
         const std::vector<TimerMode> timers = PillTimers();
@@ -172099,6 +172513,18 @@ void Island::OnActivityButton(const std::wstring& key) {
         return;
     }
     if (m_banner.card != (int)ActivityCard::Timer) {
+        return;
+    }
+    if (m_cardMode == TimerMode::Recording) {
+        if (key[0] == L'5') {
+            OpenRecordingPanel();
+        } else {
+            OrderRecording(key[0] == L'1'   ? CaptureOrder::Pause
+                           : key[0] == L'4' ? CaptureOrder::Microphone
+                                            : CaptureOrder::Stop);
+        }
+        // (What it did shows as the tool tells it.)
+        SetTimer(m_hwnd, kRecordingTimerId, 250, nullptr);
         return;
     }
     // Like the timer panel's own buttons.
@@ -172547,12 +172973,14 @@ void Island::DrawTimerCard(ID2D1RenderTarget* target,
     const D2D1_RECT_F card = BannerRect();
     const float pad = std::round(16 * s);
     const bool onBreak = mode == TimerMode::Pomodoro && g_timer.onBreak;
-    const D2D1_COLOR_F tint = onBreak ? D2D1::ColorF(0.19f, 0.82f, 0.35f)
-                                      : D2D1::ColorF(1.0f, 0.62f, 0.04f);
+    const bool recording = mode == TimerMode::Recording;
+    const D2D1_COLOR_F tint = onBreak     ? D2D1::ColorF(0.19f, 0.82f, 0.35f)
+                              : recording ? D2D1::ColorF(1.0f, 0.27f, 0.23f)
+                                          : D2D1::ColorF(1.0f, 0.62f, 0.04f);
     // Its icon and name.
     const float labelTop = card.top + std::round(14 * s);
     const float labelHeight = std::round(22 * s);
-    const WCHAR glyph = 0xE916;
+    const WCHAR glyph = recording ? 0xE7C8 : 0xE916;
     brush->SetColor(Tinted(tint, contents));
     DrawGlyph(target, &glyph, 1, m_activityFormats[kAfGlyph].get(),
               {card.left + pad, labelTop, card.left + pad + std::round(22 * s),
@@ -172605,11 +173033,47 @@ void Island::DrawTimerCard(ID2D1RenderTarget* target,
                             : Tinted(tint, (0.22f + 0.12f * lit) * contents));
         GlassFillEllipse(target, {center, buttonRadius, buttonRadius}, brush);
         const WCHAR icon =
-            part == 0 ? kGlyphClose : clock.running ? kGlyphPause : kGlyphPlay;
+            part == 0         ? recording ? (WCHAR)0xE71A : kGlyphClose
+            : clock.running ? kGlyphPause
+                            : kGlyphPlay;
         brush->SetColor(part == 0 ? Fg(0.95f * contents)
                                   : Tinted(tint, contents));
         DrawGlyph(target, &icon, 1, m_activityFormats[kAfGlyph].get(), button,
                   brush);
+    }
+    // A recording's microphone (lit while on) and drawing panel.
+    for (int part = 4; part < 6; part++) {
+        if (!CardHasPart(part)) {
+            continue;
+        }
+        const D2D1_RECT_F button = CardPartRect(part);
+        const float lit = m_hoverFades.Get(
+            HoverKey(1002, part), m_hover == IslandItem::ActivityButton &&
+                                      m_hoverApp == std::to_wstring(part));
+        const bool on = part == 4 && g_recording.microphone == 1;
+        const float round = (button.bottom - button.top) / 2;
+        brush->SetColor(on ? D2D1::ColorF(0.04f, 0.52f, 1.0f,
+                                          (0.75f + 0.2f * lit) * contents)
+                           : Fg((0.14f + 0.1f * lit) * contents));
+        GlassFill(target, {button, round, round}, brush);
+        const WCHAR icon = part == 5 ? 0xEE56 : on ? 0xE720 : 0xF781;
+        PCWSTR name = part == 5 ? Tr(L"Draw", L"Anotar")
+                                : Tr(L"Microphone", L"Microfone");
+        // (The icon and the name together, in the middle.)
+        const float side = std::round(26 * s);
+        const float text = std::round(9 * s) * (float)wcslen(name);
+        const float left = std::round(
+            (button.left + button.right - side - std::min(text, std::round(96 * s))) / 2);
+        brush->SetColor(on ? D2D1::ColorF(1, 1, 1, contents)
+                           : Fg(0.92f * contents));
+        DrawGlyph(target, &icon, 1, m_activityFormats[kAfGlyph].get(),
+                  {left, button.top, left + side, button.bottom}, brush);
+        const float line = std::round(20 * s);
+        const float top = (button.top + button.bottom - line) / 2;
+        target->DrawText(name, (UINT32)wcslen(name), m_bannerTextFormat.get(),
+                         {left + side + std::round(4 * s), top, button.right,
+                          top + line},
+                         brush, D2D1_DRAW_TEXT_OPTIONS_CLIP);
     }
 }
 
@@ -173997,7 +174461,47 @@ void Island::StopAlarmSound() {
     }
 }
 
+void Island::RecordingAsked() {
+    CheckRecording();
+    if (CardShown() && !FillActivityCard()) {
+        EndActivityCard();
+    }
+    StartAnimating();
+    Render(true);
+}
+
+void Island::CheckRecording() {
+    if (SyncRecording()) {
+        PostMessage(m_hwnd, WM_APP_TIMER_CHANGED, 0, 0);
+    }
+    if (g_recording.savedUntil == 0 || RecordingOn()) {
+        return;
+    }
+    // The video, told once it's there (none came: it was discarded).
+    const std::wstring video = RecordedVideo();
+    if (video.empty() && NowSeconds() < g_recording.savedUntil) {
+        return;
+    }
+    g_recording.savedUntil = 0;
+    g_recording.began = {};
+    if (video.empty() || !CaptureOption(L"island.done")) {
+        return;
+    }
+    IslandToast toast;
+    toast.glyph = 0xE714;
+    toast.glyphColor = 0xFF453A;
+    toast.title = Tr(L"The video is ready", L"O vídeo está pronto");
+    toast.text = Tr(L"Click to watch it", L"Clique para assistir");
+    toast.openPath = video;
+    toast.shownMs = 9000;
+    QueueIslandToast(std::move(toast));
+    ShowBanner();
+}
+
 void Island::CheckTimer() {
+    if (m_main) {
+        CheckRecording();
+    }
     CheckAlarms();
     CheckScheduledCommands();
     // A window over the timer's small pill, or gone from it (islandTimerHides,
@@ -174011,7 +174515,8 @@ void Island::CheckTimer() {
         (m_hiddenClockWanted && HiddenMusicChanged())) {
         StartAnimating();
     }
-    if (g_settings.islandTimer && AnyTimerActive() && m_visible) {
+    if ((g_settings.islandTimer || RecordingOn()) && AnyTimerActive() &&
+        m_visible) {
         // Their time on the pill, and in their panel.
         Relayout();
         m_timerPanel.Refresh();
@@ -178163,7 +178668,7 @@ IslandItem Island::HitTest(POINT pt, std::wstring* appId) const {
         }
         // An activity's card: its buttons, and the music's bar (a click
         // there seeks; its place for the mouse is taller than the bar).
-        for (int part = 0; m_banner.card && part < 4; part++) {
+        for (int part = 0; m_banner.card && part < 6; part++) {
             if (!CardHasPart(part)) {
                 continue;
             }
@@ -178744,7 +179249,7 @@ void Island::OnClick(IslandItem item, const std::wstring& appId) {
                 if (!m_mediaPanel.IsOpen()) {
                     OnClick(IslandItem::Media, {});
                 }
-            } else if (m_banner.glyph) {
+            } else if (m_banner.glyph && m_banner.openPath.empty()) {
                 // A status notice: it only goes. One whose first button
                 // opens What's new (the version's, the taskbar's without
                 // its symbols) opens it too; never a timer's or an alarm's
@@ -178758,7 +179263,7 @@ void Island::OnClick(IslandItem item, const std::wstring& appId) {
                     OpenWhatsNew();
                 }
             } else if (!m_banner.openPath.empty()) {
-                // A drive: opened in Explorer.
+                // A drive, opened in Explorer; or the video just recorded.
                 const std::wstring path = m_banner.openPath;
                 HideBanner();
                 ShellExecute(nullptr, L"open", path.c_str(), nullptr, nullptr,
@@ -179733,6 +180238,7 @@ LRESULT Island::HandleMessage(HWND hWnd, UINT msg, WPARAM wParam,
                 {kBannerRestoreTimerId, &Island::OnBannerRestoreTimer, false},
                 {kActivityDwellTimerId, &Island::ActivityDwell, false},
                 {kActivityTickTimerId, &Island::ActivityTick, false},
+                {kRecordingTimerId, &Island::RecordingAsked, true},
                 {kHoverOpenTimerId, &Island::HoverOpen, false},
                 {kLineWaitTimerId, &Island::LineWaitTick, false},
                 {kHoverCloseTimerId, &Island::HoverCloseTick, false},

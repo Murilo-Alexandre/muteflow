@@ -33,6 +33,14 @@ São 49 coleções. 41 são desenhadas pelo código do próprio aplicativo, em c
 - A ordem, a visibilidade e o comportamento de cada item da pílula ficam nas opções da ilha.
 - O botão direito em um item, na pílula ou na central de controle, abre a página dele nas Configurações do Windows: Wi-Fi, Ethernet, hotspot móvel, Bluetooth, som, tela, bateria, notificações, relógio e acessibilidade.
 
+## Captura de tela
+O Vitra soma à própria Ferramenta de Captura do Windows; os atalhos, a barra e os arquivos dela continuam como são.
+- **Imprimir**: `Win+Shift+S`, selecione e escolha o ícone da impressora. O que você desenhou por cima também sai.
+- **Pesquisar com a imagem**: o botão de pesquisa visual abre o Google Lens ou o Bing no seu navegador. A imagem só é enviada quando você clica nele.
+- **Anotar durante a gravação**: no modo de vídeo, ligue o botão *Marcação rápida* antes de iniciar. O painel vem com a gravação: canetas, setas, formas, textos, passos numerados, foco, zoom, laser e regiões ocultas. Você vê o painel; o vídeo não. O botão da seta volta a usar o computador, e o atalho `Alt+Shift+D` também.
+- **Pela ilha**: *Adicionar controles* tem *Captura de tela* e *Gravação de tela*. Durante a gravação, a ilha mostra o tempo e tem pausar, finalizar, microfone e o painel de anotações.
+- Para senhas e documentos, oculte a região com a cor sólida. O desfoque e a pixelização deixam ilegível, mas guardam um rastro das formas. Cubra antes de aparecer: o que já foi gravado fica.
+
 ## Player
 Tocar, pausar, pular, avançar e volume funcionam com qualquer aplicativo que informe ao Windows o que está tocando, navegadores incluídos, sem conta.
 

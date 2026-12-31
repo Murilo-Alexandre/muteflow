@@ -47,6 +47,7 @@ namespace MuteFlow
             if (AudioOn) SetAudioWindows(true);
             if (BrightnessOn) OpenBrightness();
             StartCursors();
+            Capture = new Vitra.Capture.Host();
             // Another program with the same pipe name can only be this one.
             new Vitra.Music.MusicService(Vitra.Music.Spotify.Shared).Start();
 
@@ -94,7 +95,10 @@ namespace MuteFlow
         public bool KeepMusic;
 
         /// <summary>Something here still has work to do when the center closes.</summary>
-        public bool Needed { get { return KeepMusic || AudioOn || Vitra.NotePin.On || BrightnessOn || Vitra.Store.Get("Cursors").Enabled; } }
+        public bool Needed { get { return KeepMusic || AudioOn || Vitra.NotePin.On || BrightnessOn || Vitra.Store.Get("Cursors").Enabled || Vitra.Capture.Host.There; } }
+
+        /// <summary>Printing, searching and drawing for the Snipping Tool.</summary>
+        internal Vitra.Capture.Host Capture;
 
         public Vitra.Pointers.Engine Cursors;
 

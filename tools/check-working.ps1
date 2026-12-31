@@ -61,7 +61,7 @@ function Modules { @(Get-Process explorer -ErrorAction SilentlyContinue | ForEac
 function Edge {
     $f = New-Object Windows.Forms.Form; $f.FormBorderStyle = 'None'; $f.StartPosition = 'Manual'; $f.ShowInTaskbar = $false; $f.BackColor = 'Black'
     # (Not the whole width: under a big window the island may hide.)
-    $w = [int][Math]::Min(1100, $scr.Width * .75); $x = [int]($mid - $w / 2); $y = $scr.Y; $f.Bounds = New-Object Drawing.Rectangle $x, $y, $w, 300; $f.Show(); $s = [V]::Grab(1, 1, 1, 1).HorizontalResolution / 96
+    $w = [int][Math]::Min(1100, $scr.Width * .75); $x = [int]($mid - $w / 2); $y = $scr.Y; $f.Bounds = New-Object Drawing.Rectangle $x, $y, $w, 300; $f.Show(); $f.TopMost = $true; $f.TopMost = $false; $s = [V]::Grab(1, 1, 1, 1).HorizontalResolution / 96
     [V]::To($mid, 280); [Windows.Forms.Application]::DoEvents(); Start-Sleep 2; $r = [V]::Lit([V]::Grab($x, $y, $w, 100)); $ix = [int]($x + ($r.L + $r.Rr) / 2) # (wherever somebody dragged it to)
     [V]::Slide($ix, 200, $ix, 1); Start-Sleep 1; [V]::To($ix, 14) # (it stays open while the mouse is there)
     $see = { $f.BackColor = $args[0]; $f.Refresh(); [Windows.Forms.Application]::DoEvents(); Start-Sleep -Milliseconds 900; ,[V]::Grab($x, $y, $w, 100) }
@@ -173,5 +173,17 @@ if ("$first" -match '= (Active|Muted|Mixed)' -and (Get-CimInstance Win32_SoundDe
 Start-Process "$env:ProgramData\Microsoft\Windows\Start Menu\Programs\Vitra.lnk"
 $ok = Wait 40 { @([V]::Find('', 'Vitra') | Where-Object { [V]::Rect($_).W -gt 600 }).Count -gt 0 }; Check 'the center opens' $ok; Start-Sleep 3; Shot 'center'
 if ($ok) { $c = [V]::Rect((@([V]::Find('', 'Vitra') | Where-Object { [V]::Rect($_).W -gt 600 }))[0]); Check 'whole on the screen' ($c.L -ge $scr.X -and $c.T -ge $scr.Y -and $c.Rr -le $scr.Right -and $c.B -le $scr.Bottom) "$($c.L),$($c.T) $($c.W)x$($c.H)" }
+}
+
+# The Snipping Tool, with what Vitra adds to it. (Told and not judged: which Snipping Tool each Windows has, and whether it already records, isn't up to Vitra.)
+$tool = Get-AppxPackage Microsoft.ScreenSketch -ErrorAction SilentlyContinue
+if ($tool) {
+    try {
+        Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes; $ae = [Windows.Automation.AutomationElement]
+        [V]::Keys(0x5B, 0x4D); Start-Sleep 2; Start-Process 'ms-screenclip:?type=recording'; Start-Sleep 8
+        $mine = Wait 20 { foreach ($q in @(Get-Process SnippingTool -ErrorAction SilentlyContinue)) { foreach ($w in $ae::RootElement.FindAll('Children', (New-Object Windows.Automation.PropertyCondition($ae::ProcessIdProperty, $q.Id)))) { if ($w.FindFirst('Descendants', (New-Object Windows.Automation.PropertyCondition($ae::AutomationIdProperty, 'VitraMarkup')))) { return $true } } }; $false }
+        $in = [bool](Get-Process SnippingTool -ErrorAction SilentlyContinue | ForEach-Object { $_.Modules } | Where-Object { $_.ModuleName -like '*vitra-capture*' })
+        "  info  Snipping Tool $($tool.Version): Vitra is in it $in, markup button for videos $mine"; Shot 'capture'; [V]::Keys(27); Start-Sleep 1; [V]::Keys(27); Start-Sleep 1; Get-Process SnippingTool -ErrorAction SilentlyContinue | Stop-Process -Force; Start-Sleep 1
+    } catch { "  info  Snipping Tool $($tool.Version): $_" }
 }
 "$script:bad failure(s)"; exit $script:bad
